@@ -648,3 +648,21 @@
 	* TODO.md:
 	Case 4 is trained and evaluated; the in-progress entry points at
 	tools/match-synth.js.
+
+2026-11-27  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record the idea of composite instruments bred by a GA and played
+	through a DNN control room.
+
+	* doc/AM-DNN-CASES.md:
+	New Case 7: the sndobj, stk and labsound building blocks as read
+	from qjs-sound's docs (labsound has no doc page), the genome as a
+	patch graph, fitness (log-mel distance, quality-diversity, sanity
+	gate, surrogate), the DNN roles (inverse model, macro decoder,
+	conditioned control), what the javascriptmusic studio agent does
+	with an LLM (Claude Agent SDK and NEAR AI DeepSeek V4.1 Flash,
+	producer and Faust instrument specialist, measured probes, bench),
+	milestones and risks. The priority list has Case 7.
+
+	* TODO.md:
+	A Case 7 entry in the nn/ list.

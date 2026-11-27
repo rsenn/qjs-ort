@@ -574,6 +574,114 @@ pages, whole pages with several figures handled automatically (the figure is cut
 
 ---
 
+## Case 7: composite instruments bred by a GA, controlled through a DNN (idea, recorded 2026-11-27)
+
+Idea only, nothing is built. It joins Case 4 (parameters from audio) with a search over instrument structure, and
+takes the control-surface idea from `qjs-sound/examples/morph-instrument.js`, which is a hand-made composite
+(two voices -> PVA -> PVMorph -> PVTransp -> PVBlur -> PVS -> echo) with 25 MIDI controllers.
+
+### Building blocks that exist (read from `~/Sources/quickjs/qjs-sound/doc/native/`)
+- **`sndobj`** (`sndobj.md`): a pull graph. Every node is built with its input and optional modulator inputs
+  (`Oscili(table, freq, amp, freqMod, ampMod)`, `Reson(freq, bw, input, freqMod, bwMod)`, `VDelay(..., timeMod,
+  fdbMod, fwdMod, dirMod)`, `PVMorph(freq, amp, in1, in2, freqMod, ampMod)`), and the caller runs `.process()` on
+  each node once per block **in dependency order**. Generators: `HarmTable`, `Oscili`, `Buzz`, `Randi`; effects:
+  `ADSR`, `Reson`, `Comb`, `Allpass`, `VDelay`, `Gain`, `Mixer`; spectral: `PVA PVS PVMorph PVMix PVBlur PVTransp
+  PVFilter PVMask`. A modulator input is an edge like any other, so FM, AM and filter modulation are wiring, not
+  special cases. Not bound: `Pan`, the sinusoidal-analysis family.
+- **`stk`** (`stk.md`): sample-by-sample `tick()`. Generators (`SineWave Blit* Noise ADSR Granulate ...`), filters
+  (`BiQuad Delay* Fir Iir ...`), effects (`Chorus Echo JCRev NRev PRCRev PitShift ...`), physical-model instruments
+  (`Clarinet Flute Bowed Plucked ModalBar Mesh2D ...`) and the FM family (`Rhodey Wurley TubeBell ...`, operator
+  ratios and gains by index). Known traps: `Guitar` gives NaN, `BandedWG` is nearly silent, `BlowBotl` can go NaN,
+  `Sitar`/`Flute`/`Recorder` are silent without `noteOn`, `FreeVerb` is nondeterministic, `JCRev` must be ticked per
+  sample on a mono buffer (see [`nn.md`](nn.md) "Quirks found").
+- **`labsound`**: a Web Audio graph (`OscillatorNode GainNode BiquadFilterNode DelayNode ConvolverNode
+  WaveShaperNode DynamicsCompressorNode StereoPannerNode ConstantSourceNode AnalyserNode IIRFilterNode
+  AudioBufferSourceNode`, `AudioParam` automation). **No page for it exists in `qjs-sound/doc/native/`** (only the
+  binding source `quickjs-labsound.cpp`), so this list comes from the class names there; a doc page is a prerequisite
+  before relying on it. Offline rendering has had bugs (the `labsound-functionnode-offline-silent` vendor test).
+- The three libraries are independent graphs, but `morph-instrument.js` already mixes STK voices into SndObj through
+  `SndObj.pushIn`, so a composite across two of them works at block level.
+
+### The two halves
+- **Breeding (GA).** A genome is a patch graph: nodes `{type, params}` from a typed catalogue and edges `{from, to,
+  slot}` where the slot is `input` or a named modulator (`freqMod`, `ampMod`, `bwMod`, ...). One neutral JSON form
+  (like `stkpatch.json` for Case 4) is compiled by a backend into live objects and a block-order schedule
+  (topological sort; a cycle is rejected). Operators: mutate a parameter, add/remove/rewire a node, swap a node for
+  one of the same type class, crossover of sub-graphs with NEAT-style innovation numbers so that parents align.
+  Constraints keep it valid: edge types (audio vs control), one output node, a cap on nodes, a catalogue that leaves
+  out the broken classes above.
+- **Control room (DNN).** The evolved instrument has dozens of parameters; a model maps something playable onto them:
+  1. *inverse model* (Case 4 generalised): target audio + pitch -> parameters of this topology;
+  2. *macro decoder*: a small latent `z` (4 to 8 knobs, or CC lanes) -> the full parameter vector, trained as the
+     decoder of an autoencoder over rendered parameter sets, so each knob moves along a perceptual axis instead of
+     one raw parameter (the morph instrument's "space macro" CC 1 is this by hand);
+  3. *conditioned control*: (pitch, velocity, CC, a style token) -> parameters, so timbre follows the playing.
+  Training needs a **fixed topology**: the DNN is trained per genome (or per genome family with switchable modules
+  whose level 0 means off, as `stkpatch` does), after the GA has settled it. Data is free, as in Case 4.
+
+### Fitness (what the GA scores)
+- **Target match**: the log-mel distance of `tools/eval-synth.js` against a target clip (Case 4's metric, 2.88 dB for
+  the trained model, 5.69 for nearest neighbour, 21.65 for random, so the scale is known).
+- **Novelty / quality-diversity** (MAP-Elites or novelty search) over descriptors: spectral centroid, flatness,
+  attack time, decay time, pitch stability. Breeds a varied bank instead of one optimum.
+- **Interactive**: the author rates or picks parents by ear; a few ratings per generation.
+- **Sanity gate** (always on): finite output, not silent, bounded level, no DC; a failed gate scores worst. The
+  javascriptmusic probe does the same (peak, RMS, dominant frequency, centroid, or SILENT).
+- **Cost**: a patch render is about 0.1 s here (Case 4), so 100 genomes x 50 generations is about 10 min on one core
+  and 1.5 min on eight; a *surrogate* (a net predicting the features from the parameters, run on `ort.so`) can screen
+  genomes of one topology 100x faster than rendering, and the GA can search the macro decoder's latent space instead
+  of the raw parameters. Case 4b (CMA-ES refinement from the model's guess) is the one-genome case of the same loop.
+
+### What javascriptmusic does with an LLM (read 2026-11-27 in `~/Sources/javascriptmusic`)
+Studio agent, `tools/studio-agent/` and `wasmaudioworklet/studio-agent/`. Two providers share one prompt
+(`prompt.js`) and one tool list (`tools-def.js`):
+- **Local Agent SDK** (`server.mjs`, `@anthropic-ai/claude-agent-sdk`): Claude through the user's Claude Code
+  subscription login (no API key). Model: unset means the Claude Code default; `STUDIO_AGENT_MODEL=sonnet|opus`
+  overrides; `STUDIO_AGENT_SPECIALIST_MODEL` sets the instrument specialist's model separately (its README suggests a
+  cheaper one as the first experiment).
+- **NEAR AI serverless** (`nearai-core.js`, OpenAI-compatible chat API, in-browser loop): default
+  `deepseek-ai/DeepSeek-V4.1-Flash-1017`, chosen by a bench (comment in the file; passed of runs, cost per run of
+  four tasks): Kimi K3 4/4 (1 run, 1.84), DeepSeek V4.1 Flash 6/8 (0.10), GLM-5.3-Flash 6/8 (0.06), Qwen3.6-35B-A3B
+  2/8 (0.34, the previous default). The file warns that dated snapshots retire and the default once 400'd.
+- **Producer + specialist**: the producer holds the conversation, the song and `synth.ts` wiring, never writes
+  instrument code, and delegates every sound to `design_instrument`, a fresh-context **instrument specialist** that
+  writes a **Faust** `.dsp` (`write_faust`), which is transpiled to AssemblyScript (`faust2as`) and compiled to wasm.
+  The `asc`/wasm path is the app's own synth, so the LLM writes DSP **source text**, not a parameter vector.
+- **Measurement closes the loop**: `probe_instrument` plays notes through the compiled wasm offline and returns peak,
+  RMS, dominant frequency, centroid per note or SILENT; `compare.mjs` compares two instruments (level, YIN pitch,
+  centroid, decay); `probe_mix` measures LUFS, true peak and bands; the first line the producer sees is a measured
+  OK/FAILED, never the specialist's claim. A bench (`bench/run.mjs`, tasks with checks over MIDI events and probes)
+  runs the real agents headless to compare models and prompt versions.
+- It does **not** train or fine-tune anything: the LLM is used as is, with a long prompt, example instruments in the
+  repo (`Read/Glob/Grep`) and the measurement tools.
+
+### How the LLM idea fits here
+The LLM is a *mutation/crossover operator with taste*: given a text brief ("detuned warm bass, slow filter sweep"),
+it writes a patch-graph JSON from the catalogue, and the GA refines numerically; the sanity gate and the log-mel
+fitness are the probe. That seeds the population far better than random graphs. Pieces that port directly: tool
+verdicts that are measured, a task bench with checks, and a specialist with a narrow context. Local models can be a
+cheaper operator (the `ollama-repl` route in the tool-registry skill); not tried. The javascriptmusic instruments
+are Faust (a different engine), so nothing there runs in qjs; the idea is the architecture, not the code.
+
+### Milestones
+1. Doc page for the labsound binding, then the neutral patch-graph JSON, its schema and the catalogue per backend
+   (sndobj first: the pull graph maps to a schedule most directly), with a render function and the sanity gate.
+2. A GA with parameter mutation only on one topology, fitness = log-mel distance to a target rendered from the same
+   topology (the answer is known, so convergence is testable), then structural mutation and crossover.
+3. Quality-diversity bank: descriptors, MAP-Elites archive, listening page (the Case 6 review-page style).
+4. Macro decoder on the best genome (autoencoder over renders), exported to `.nnw`, CC lanes into it.
+5. LLM seeding from text briefs, measured the way the javascriptmusic bench does.
+
+### Risks and open questions
+Nondeterministic or NaN nodes poison fitness (catalogue filter plus the gate); evaluation noise from noise sources
+(seed every `Noise`); structural crossover of unaligned graphs is mostly destructive without innovation numbers;
+the DNN only exists for a frozen topology, so the GA and the DNN are two stages, not one loop; a latent knob can be
+perceptually dead or non-monotonic, so check each axis by ear; parameter ambiguity (Case 4 risks) is worse in
+composites. Open: which backend first (sndobj or stk), the catalogue size, whether to use the Faust route of
+javascriptmusic for a richer node set, and how many human ratings the author will give per generation.
+
+---
+
 ## Priority and dependencies
 
 1. Common groundwork items 1-3, and the speed measurement (TODO item 6).
@@ -589,6 +697,8 @@ pages, whole pages with several figures handled automatically (the figure is cut
    model, so it can start with milestones 1 to 3 at any time; the real figures and the review page come first, the
    networks only need the existing `u2netp`-style ORT plus `qjs-opencv` inference pattern, so they do not wait for
    Case 5).
+8. **Case 7** (composite instruments, GA + DNN control room; idea only): needs Case 4's renderer and metric, a
+   labsound doc page, and the neutral patch-graph JSON first.
 
 Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;
 which instruments the transcription of Case 2 should cover first; which DAW/plugin chain the Case 3 advice

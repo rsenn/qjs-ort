@@ -41,6 +41,10 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
    (the author's ~295 EAGLE `.sch` files give exact labels) and the connectivity/ERC code on ground-truth inputs.
    Target images are book scans and photos (decided 2026-11-26): corpus survey and the review page come first, then
    the degradation pipeline; real labelled figures decide the result.
+   **Use case 7 (composite instruments bred by a GA, controlled through a DNN)**: idea only, written up in
+   `doc/AM-DNN-CASES.md` (Case 7). First steps when taken up: a doc page for the labsound binding in
+   `../qjs-sound/doc/native/` (none exists), the neutral patch-graph JSON and catalogue (sndobj backend first), then a
+   parameter-only GA against the Case 4 log-mel metric.
 6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here
