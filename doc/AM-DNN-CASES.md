@@ -238,8 +238,10 @@ examples, 2000 validation and 300 test, about 1.3 examples per second per proces
 (a render takes about 0.1 s, the features about 0.3 s). The 60-epoch training is done (`run-train.sh`, log
 `out/train.log`): validation loss 0.1256, parameter L1 0.1208, flat after epoch 50; worst parameters `osc2Detune`
 (0.244), `osc2Level` (0.228), `wave` (0.185), best `cutoff` (0.040), `reverbMix` (0.042), `release` (0.049).
-`tools/eval-synth.js` is built and run (below), and `tools/match-synth.js` (wav -> parameters -> rendering) works on a
-synthetic target; real recordings are untried. Not yet: 4b.
+`tools/eval-synth.js` is built and run (below), and `tools/match-synth.js` (wav -> parameters -> rendering) works. Real
+recordings (LabSound's cello plucks): the model alone gives 3.9 to 11.0 dB, bad below MIDI 55; with the 4b search
+(`nn/synths/refine.js`, `--refine`) 2.4 to 4.7 dB on all five notes, so the patch reaches a cello and the model's guess
+is what fails out of distribution. Not yet: augmentation, a darker or wider training range, a listening check.
 What building it taught is in [`nn.md`](nn.md) "Quirks found" (the reverb bug that corrupted the first dataset).
 
 ### Why this comes first
@@ -308,7 +310,7 @@ loop is too slow, so use parameter loss for training and the feature distance on
    + match.wav` written; tried on a synthetic target only (real recordings are the open test).
 5. Done: `tools/eval-synth.js`, spectral distance against the nearest-neighbour and random baselines; the median
    is below the baseline (2.62 against 5.62 dB).
-6. 4b refinement loop and the second synth/effect; then effects chains.
+6. Done: the 4b refinement loop (`nn/synths/refine.js`, `match-synth.js --refine N`). Open: the second synth/effect, then effects chains.
 
 ### Risks
 Parameter ambiguity (several settings give the same sound): regression averages them into a wrong middle

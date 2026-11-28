@@ -701,3 +701,45 @@
 
 	* doc/nn.md:
 	The pitch detector is named yinfft.
+
+2026-11-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add --random and --diff to match-synth.js and record the first
+	real-recording test.
+
+	* tools/match-synth.js:
+	--random N renders N random patches for the same target and prints
+	their median and best distance; --diff prints the mean level
+	difference per time quarter and band quarter. On LabSound's cello
+	plucks the model reaches 3.9 to 5.9 dB for notes 59 to 69 and 9.9
+	and 11.0 dB for notes 54 and 49, worse than the best of 60 random
+	patches there, because the rendering is far too loud in the middle
+	bands.
+
+	* doc/nn.md, TODO.md:
+	The result and the next steps (4b search, darker patch range).
+
+2026-11-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the 4b refinement search for Case 4.
+
+	* nn/synths/refine.js:
+	New. A separable CMA-ES over the float labels in the 0..1 space,
+	clamped to the box so a module can land on an exact zero, started
+	from the model's guess; the choice parameter is tried at every value
+	before the search and again after it. Pure JS, the renderer comes
+	in through an evaluate callback.
+
+	* tests/refine-test.js:
+	New. Distance falls, the right choice is found, the box and the
+	budget hold, the run is deterministic, an exact zero is reachable.
+
+	* tools/match-synth.js:
+	--refine N runs the search for N renders (about 0.4 s each), prints
+	the guess and the refined distance, and writes the refined result. A
+	patch that throws on a non-finite sample counts as a bad candidate.
+	On the five cello plucks the distance falls from 4.45, 5.96, 3.89,
+	9.91, 11.04 dB to 2.92, 2.92, 2.42, 4.22, 4.66 dB.
+
+	* doc/nn.md, doc/AM-DNN-CASES.md, TODO.md:
+	The module, the test, the cello results and what stays open.

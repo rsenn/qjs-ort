@@ -14,7 +14,7 @@ Done so far, see the ChangeLog: CMake skeleton, `FindONNXRuntime.cmake`, `tools/
 ## In progress
 
 - **Case 4 (nn/)**: paused for the detour that is now done (ort surface and FindONNXRuntime, see ChangeLog).
-  Training, `tools/eval-synth.js` and `tools/match-synth.js` are done; next real recordings and 4b, see the nn/ section.
+  Training, `tools/eval-synth.js` and `tools/match-synth.js` are done; 4b refinement is done too; next a listening check and the model on real notes, see the nn/ section.
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -27,9 +27,11 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
 1. **Use case 4 (synth parameters from audio), IN PROGRESS, trained and evaluated** (STK patch `nn/synths/stkpatch.js`, 18 parameters).
    Done: patch + spec (JCRev fix, see ChangeLog), JS mel front end, dataset renderer, trainer, JS model, venv
    `~/.venvs/audio-ml` with PyTorch (CUDA works). Done: shards in `data/synth/` (8 x 6000 train,
-   val 2000, test 300), 60-epoch training (`out/train.log`). `tools/match-synth.js` is done (synthetic
-   target only: try real recordings, then decide on augmentation). Still to write: a stkpatch determinism test, the 4b
-   refinement search.
+   val 2000, test 300), 60-epoch training (`out/train.log`). `tools/match-synth.js` is done; tried on
+   LabSound's cello plucks (see `doc/nn.md`): good for the higher notes, bad below MIDI 55 (rendering far too bright); the 4b search fixes it
+   (2.4 to 4.7 dB on all five notes). 4b is done (`nn/synths/refine.js`,
+   `--refine`). Still to write: a stkpatch determinism test, a listening check of the cello matches, augmentation and a
+   darker or wider training range so the model's guess holds up on real notes.
    `tools/eval-synth.js` is done (model 2.88 dB vs nearest neighbour 5.69 vs random 21.65, 300 test notes).
 2. Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
    installed in the system python), add the result to the fixtures.

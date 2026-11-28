@@ -19,6 +19,8 @@ file, run it with no native code** (`nn/nn.js`, qjsm, Node, Bun, Deno) when the 
 | `train/synth-params.py` | The PyTorch trainer of Case 4 (conv + MLP), writes the model and a `.check.nnw`. |
 | `tools/eval-synth.js` | Renders truth, model, nearest-neighbour and random labels for the test notes and prints the log-mel L1 distance to the target. |
 | `tools/match-synth.js` | `target.wav` -> note, features, parameters, rendering (`match.wav`) and the distance; `--midi`, `--gain`, `--peak`. |
+| `nn/synths/refine.js` | Case 4b: separable CMA-ES around a parameter guess, `refine({ spec, start, evaluate, evals })`; the renderer comes in through `evaluate`. |
+| `tests/refine-test.js` | The search on toy targets (distance falls, right choice, box, budget, determinism, exact zero). |
 | `tests/nn-test.js` | Every layer against numpy references (`tests/nn/make-fixtures.py` writes `tests/nn/nn-test.nnw`). |
 | `tests/nn-features-test.js` | FFT against a DFT, the mel band of a sine, the label roundtrip. |
 | `tests/synth-params-test.js` | JS inference against the PyTorch outputs stored next to the model. |
@@ -84,7 +86,19 @@ Measured on the 300 test notes: model 2.88 dB, nearest neighbour 5.69, random 21
 Matching a recording: `qjsm tools/match-synth.js take.wav --out match.wav --json params.json`. The pitch comes from aubio
 `yinfft` (the median of the confident frames in the first 0.6 s), `--midi N` overrides it. Levels are absolute in the
 features and the training peaks run from -28 to +1 dBFS, so a recording at another level matches worse: `--peak -9`
-scales it to the training median.
+scales it to the training median. `--random N` also prints the distances of N random patches and `--diff` shows where the
+rendering departs from the target (mean dB per time quarter and band quarter).
+
+First real test (2026-11-28, LabSound's `cello_pluck_*.wav`, 44.1 kHz stereo, notes 49 to 69): log-mel distance 3.9 to
+5.9 dB for the three higher notes (median of 60 random patches 25 to 27 dB, best of 60 about 8.5), but 9.9 and 11.0 dB
+for the two lowest, worse than the best random patch; the rendering is 12 to 20 dB too loud in the middle bands all
+along the note (a brighter sound than the cello). The names of those files are an octave below the pitch aubio reads.
+
+With `--refine 480` (473 renders, about 3 min per note, five in parallel) the same notes reach 2.92, 2.92, 2.42, 4.22
+and 4.66 dB (notes 69, 64, 59, 54, 49; from 4.45, 5.96, 3.89, 9.91, 11.04). So the patch can get close to a plucked
+cello and the weak part is the model's guess outside its training distribution, not the patch. The search works
+by CMA-ES in the 0..1 label space, clamped (so a module can switch off at an exact 0), with the filter type tried at
+every value first and again at the end. A render plus its features costs about 0.4 s here.
 
 `data/` and `out/` are git-ignored. The venv `~/.venvs/audio-ml` has PyTorch with CUDA and numpy.
 

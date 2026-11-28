@@ -10,6 +10,13 @@
  *   --gain DB     level change applied to the target, default 0
  *   --peak DB     instead: scale the target so its peak is DB dBFS
  *                 (training peaks run from -28 to +1 dBFS, median -9)
+ *   --refine N   after the model's guess, search around it with CMA-ES for N
+ *                 renders (nn/synths/refine.js), about 0.4 s each
+ *   --random N    also render N random patches and print their distances
+ *                 (median and best), to put the distance in context
+ *   --diff        print where the rendering departs from the target: the mean
+ *                 level difference in dB (rendering minus target) per time
+ *                 quarter and per band group
  *   --model FILE  default out/synth-params.nnw
  *
  * The target is taken as one note: mixed to mono, resampled to the
@@ -25,7 +32,8 @@ import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from 'samplerate';
 import { AubioPitch } from 'aubio';
 import { SynthParams } from '../nn/models/synth-params.js';
 import { render } from '../nn/synths/stkpatch.js';
-import { denormalize } from '../nn/synths/params.js';
+import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
+import { refine } from '../nn/synths/refine.js';
 import { logMel, melFilterbank } from '../nn/features.js';
 
 const dir = new URL('..', import.meta.url).pathname;
@@ -37,13 +45,17 @@ for(let i = 0; i < args.length; i++) {
   const a = args[i];
   if(a.startsWith('--')) {
     const k = a.slice(2);
-    if(!['midi', 'out', 'json', 'gain', 'peak', 'model'].includes(k)) fail(`unknown option ${a}`);
+    if(k == 'diff') {
+      opt.diff = true;
+      continue;
+    }
+    if(!['midi', 'out', 'json', 'gain', 'peak', 'random', 'refine', 'model'].includes(k)) fail(`unknown option ${a}`);
     if(i + 1 >= args.length) fail(`${a} needs a value`);
     opt[k] = args[++i];
   } else if(!target) target = a;
   else fail(`unexpected argument ${a}`);
 }
-if(!target) fail('usage: match-synth.js <target.wav> [--midi N] [--out FILE] [--json FILE] [--gain DB] [--peak DB] [--model FILE]');
+if(!target) fail('usage: match-synth.js <target.wav> [--midi N] [--out FILE] [--json FILE] [--gain DB] [--peak DB] [--refine N] [--random N] [--diff] [--model FILE]');
 
 function fail(msg) {
   std.err.puts(msg + '\n');
@@ -129,16 +141,71 @@ const g = Math.pow(10, gainDb / 20);
 for(let i = 0; i < N; i++) note[i] *= g;
 
 const targetMel = logMel(note, cfg, fb).data;
-const labels = model.predict(targetMel, midi);
-const values = denormalize(spec, labels);
-const audio = render(values, midi, spec);
-const mel = logMel(audio, cfg, fb).data;
+const distance = m => {
+  let d = 0;
 
-let dist = 0;
-for(let i = 0; i < mel.length; i++) dist += Math.abs(mel[i] - targetMel[i]);
-dist /= mel.length;
+  for(let i = 0; i < m.length; i++) d += Math.abs(m[i] - targetMel[i]);
+  return d / m.length;
+};
+const renderLabels = l => render(denormalize(spec, l), midi, spec);
+let labels = model.predict(targetMel, midi);
+const guessDist = distance(logMel(renderLabels(labels), cfg, fb).data);
+let refined = null;
+
+if(opt.refine) {
+  /* a patch that blows up (non-finite sample) is simply a bad candidate */
+  const evaluate = l => {
+    try {
+      return distance(logMel(renderLabels(l), cfg, fb).data);
+    } catch(e) {
+      return 1e3;
+    }
+  };
+  const t0 = Date.now();
+
+  refined = refine({
+    spec,
+    start: labels,
+    evaluate,
+    evals: +opt.refine,
+    onGeneration: g => g.generation % 5 == 0 && std.err.puts(`  generation ${g.generation}: ${g.evals} renders, best ${g.best.toFixed(2)} dB\n`)
+  });
+  labels = refined.labels;
+  std.err.puts(`  refined in ${((Date.now() - t0) / 1000).toFixed(1)} s\n`);
+}
+
+const values = denormalize(spec, labels);
+const audio = renderLabels(labels);
+const mel = logMel(audio, cfg, fb).data;
+const dist = distance(mel);
 
 console.log(`${target}: note ${midi}, gain ${gainDb.toFixed(1)} dB, log-mel distance ${dist.toFixed(2)} dB`);
+if(refined) console.log(`  model guess ${guessDist.toFixed(2)} dB, refined to ${dist.toFixed(2)} dB in ${refined.evals} renders`);
+if(opt.diff) {
+  const T = mel.length / cfg.nMels, M = cfg.nMels, q = [0, 0, 0, 0], b = [0, 0, 0, 0];
+  const qn = [0, 0, 0, 0], bn = [0, 0, 0, 0];
+
+  for(let t = 0; t < T; t++)
+    for(let m = 0; m < M; m++) {
+      const d = mel[t * M + m] - targetMel[t * M + m], i = Math.min(3, Math.floor((4 * t) / T)), j = Math.min(3, Math.floor((4 * m) / M));
+
+      q[i] += d;
+      qn[i]++;
+      b[j] += d;
+      bn[j]++;
+    }
+  const f = (a, n) => a.map((x, i) => (x / n[i]).toFixed(1).padStart(6)).join('');
+
+  console.log(`  rendering minus target, dB: time quarters${f(q, qn)}   band quarters (low to high)${f(b, bn)}`);
+}
+if(opt.random) {
+  const r = rng(4242), ds = [];
+
+  for(let i = 0; i < +opt.random; i++)
+    ds.push(distance(logMel(render(denormalize(spec, sampleLabels(spec, r)), midi, spec), cfg, fb).data));
+  ds.sort((a, b) => a - b);
+  console.log(`  ${ds.length} random patches: median ${ds[ds.length >> 1].toFixed(2)} dB, best ${ds[0].toFixed(2)} dB`);
+}
 for(const p of spec.params) {
   const v = values[p.name];
   console.log(`  ${p.name.padEnd(11)} ${p.type == 'choice' ? p.choices[v] : v.toPrecision(4) + (p.unit ? ' ' + p.unit : '')}`);
