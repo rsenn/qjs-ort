@@ -18,6 +18,7 @@ file, run it with no native code** (`nn/nn.js`, qjsm, Node, Bun, Deno) when the 
 | `tools/render-dataset.js` | Renders random patches and writes features, labels and pitch as `.nnw`. |
 | `train/synth-params.py` | The PyTorch trainer of Case 4 (conv + MLP), writes the model and a `.check.nnw`. |
 | `tools/eval-synth.js` | Renders truth, model, nearest-neighbour and random labels for the test notes and prints the log-mel L1 distance to the target. |
+| `tools/match-synth.js` | `target.wav` -> note, features, parameters, rendering (`match.wav`) and the distance; `--midi`, `--gain`, `--peak`. |
 | `tests/nn-test.js` | Every layer against numpy references (`tests/nn/make-fixtures.py` writes `tests/nn/nn-test.nnw`). |
 | `tests/nn-features-test.js` | FFT against a DFT, the mel band of a sine, the label roundtrip. |
 | `tests/synth-params-test.js` | JS inference against the PyTorch outputs stored next to the model. |
@@ -79,6 +80,11 @@ qjsm tools/eval-synth.js out/synth-params.nnw data/synth/test.nnw 300   # about 
 
 Measured on the 300 test notes: model 2.88 dB, nearest neighbour 5.69, random 21.65 (truth 0.000), see
 `AM-DNN-CASES.md` Case 4.
+
+Matching a recording: `qjsm tools/match-synth.js take.wav --out match.wav --json params.json`. The pitch comes from aubio
+`yinfft` (the median of the confident frames in the first 0.6 s), `--midi N` overrides it. Levels are absolute in the
+features and the training peaks run from -28 to +1 dBFS, so a recording at another level matches worse: `--peak -9`
+scales it to the training median.
 
 `data/` and `out/` are git-ignored. The venv `~/.venvs/audio-ml` has PyTorch with CUDA and numpy.
 

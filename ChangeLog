@@ -666,3 +666,38 @@
 
 	* TODO.md:
 	A Case 7 entry in the nn/ list.
+
+2026-11-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add tools/match-synth.js, wav to STK patch parameters.
+
+	* tools/match-synth.js:
+	New. Reads a wav (sndfile), mixes to mono, resamples to the model's
+	rate (samplerate), cuts at the first sound, trims or pads to the
+	protocol length, detects the note (aubio yin; yinfft reports
+	confidence 0 in this build), predicts the parameters, renders them
+	with the patch, prints the parameters and the log-mel distance and
+	writes the rendering and optionally a JSON. The wav is written by
+	hand because SndFile in write mode with an info object throws an
+	empty exception (js_sndfile_info_fromobj returns 1 on success and
+	the constructor treats that as an error; a qjs-sound bug, not
+	fixed here). --gain and --peak set the level, since levels are
+	absolute in the features.
+
+	* doc/nn.md, doc/AM-DNN-CASES.md, TODO.md:
+	The new tool, its options and the level caveat; the milestone and
+	the Case 4 status.
+
+2026-11-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Use SndFile for writing and yinfft for the pitch in match-synth.js.
+
+	* tools/match-synth.js (writeWav, detectMidi):
+	The qjs-sound session fixed SndFile write mode with an info object
+	and the yinfft confidence (the installed aubio.so was linked to the
+	system libaubio, so the patch had not applied). The hand-written
+	wav writer is gone and the pitch uses yinfft again, whose frames
+	are steadier than yin's (no octave outliers on the test note).
+
+	* doc/nn.md:
+	The pitch detector is named yinfft.

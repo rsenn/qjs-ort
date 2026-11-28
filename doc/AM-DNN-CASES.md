@@ -238,7 +238,8 @@ examples, 2000 validation and 300 test, about 1.3 examples per second per proces
 (a render takes about 0.1 s, the features about 0.3 s). The 60-epoch training is done (`run-train.sh`, log
 `out/train.log`): validation loss 0.1256, parameter L1 0.1208, flat after epoch 50; worst parameters `osc2Detune`
 (0.244), `osc2Level` (0.228), `wave` (0.185), best `cutoff` (0.040), `reverbMix` (0.042), `release` (0.049).
-`tools/eval-synth.js` is built and run (below). Not yet: `tools/match-synth.js`, 4b.
+`tools/eval-synth.js` is built and run (below), and `tools/match-synth.js` (wav -> parameters -> rendering) works on a
+synthetic target; real recordings are untried. Not yet: 4b.
 What building it taught is in [`nn.md`](nn.md) "Quirks found" (the reverb bug that corrupted the first dataset).
 
 ### Why this comes first
@@ -303,8 +304,8 @@ loop is too slow, so use parameter loss for training and the feature distance on
 1. Done: `nn/synths/stkpatch.json` and the renderer; determinism checked by hand, a test file is still to write.
 2. Done: mel front end in JS (`tests/nn-features-test.js`), a Python loader (`nn/nnw.py`); 50 000 examples rendering.
 3. Done: `train/synth-params.py` trained on the full set (60 epochs, the conv model directly, no MLP-only baseline).
-4. Export and the JS model are done and checked (`tests/synth-params-test.js`); `tools/match-synth.js target.wav ->
-   params.json` is to write.
+4. Done: export and the JS model checked (`tests/synth-params-test.js`), `tools/match-synth.js target.wav -> params.json
+   + match.wav` written; tried on a synthetic target only (real recordings are the open test).
 5. Done: `tools/eval-synth.js`, spectral distance against the nearest-neighbour and random baselines; the median
    is below the baseline (2.62 against 5.62 dB).
 6. 4b refinement loop and the second synth/effect; then effects chains.

@@ -14,7 +14,7 @@ Done so far, see the ChangeLog: CMake skeleton, `FindONNXRuntime.cmake`, `tools/
 ## In progress
 
 - **Case 4 (nn/)**: paused for the detour that is now done (ort surface and FindONNXRuntime, see ChangeLog).
-  Training and `tools/eval-synth.js` are done; next `tools/match-synth.js`, see the nn/ section.
+  Training, `tools/eval-synth.js` and `tools/match-synth.js` are done; next real recordings and 4b, see the nn/ section.
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -27,8 +27,9 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
 1. **Use case 4 (synth parameters from audio), IN PROGRESS, trained and evaluated** (STK patch `nn/synths/stkpatch.js`, 18 parameters).
    Done: patch + spec (JCRev fix, see ChangeLog), JS mel front end, dataset renderer, trainer, JS model, venv
    `~/.venvs/audio-ml` with PyTorch (CUDA works). Done: shards in `data/synth/` (8 x 6000 train,
-   val 2000, test 300), 60-epoch training (`out/train.log`). Still to write:
-   `tools/match-synth.js` (wav -> params -> render), a stkpatch determinism test, the 4b refinement search.
+   val 2000, test 300), 60-epoch training (`out/train.log`). `tools/match-synth.js` is done (synthetic
+   target only: try real recordings, then decide on augmentation). Still to write: a stkpatch determinism test, the 4b
+   refinement search.
    `tools/eval-synth.js` is done (model 2.88 dB vs nearest neighbour 5.69 vs random 21.65, 300 test notes).
 2. Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
    installed in the system python), add the result to the fixtures.
