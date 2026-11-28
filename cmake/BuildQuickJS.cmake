@@ -13,6 +13,10 @@
 # Compile and link use the headers and libraries in QUICKJS_BUILD_ROOT, run time (rpath, module directories) uses the
 # install prefix, and an install rule installs quickjs along with the project.
 #
+# -DQUICKJS_ENGINE=vanilla|ng  which engine to clone when no source tree is found (default vanilla, the rsenn fork;
+# ng is quickjs-ng). A tree given as QUICKJS_SOURCES_ROOT, or the parent project, is used as it is: whether it is ng is
+# read from its quickjs.h (QJS_VERSION_MAJOR), see quickjs_tree_is_ng().
+#
 # nested projects: the variables above are plain (non-cache) variables, so add_subdirectory() children inherit them and
 # find_quickjs() builds nothing. A separate configure (ExternalProject, a script) passes them as -DQUICKJS_BUILD_ROOT=..
 # -DQUICKJS_SOURCES_ROOT=.. -DQUICKJS_PREFIX=..
@@ -24,16 +28,65 @@ if(NOT DEFINED BUILD_QUICKJS)
   set_property(CACHE BUILD_QUICKJS PROPERTY STRINGS ON OFF AUTO)
 endif()
 
-set(QUICKJS_GIT_URL
-    "git@github.com:rsenn/quickjs.git"
-    CACHE STRING "quickjs repository cloned by BUILD_QUICKJS")
-set(QUICKJS_GIT_URL_FALLBACK
-    "https://github.com/rsenn/quickjs.git"
-    CACHE STRING "quickjs repository tried when QUICKJS_GIT_URL fails")
+set(QUICKJS_ENGINE
+    "vanilla"
+    CACHE STRING "Engine BUILD_QUICKJS clones when it finds no source tree: vanilla (rsenn fork) or ng (quickjs-ng)")
+set_property(CACHE QUICKJS_ENGINE PROPERTY STRINGS vanilla ng)
+
+if("${QUICKJS_ENGINE}" STREQUAL "ng")
+  set(_qjs_default_url "https://github.com/quickjs-ng/quickjs.git")
+  set(_qjs_default_fallback "")
+  set(_qjs_default_dir "quickjs-ng")
+else()
+  set(_qjs_default_url "git@github.com:rsenn/quickjs.git")
+  set(_qjs_default_fallback "https://github.com/rsenn/quickjs.git")
+  set(_qjs_default_dir "quickjs")
+endif()
+
+# a URL cache entry that still holds the other engine's default is switched along with QUICKJS_ENGINE
+foreach(_pair "QUICKJS_GIT_URL;${_qjs_default_url}" "QUICKJS_GIT_URL_FALLBACK;${_qjs_default_fallback}")
+  list(GET _pair 0 _var)
+  list(GET _pair 1 _val)
+  if(NOT DEFINED ${_var}
+     OR "${${_var}}" STREQUAL "git@github.com:rsenn/quickjs.git"
+     OR "${${_var}}" STREQUAL "https://github.com/rsenn/quickjs.git"
+     OR "${${_var}}" STREQUAL "https://github.com/quickjs-ng/quickjs.git")
+    set(${_var}
+        "${_val}"
+        CACHE STRING "quickjs repository cloned by BUILD_QUICKJS" FORCE)
+  endif()
+endforeach()
 set(QUICKJS_BUILD_OPTIONS
     ""
     CACHE STRING "extra -D options for the quickjs configure, ';' separated")
 option(BUILD_QUICKJS_INSTALL "Install the quickjs built by BUILD_QUICKJS along with this project" ON)
+
+#
+# quickjs_tree_is_ng <DIRECTORY> <OUTPUT-VARIABLE>
+#
+# Whether the quickjs.h of a source tree or include directory is quickjs-ng's: only that one defines QJS_VERSION_MAJOR.
+#
+function(quickjs_tree_is_ng DIR OUTVAR)
+  set(${OUTVAR}
+      FALSE
+      PARENT_SCOPE)
+
+  foreach(_header "${DIR}/quickjs.h" "${DIR}/quickjs/quickjs.h")
+    if(EXISTS "${_header}")
+      file(
+        STRINGS "${_header}" _line
+        REGEX "^#define[ \t]+QJS_VERSION_MAJOR"
+        LIMIT_COUNT 1)
+
+      if(_line)
+        set(${OUTVAR}
+            TRUE
+            PARENT_SCOPE)
+      endif()
+      return()
+    endif()
+  endforeach()
+endfunction()
 
 #
 # quickjs_source_dir <OUTPUT-VARIABLE>
@@ -41,9 +94,10 @@ option(BUILD_QUICKJS_INSTALL "Install the quickjs built by BUILD_QUICKJS along w
 # The quickjs source directory, in this order:
 #
 # * QUICKJS_SOURCES_ROOT, when it holds quickjs.c
-# * the parent of this project, when that is a quickjs tree (qjs-* checked out inside quickjs/): no clone
-# * third_party/quickjs when third_party/ exists, else <build>/quickjs-src: cloned from QUICKJS_GIT_URL, with its
-#   qjs-modules submodule
+# * the parent of this project, when that is a quickjs tree of the wanted engine (qjs-* checked out inside quickjs/):
+#   no clone
+# * third_party/quickjs[-ng] when third_party/ exists, else <build>/quickjs[-ng]-src: cloned from QUICKJS_GIT_URL, with
+#   its qjs-modules submodule if it has one (ng has none)
 #
 function(quickjs_source_dir OUTVAR)
   get_filename_component(_parent "${CMAKE_CURRENT_SOURCE_DIR}/.." ABSOLUTE)
@@ -52,17 +106,24 @@ function(quickjs_source_dir OUTVAR)
     if(_dir
        AND EXISTS "${_dir}/quickjs.c"
        AND EXISTS "${_dir}/CMakeLists.txt")
-      set(${OUTVAR}
-          "${_dir}"
-          PARENT_SCOPE)
-      return()
+      quickjs_tree_is_ng("${_dir}" _is_ng)
+
+      # an explicit QUICKJS_SOURCES_ROOT is taken as it is, the parent only when it is the engine asked for
+      if("${_dir}" STREQUAL "${QUICKJS_SOURCES_ROOT}"
+         OR (_is_ng AND "${QUICKJS_ENGINE}" STREQUAL "ng")
+         OR (NOT _is_ng AND NOT "${QUICKJS_ENGINE}" STREQUAL "ng"))
+        set(${OUTVAR}
+            "${_dir}"
+            PARENT_SCOPE)
+        return()
+      endif()
     endif()
   endforeach()
 
   if(IS_DIRECTORY "${CMAKE_CURRENT_SOURCE_DIR}/third_party")
-    set(_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/quickjs")
+    set(_dir "${CMAKE_CURRENT_SOURCE_DIR}/third_party/${_qjs_default_dir}")
   else()
-    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/quickjs-src")
+    set(_dir "${CMAKE_CURRENT_BINARY_DIR}/${_qjs_default_dir}-src")
   endif()
 
   if(NOT EXISTS "${_dir}/quickjs.c")
@@ -88,7 +149,15 @@ function(quickjs_source_dir OUTVAR)
   endif()
 
   # the quickjs build includes cmake/Functions.cmake, Checks.cmake and Compat.cmake of its qjs-modules submodule
-  if(EXISTS "${_dir}/.gitmodules" AND NOT EXISTS "${_dir}/qjs-modules/cmake/Functions.cmake")
+  set(_modules_wanted FALSE)
+  if(EXISTS "${_dir}/.gitmodules")
+    file(READ "${_dir}/.gitmodules" _gitmodules)
+    if("${_gitmodules}" MATCHES "qjs-modules")
+      set(_modules_wanted TRUE)
+    endif()
+  endif()
+
+  if(_modules_wanted AND NOT EXISTS "${_dir}/qjs-modules/cmake/Functions.cmake")
     find_package(Git REQUIRED)
     message(STATUS "Fetching the qjs-modules submodule of quickjs")
 
@@ -151,10 +220,18 @@ function(quickjs_configure_args OUTVAR SRC)
   # nested configure a cross build (CMAKE_CROSSCOMPILING=TRUE, quickjs then
   # expects a host qjsc on PATH) even when host and target are the same
   # machine, as on Termux (system name Android), so they are forwarded only
-  # when this project itself is cross compiling.
+  # when this project itself is cross compiling. The toolchain's own inputs
+  # (ANDROID_ABI, ANDROID_PLATFORM, ...) go with them, else the toolchain file
+  # falls back to its defaults and builds another architecture (32 bit ARM).
   set(_vars CMAKE_TOOLCHAIN_FILE CMAKE_C_COMPILER)
   if(CMAKE_CROSSCOMPILING)
-    list(APPEND _vars CMAKE_SYSROOT CMAKE_SYSTEM_NAME)
+    list(APPEND _vars CMAKE_SYSROOT CMAKE_SYSTEM_NAME CMAKE_SYSTEM_PROCESSOR CMAKE_C_COMPILER_TARGET)
+    get_cmake_property(_cache CACHE_VARIABLES)
+    foreach(_var ${_cache})
+      if(_var MATCHES "^(CMAKE_)?ANDROID_")
+        list(APPEND _vars ${_var})
+      endif()
+    endforeach()
   endif()
 
   foreach(_var ${_vars})
@@ -163,6 +240,7 @@ function(quickjs_configure_args OUTVAR SRC)
     endif()
   endforeach()
 
+  # ng has no sibling projects and no -DMODULE_<X> options
   file(
     GLOB _siblings
     RELATIVE "${SRC}"
@@ -180,6 +258,61 @@ function(quickjs_configure_args OUTVAR SRC)
 endfunction()
 
 #
+# quickjs_host_qjsc <OUTPUT-VARIABLE> <SOURCE-DIR>
+#
+# The qjsc to run while building, for a cross build: QJSC when given, else one
+# built for the host in <build>/quickjs-host-build (host compiler, no toolchain
+# file, no module projects). Its directory is put on PATH for the nested quickjs
+# build, which looks for qjsc there, and QJSC is set to it so the modules'
+# generated sources use it too, not the target qjsc found in QUICKJS_BUILD_ROOT.
+#
+function(quickjs_host_qjsc OUTVAR SRC)
+  if(QJSC AND EXISTS "${QJSC}")
+    set(${OUTVAR} "${QJSC}" PARENT_SCOPE)
+    return()
+  endif()
+
+  set(_hdir "${CMAKE_CURRENT_BINARY_DIR}/quickjs-host-build")
+
+  if(NOT EXISTS "${_hdir}/qjsc")
+    find_program(_host_cc NAMES cc gcc clang NO_CMAKE_FIND_ROOT_PATH)
+    if(NOT _host_cc)
+      message(FATAL_ERROR "Cross build needs a host qjsc: no host C compiler found, pass -DQJSC=<host qjsc>")
+    endif()
+
+    set(_hargs -DCMAKE_BUILD_TYPE=Release -DBUILD_SHARED_LIBS=OFF -DBUILD_STATIC_LIBS=ON "-DCMAKE_C_COMPILER=${_host_cc}"
+               -DCMAKE_INSTALL_PREFIX=${_hdir}/inst)
+    file(GLOB _siblings RELATIVE "${SRC}" "${SRC}/qjs-*")
+    foreach(_sibling ${_siblings})
+      string(REGEX REPLACE "^qjs-" "" _name "${_sibling}")
+      string(TOUPPER "${_name}" _name)
+      list(APPEND _hargs "-DMODULE_${_name}=OFF")
+    endforeach()
+
+    message(STATUS "Configuring host qjsc: ${SRC} -> ${_hdir}")
+    file(MAKE_DIRECTORY "${_hdir}")
+    # a toolchain or compiler chosen through the environment must not reach the host build
+    execute_process(COMMAND "${CMAKE_COMMAND}" -E env --unset=CC --unset=CXX --unset=CFLAGS --unset=CXXFLAGS
+                            --unset=LDFLAGS "${CMAKE_COMMAND}" -G "${CMAKE_GENERATOR}" ${_hargs} "${SRC}"
+                    WORKING_DIRECTORY "${_hdir}" RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _out)
+    if(NOT _result EQUAL 0)
+      message(FATAL_ERROR "Configuring the host qjsc failed:\n${_out}")
+    endif()
+
+    cmake_host_system_information(RESULT _cores QUERY NUMBER_OF_LOGICAL_CORES)
+    message(STATUS "Building host qjsc in ${_hdir}")
+    execute_process(COMMAND "${CMAKE_COMMAND}" --build "${_hdir}" --target qjsc --parallel ${_cores}
+                    RESULT_VARIABLE _result OUTPUT_VARIABLE _out ERROR_VARIABLE _out)
+    if(NOT _result EQUAL 0 OR NOT EXISTS "${_hdir}/qjsc")
+      message(FATAL_ERROR "Building the host qjsc failed:\n${_out}")
+    endif()
+  endif()
+
+  set(${OUTVAR} "${_hdir}/qjsc" PARENT_SCOPE)
+endfunction()
+
+
+#
 # build_quickjs
 #
 # Configure and build quickjs in <build>/quickjs-build (the configure is redone only when sources or options change, the
@@ -188,6 +321,13 @@ endfunction()
 function(build_quickjs)
   quickjs_source_dir(_src)
   quickjs_configure_args(_args "${_src}")
+
+  if(CMAKE_CROSSCOMPILING)
+    quickjs_host_qjsc(_host_qjsc "${_src}")
+    get_filename_component(_host_dir "${_host_qjsc}" DIRECTORY)
+    set(ENV{PATH} "${_host_dir}:$ENV{PATH}")
+    set(QJSC "${_host_qjsc}" CACHE FILEPATH "QuickJS compiler (host)" FORCE)
+  endif()
 
   set(_bdir "${CMAKE_CURRENT_BINARY_DIR}/quickjs-build")
   set(_stamp "${_bdir}/configure.stamp")

@@ -9,7 +9,7 @@
 #else
 #include <dlfcn.h>
 #endif
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 #include <onnxruntime_c_api.h>
 #include "js-utils.h"

@@ -8,7 +8,7 @@
 #ifndef ORT_JS_UTILS_H
 #define ORT_JS_UTILS_H
 
-#include <quickjs.h>
+#include <quickjs-compat.h>
 #include <cutils.h>
 
 /* kind of a value that is a plain ArrayBuffer */

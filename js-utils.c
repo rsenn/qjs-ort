@@ -87,7 +87,7 @@ JSValue
 js_class_register(JSContext* ctx, JSClassID* id, JSClassDef* def, JSCFunction* ctor, int length, const JSCFunctionListEntry* funcs, size_t nfuncs) {
   JSValue proto, func;
 
-  JS_NewClassID(id);
+  JS_NewClassID(JS_GetRuntime(ctx), id);
 
   if(JS_NewClass(JS_GetRuntime(ctx), *id, def) < 0)
     return JS_EXCEPTION;
