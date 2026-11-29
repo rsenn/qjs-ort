@@ -1,0 +1,390 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qjs-ort playground</title>
+<meta name="description" content="Run ONNX models on your picture or sound, on a server that runs the qjs-ort module.">
+<link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230d7f8c'/%3E%3Cpath d='M10 34C17 12 25 12 32 32S47 52 54 30' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
+<style>
+  :root {
+    color-scheme: light dark;
+    --bg: light-dark(#fbfcfc, #101315);
+    --fg: light-dark(#1b2326, #e4eced);
+    --muted: light-dark(#5c6b6f, #93a4a7);
+    --line: light-dark(#d5dfe0, #2a3639);
+    --card: light-dark(#ffffff, #171c1e);
+    --accent: light-dark(#0d7f8c, #b5f0ea);
+    --accent-fg: light-dark(#ffffff, #0d1114);
+    --soft: light-dark(#e2f0f1, #102a2c);
+    --bad: light-dark(#b3261e, #ffb4ab);
+    --good: light-dark(#1b7f3b, #8fe3a5);
+    --mono: ui-monospace, Menlo, Consolas, monospace;
+  }
+  :root[data-theme="light"] { color-scheme: light; }
+  :root[data-theme="dark"] { color-scheme: dark; }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
+  header, main, footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
+  header { display: flex; align-items: center; gap: 0.8rem; padding-top: 1rem; padding-bottom: 0.6rem; flex-wrap: wrap; }
+  header h1 { font: 700 1.15rem var(--mono); margin: 0; }
+  header h1 a { color: inherit; text-decoration: none; }
+  header h1 span { color: var(--accent); }
+  .chip { margin-left: auto; font: 0.85rem var(--mono); color: var(--muted); }
+  .chip i { font-style: normal; }
+  .chip.on i { color: var(--good); }
+  .chip.off i { color: var(--bad); }
+  button, .btn { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 0.35rem 0.8rem; }
+  button:hover, .btn:hover { border-color: var(--accent); color: var(--accent); }
+  :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+  section { margin: 1.2rem 0; }
+  h2 { font: 600 1rem var(--mono); margin: 0 0 0.5rem; }
+  h2 b { display: inline-block; width: 1.5rem; height: 1.5rem; line-height: 1.5rem; text-align: center; border-radius: 50%; background: var(--accent); color: var(--accent-fg); margin-right: 0.4rem; font-size: 0.85rem; }
+  .tasks { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+  .task { position: relative; display: block; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 0.6rem 0.8rem; cursor: pointer; }
+  .task input { position: absolute; opacity: 0; }
+  .task:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+  .task:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task b { display: block; }
+  .task small { color: var(--muted); }
+  .drop { display: grid; place-items: center; min-height: 9rem; border: 2px dashed var(--line); border-radius: 12px; padding: 1rem; text-align: center; color: var(--muted); cursor: pointer; background: var(--card); }
+  .drop.over { border-color: var(--accent); background: var(--soft); }
+  .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
+  .drop:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
+  #status { color: var(--muted); font-size: 0.92rem; min-height: 1.4em; }
+  #status.err { color: var(--bad); }
+  .bars { display: grid; gap: 0.35rem; margin: 0.5rem 0; }
+  .bar { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr 3.6rem; gap: 0.6rem; align-items: center; }
+  .bar div { height: 0.8rem; border-radius: 6px; background: var(--line); overflow: hidden; }
+  .bar div i { display: block; height: 100%; background: var(--accent); }
+  .bar span:last-child { text-align: right; font: 0.85rem var(--mono); }
+  .stage { position: relative; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: repeating-conic-gradient(var(--line) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
+  .stage img { display: block; max-width: 100%; max-height: 24rem; }
+  .stage img + img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
+  pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.8rem; overflow: auto; font: 0.85rem/1.4 var(--mono); }
+  footer { color: var(--muted); font-size: 0.85rem; padding-bottom: 2rem; }
+  footer a { color: var(--accent); }
+  details { margin-top: 0.4rem; color: var(--muted); font-size: 0.9rem; }
+  details input { font: inherit; width: min(24rem, 100%); padding: 0.25rem 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
+  [hidden] { display: none !important; }
+</style>
+</head>
+<body>
+<header>
+  <h1><a href="./"><span>∿</span> qjs-ort playground</a></h1>
+  <span id="chip" class="chip" role="status"><i>●</i> <span>connecting…</span></span>
+  <button id="theme" type="button" aria-label="Switch between light and dark">◐</button>
+</header>
+
+<main>
+  <p style="color:var(--muted);margin-top:0">Pick a task, drop a file, see what a model says. The models run on a server that uses the
+  <a href="https://github.com/rsenn/qjs-ort" style="color:var(--accent)">qjs-ort</a> module; your file is sent there, answered, and not kept.</p>
+
+  <section aria-labelledby="h1">
+    <h2 id="h1"><b>1</b>Pick a task</h2>
+    <div class="tasks" id="tasks" role="radiogroup" aria-labelledby="h1"></div>
+  </section>
+
+  <section aria-labelledby="h2">
+    <h2 id="h2"><b>2</b>Drop a file</h2>
+    <label class="drop" id="drop">
+      <input type="file" id="file" disabled>
+      <span id="droptext">Connecting to the server…</span>
+    </label>
+    <div class="row"><button id="example" type="button" disabled>Use an example</button><span id="limit" style="color:var(--muted);font-size:.9rem"></span></div>
+  </section>
+
+  <section aria-labelledby="h3">
+    <h2 id="h3"><b>3</b>Result</h2>
+    <p id="status" aria-live="polite">Nothing yet.</p>
+    <div id="result"></div>
+    <div class="row" id="actions" hidden>
+      <button id="copy" type="button">Copy as qjsm script</button>
+      <button id="dlsvg" type="button" hidden>Download SVG</button>
+      <button id="dlpng" type="button" hidden>Download PNG</button>
+    </div>
+    <pre id="code" hidden></pre>
+  </section>
+
+  <details>
+    <summary>Server</summary>
+    <p><input id="server" aria-label="Server address" spellcheck="false"> <button id="reconnect" type="button">Connect</button></p>
+    <p>Run your own: <code>ort-playground</code>, then open <code>http://localhost:8780</code>.</p>
+  </details>
+</main>
+
+<footer>
+  Models: MobileNetV2 (picture names), U-2-Netp (cut-out), CED-tiny (sound tags), from Hugging Face.
+  Pictures are scaled down to at most 1024 px before upload.
+  <a href="https://github.com/rsenn/qjs-ort/blob/main/doc/playground.md">How this works</a>.
+</footer>
+
+<script>
+'use strict';
+const $ = id => document.getElementById(id);
+const PUBLIC_SERVER = 'wss://ort.transistorisiert.ch/';
+
+const state = { ws: null, tasks: [], task: null, nextId: 1, pending: new Map(), png: new Map(), blobs: {}, retry: 0, timer: null, limits: { maxUploadMB: 8 } };
+
+/* ------------------------------------------------------------ connection */
+
+function defaultServer() {
+  const q = new URLSearchParams(location.search).get('server');
+  if(q) return q;
+  try { const s = localStorage.getItem('ort-server'); if(s) return s; } catch(e) {}
+  return location.protocol.startsWith('http') && !/github\.io$/.test(location.hostname) ? (location.protocol == 'https:' ? 'wss://' : 'ws://') + location.host + '/' : PUBLIC_SERVER;
+}
+
+function chip(kind, text) {
+  $('chip').className = 'chip ' + kind;
+  $('chip').lastElementChild.textContent = text;
+}
+
+function connect() {
+  clearTimeout(state.timer);
+  if(state.ws) { state.ws.onclose = null; try { state.ws.close(); } catch(e) {} }
+
+  const url = $('server').value.trim();
+  chip('', 'connecting…');
+
+  let ws;
+  try { ws = new WebSocket(url); } catch(e) { return offline('bad server address'); }
+  ws.binaryType = 'arraybuffer';
+  state.ws = ws;
+
+  ws.onopen = () => { state.retry = 0; ask({ op: 'tasks' }).then(onTasks).catch(() => {}); };
+  ws.onmessage = onMessage;
+  ws.onclose = () => offline('server not reachable');
+  ws.onerror = () => {};
+}
+
+function offline(why) {
+  chip('off', why + ', retrying');
+  enable(false);
+  $('droptext').textContent = 'The server is not answering. It may be down; you can run your own (see “Server” below).';
+  state.timer = setTimeout(connect, Math.min(30000, 2000 * 2 ** state.retry++));
+}
+
+function onTasks(m) {
+  state.tasks = m.tasks;
+  state.limits = m.limits;
+  chip('on', `connected · ONNX Runtime ${m.ort}`);
+  $('limit').textContent = `up to ${m.limits.maxUploadMB} MB`;
+  const box = $('tasks');
+  box.textContent = '';
+  m.tasks.forEach((t, i) => {
+    const l = document.createElement('label');
+    l.className = 'task';
+    l.innerHTML = '<input type="radio" name="task"><b></b><small></small>';
+    l.querySelector('b').textContent = t.title;
+    l.querySelector('small').textContent = t.about;
+    const r = l.querySelector('input');
+    r.value = t.key;
+    r.checked = state.task ? state.task.key == t.key : i == 0;
+    r.onchange = () => pick(t);
+    box.append(l);
+  });
+  pick(m.tasks.find(t => state.task && t.key == state.task.key) || m.tasks[0]);
+}
+
+function enable(on) {
+  $('file').disabled = !on;
+  $('example').disabled = !on;
+}
+
+function pick(t) {
+  state.task = t;
+  $('file').accept = t.accepts == 'audio' ? 'audio/*' : 'image/*';
+  $('droptext').textContent = t.accepts == 'audio' ? 'Drop a sound here, or click to choose' : 'Drop a picture here, or click to choose';
+  enable(true);
+}
+
+/* ------------------------------------------------------------ messages */
+
+function ask(msg) {
+  const id = state.nextId++;
+  return new Promise((resolve, reject) => {
+    state.pending.set(id, { resolve, reject });
+    state.ws.send(JSON.stringify({ id, ...msg }));
+  });
+}
+
+function onMessage(e) {
+  if(typeof e.data != 'string') {
+    const n = new DataView(e.data).getUint32(0, true);
+    const head = JSON.parse(new TextDecoder().decode(new Uint8Array(e.data, 4, n)));
+    state.png.set(head.id, new Blob([new Uint8Array(e.data, 4 + n)], { type: 'image/png' }));
+    return;
+  }
+
+  const m = JSON.parse(e.data);
+  const p = state.pending.get(m.id);
+
+  if(m.status) return status(m.status == 'loading' ? 'Loading the model (first use on the server)…' : m.status == 'queued' ? 'Waiting for the server…' : 'Running…');
+  if(!p) return;
+  state.pending.delete(m.id);
+  if(m.error) p.reject(new Error(m.error));
+  else p.resolve(m);
+}
+
+function status(text, err) {
+  $('status').textContent = text;
+  $('status').className = err ? 'err' : '';
+}
+
+/* ------------------------------------------------------------ running a job */
+
+/* pictures are scaled to 1024 px and sent as JPEG, a phone photo is far over the upload limit */
+async function prepare(file, t) {
+  if(t.accepts == 'audio') return new Uint8Array(await file.arrayBuffer());
+
+  const bmp = await createImageBitmap(file).catch(() => null);
+  if(!bmp) throw new Error('that file is not a picture this browser can read');
+
+  const k = Math.min(1, 1024 / Math.max(bmp.width, bmp.height));
+  const c = document.createElement('canvas');
+  c.width = Math.round(bmp.width * k);
+  c.height = Math.round(bmp.height * k);
+  c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
+  const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
+  state.blobs.original = blob;
+  return new Uint8Array(await blob.arrayBuffer());
+}
+
+async function run(file) {
+  const t = state.task;
+  $('result').textContent = '';
+  $('actions').hidden = true;
+  $('code').hidden = true;
+
+  try {
+    status('Preparing…');
+    const bytes = await prepare(file, t);
+    if(bytes.length > state.limits.maxUploadMB * 1048576) throw new Error(`that file is over ${state.limits.maxUploadMB} MB`);
+
+    const id = state.nextId++;
+    const head = new TextEncoder().encode(JSON.stringify({ id, task: t.key, options: {} }));
+    const out = new Uint8Array(4 + head.length + bytes.length);
+    new DataView(out.buffer).setUint32(0, head.length, true);
+    out.set(head, 4);
+    out.set(bytes, 4 + head.length);
+
+    const m = await new Promise((resolve, reject) => { state.pending.set(id, { resolve, reject }); state.ws.send(out.buffer); });
+    show(t, m, id);
+  } catch(e) {
+    status(e.message, true);
+  }
+}
+
+function show(t, m, id) {
+  status(`Done in ${m.ms} ms on the server.`);
+  const r = $('result');
+  const res = m.result;
+  $('copy').onclick = async () => { const c = $('code'); c.textContent = t.code; c.hidden = false; try { await navigator.clipboard.writeText(t.code); status('The qjsm script is copied, and shown below.'); } catch(e) {} };
+  $('actions').hidden = false;
+  $('dlsvg').hidden = $('dlpng').hidden = res.kind != 'mask';
+
+  if(res.kind == 'classes') {
+    const box = document.createElement('div');
+    box.className = 'bars';
+    for(const it of res.items) {
+      const row = document.createElement('div');
+      row.className = 'bar';
+      row.innerHTML = '<span></span><div><i></i></div><span></span>';
+      row.children[0].textContent = it.label;
+      row.querySelector('i').style.width = Math.round(it.p * 100) + '%';
+      row.children[2].textContent = Math.round(it.p * 100) + ' %';
+      box.append(row);
+    }
+    r.append(box);
+    return;
+  }
+
+  const png = state.png.get(id);
+  const svg = new Blob([res.svg], { type: 'image/svg+xml' });
+  state.blobs.png = png;
+  state.blobs.svg = svg;
+  const urls = { original: URL.createObjectURL(state.blobs.original), overlay: URL.createObjectURL(png), svg: URL.createObjectURL(svg) };
+  const tabs = document.createElement('div');
+  tabs.className = 'row tabs';
+  const stage = document.createElement('div');
+  stage.className = 'stage';
+  const base = document.createElement('img');
+  const top = document.createElement('img');
+  base.alt = 'your picture';
+  top.alt = 'the cut-out';
+  stage.append(base, top);
+
+  const views = { Overlay: () => { base.src = urls.original; top.src = urls.overlay; top.hidden = false; top.style.opacity = 1; },
+                  'SVG paths': () => { base.src = urls.original; top.src = urls.svg; top.hidden = false; top.style.opacity = 0.7; },
+                  Original: () => { base.src = urls.original; top.hidden = true; } };
+  for(const name in views) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = name;
+    b.onclick = () => { for(const x of tabs.children) x.setAttribute('aria-pressed', x === b); views[name](); };
+    tabs.append(b);
+  }
+  r.append(tabs, stage, Object.assign(document.createElement('p'), { textContent: `${res.paths} shape${res.paths == 1 ? '' : 's'} traced.`, style: 'color:var(--muted);margin:.4rem 0' }));
+  tabs.firstChild.click();
+  $('dlsvg').onclick = () => save(svg, 'cutout.svg');
+  $('dlpng').onclick = () => save(png, 'cutout.png');
+}
+
+function save(blob, name) {
+  const a = document.createElement('a');
+  a.href = URL.createObjectURL(blob);
+  a.download = name;
+  a.click();
+}
+
+/* ------------------------------------------------------------ examples */
+
+/* a picture or a tone made in the page, so there is something to click on before you have a file */
+async function example() {
+  const t = state.task;
+
+  if(t.accepts == 'audio') {
+    const rate = 16000, n = rate * 3, buf = new ArrayBuffer(44 + n * 2), v = new DataView(buf);
+    const s = (o, x) => [...x].forEach((c, i) => v.setUint8(o + i, c.charCodeAt(0)));
+    s(0, 'RIFF'); v.setUint32(4, 36 + n * 2, true); s(8, 'WAVEfmt '); v.setUint32(16, 16, true); v.setUint16(20, 1, true); v.setUint16(22, 1, true);
+    v.setUint32(24, rate, true); v.setUint32(28, rate * 2, true); v.setUint16(32, 2, true); v.setUint16(34, 16, true); s(36, 'data'); v.setUint32(40, n * 2, true);
+    for(let i = 0; i < n; i++) v.setInt16(44 + i * 2, 12000 * Math.sin((2 * Math.PI * 440 * i) / rate) * (1 - i / n / 2), true);
+    return run(new File([buf], 'tone.wav', { type: 'audio/wav' }));
+  }
+
+  const c = document.createElement('canvas');
+  c.width = 480; c.height = 320;
+  const g = c.getContext('2d');
+  const sky = g.createLinearGradient(0, 0, 0, 320);
+  sky.addColorStop(0, '#2a6fd6'); sky.addColorStop(1, '#a8d8ff');
+  g.fillStyle = sky; g.fillRect(0, 0, 480, 320);
+  g.fillStyle = '#ffd23f'; g.beginPath(); g.arc(340, 90, 50, 0, 7); g.fill();
+  g.fillStyle = '#3c9d4e'; g.beginPath(); g.moveTo(0, 320); g.lineTo(0, 230); g.quadraticCurveTo(160, 150, 320, 240); g.quadraticCurveTo(420, 200, 480, 250); g.lineTo(480, 320); g.fill();
+  g.fillStyle = '#c0392b'; g.fillRect(120, 200, 90, 70); g.fillStyle = '#7b2d26'; g.beginPath(); g.moveTo(110, 200); g.lineTo(165, 160); g.lineTo(220, 200); g.fill();
+  c.toBlob(b => run(new File([b], 'example.png', { type: 'image/png' })), 'image/png');
+}
+
+/* ------------------------------------------------------------ wiring */
+
+const drop = $('drop');
+$('file').onchange = e => { if(e.target.files[0]) run(e.target.files[0]); e.target.value = ''; };
+['dragenter', 'dragover'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.add('over'); }));
+['dragleave', 'drop'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); }));
+drop.addEventListener('drop', e => { if(!$('file').disabled && e.dataTransfer.files[0]) run(e.dataTransfer.files[0]); });
+$('example').onclick = example;
+$('reconnect').onclick = () => { try { localStorage.setItem('ort-server', $('server').value.trim()); } catch(e) {} state.retry = 0; connect(); };
+$('theme').onclick = () => {
+  const d = document.documentElement;
+  const dark = d.dataset.theme ? d.dataset.theme == 'dark' : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+};
+
+$('server').value = defaultServer();
+connect();
+window.__playground = { state, run, example };
+</script>
+</body>
+</html>

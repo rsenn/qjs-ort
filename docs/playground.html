@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The playground — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="../guide.html">Guide</a>
+    <a href="../docs/lab.html">Lab</a>
+    <a href="../docs/ort.html">API</a>
+    <a href="../play.html">Playground</a>
+    <a href="../examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html">Lab and ort-shell</a></li><li><a href="playground.html" class="here">The playground</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html">Train in PyTorch, run in JS</a></li><li><a href="cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="the-playground"><a class="anchor" href="#the-playground" aria-hidden="true">#</a>The playground</h1>
+<p>A web page where you pick a task, drop a picture or a sound and see what a model says. The page is a thin client:
+it sends the file over one WebSocket to <code>ort-playground</code>, a QuickJS script that runs the models with the
+<a href="ort.html"><code>ort</code></a> module and the <a href="lab.html">lab</a> presets, and shows the answer. Nothing runs in the browser
+except drawing, and the server keeps nothing it was sent.</p>
+<div class="tablewrap"><table><thead><tr><th>Task</th><th>Model</th><th>What you get</th></tr></thead><tbody><tr><td>Name what is in a picture</td><td>MobileNetV2 (13 MB, 1000 ImageNet classes)</td><td>the five likeliest names with percentages</td></tr><tr><td>Cut out the foreground</td><td>U-2-Netp (4 MB)</td><td>the mask as an overlay PNG and as traced SVG paths</td></tr><tr><td>Tag a sound</td><td>CED-tiny (6 MB, 527 AudioSet tags)</td><td>the five likeliest tags for the first 10 seconds</td></tr></tbody></table></div>
+<p>The page also offers <strong>Copy as qjsm script</strong>: the same task as lab code for your own machine.</p>
+<h2 id="run-it-on-your-machine"><a class="anchor" href="#run-it-on-your-machine" aria-hidden="true">#</a>Run it on your machine</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">ort-playground</span>                       <span class="t-cm"># or: qjsm lab/playground/server.js</span>
+<span class="t-cm"># open http://localhost:8780</span></code></pre></div>
+<p>The first start downloads the three models into <code>models/</code> (about 25 MB). The server serves <code>play.html</code> itself and
+listens on <code>127.0.0.1</code>; <code>--port</code>, <code>--host</code>, <code>--models DIR</code>, <code>--tmp DIR</code>, <code>--config FILE</code> change that, <code>--local</code> skips
+the <code>Origin</code> check.</p>
+<h2 id="the-protocol"><a class="anchor" href="#the-protocol" aria-hidden="true">#</a>The protocol</h2>
+<p>One WebSocket. Text frames are JSON control, binary frames are files and pictures. Every request has a number <code>id</code>
+that the answers repeat.</p>
+<div class="tablewrap"><table><thead><tr><th>Direction</th><th>Frame</th><th>Content</th></tr></thead><tbody><tr><td>page to server</td><td>text</td><td><code>{ "id": 1, "op": "tasks" }</code></td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id": 1, "ort": "1.32.0", "limits": {...}, "tasks": [{ "key", "title", "accepts", "about", "code" }] }</code></td></tr><tr><td>page to server</td><td>binary</td><td><code>uint32le n</code>, <code>n</code> bytes of JSON <code>{ "id", "task", "options" }</code>, then the file</td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id", "status": "queued" | "loading" | "running" }</code> while it works</td></tr><tr><td>server to page</td><td>binary</td><td><code>uint32le n</code>, JSON <code>{ "id", "kind": "png" }</code>, then the overlay PNG (cut-out only)</td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id", "result": {...}, "ms" }</code> at the end, or <code>{ "id", "error": "..." }</code></td></tr></tbody></table></div>
+<p>A <code>result</code> is <code>{ kind: 'classes', items: [{ label, p }] }</code> or <code>{ kind: 'mask', width, height, paths, svg }</code>.
+The task list lives in <code>lab/playground/playground.json</code> (task, Hub repository, file, limits, allowed origins), so a
+new task needs no change to the page. Only those models run: a request cannot name a model or a URL.</p>
+<h2 id="limits-and-safety"><a class="anchor" href="#limits-and-safety" aria-hidden="true">#</a>Limits and safety</h2>
+<p>The server decodes files from strangers with OpenCV and libsndfile, so it is built to be boring:</p>
+<ul>
+<li>uploads up to 8 MB, pictures up to 25 megapixels (<code>OPENCV_IO_MAX_IMAGE_PIXELS</code> stops larger ones before they are
+allocated), scaled to 1024 px on the long side; the page scales pictures down before it uploads;</li>
+<li>one job at a time per connection, at most 6 waiting overall, 20 jobs per address and minute, and nginx adds
+5 requests a second per address and 6 connections;</li>
+<li>the <code>Origin</code> of a browser connection must be one of <code>config.origins</code> (the Pages site and the public host);</li>
+<li>uploads go to a private temp directory and are deleted when the job ends;</li>
+<li>a job runs synchronously in the server's event loop (0.1 to 1.3 s), so one visitor's job delays another's;</li>
+<li>models use two threads each, BLAS and OpenCV two.</li>
+</ul>
+<h2 id="the-public-instance"><a class="anchor" href="#the-public-instance" aria-hidden="true">#</a>The public instance</h2>
+<p><code>https://ort.transistorisiert.ch/</code>, on the host that already serves the other <code>*.transistorisiert.ch</code> sites: nginx
+terminates TLS (certificate from <code>acme.sh</code> into <code>~/.acme.sh/ort.transistorisiert.ch_ecc/</code>), proxies the page and the
+WebSocket to <code>127.0.0.1:8780</code>, and a runit service runs the server as its own unprivileged user <code>ortplay</code> with
+limits (3 GB data, 256 files, 256 threads) and its own data directory <code>/var/lib/ort-playground</code>. The code is the
+cmake install, so the service cannot read anyone's home.</p>
+<p><code>deploy/</code> has everything, <code>deploy/install.sh</code> does the root part in steps (each can be run again):</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>
+<span class="t-id">sudo</span> <span class="t-id">cmake</span> <span class="t-op">--install</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>              <span class="t-cm"># bin/ort-playground and share/qjs-ort</span>
+<span class="t-id">sudo</span> <span class="t-id">sh</span> <span class="t-id">deploy</span>/<span class="t-id">install.sh</span> <span class="t-id">service</span>                          <span class="t-cm"># user ortplay, runit service, models download</span>
+<span class="t-id">sudo</span> <span class="t-id">sh</span> <span class="t-id">deploy</span>/<span class="t-id">install.sh</span> <span class="t-id">stub</span>                             <span class="t-cm"># nginx: port 80 only, for the acme challenge</span>
+~/.<span class="t-id">acme.sh</span>/<span class="t-id">acme.sh</span> <span class="t-op">--issue</span> <span class="t-op">-d</span> <span class="t-id">ort.transistorisiert.ch</span> <span class="t-op">-w</span> /<span class="t-id">var</span>/<span class="t-id">www</span>/<span class="t-id">html</span>     <span class="t-cm"># as yourself</span>
+<span class="t-id">sudo</span> <span class="t-id">sh</span> <span class="t-id">deploy</span>/<span class="t-id">install.sh</span> <span class="t-id">full</span>                             <span class="t-cm"># nginx: https and the WebSocket proxy</span>
+<span class="t-id">sh</span> <span class="t-id">deploy</span>/<span class="t-id">install.sh</span> <span class="t-id">status</span>                                <span class="t-cm"># what is in place</span></code></pre></div>
+<p>Checks: <code>curl -s http://127.0.0.1:8780/health</code>, <code>tail -f /var/service/ort-playground/log/main/current</code>,
+<code>node tests/playground-browser.mjs https://ort.transistorisiert.ch/</code> (a headless Chrome clicks through all three
+tasks). <code>acme.sh</code> renews the certificate by itself; nginx needs a reload to pick it up, as for the other hosts.</p>
+<h2 id="tests"><a class="anchor" href="#tests" aria-hidden="true">#</a>Tests</h2>
+<div class="tablewrap"><table><thead><tr><th>Test</th><th>What</th></tr></thead><tbody><tr><td><code>tests/playground-test.js</code></td><td>the protocol over a real WebSocket: tasks, all three jobs, the PNG frame, refusals</td></tr><tr><td><code>tests/playground-limits.mjs</code></td><td>uploads of 1, 7.5 and 9 MB (run with node: the qjsm WebSocket client cannot send 3 MB or more, see <code>BUGS</code>)</td></tr><tr><td><code>tests/playground-browser.mjs</code></td><td>the page in headless Chrome: connects, three tasks, results, copy, offline state</td></tr></tbody></table></div>
+<p>Start a server first (<code>qjsm lab/playground/server.js --port 18780 --local</code>), then run each against it.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/playground.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#run-it-on-your-machine">Run it on your machine</a></li><li class="lvl2"><a href="#the-protocol">The protocol</a></li><li class="lvl2"><a href="#limits-and-safety">Limits and safety</a></li><li class="lvl2"><a href="#the-public-instance">The public instance</a></li><li class="lvl2"><a href="#tests">Tests</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>
