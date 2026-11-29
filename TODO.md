@@ -11,6 +11,16 @@ The API is sketched in `doc/native/ort.md`, keep that page in step with the code
 Done so far, see the ChangeLog: CMake skeleton, `FindONNXRuntime.cmake`, `tools/fetch-onnxruntime.sh`,
 `js-utils.[ch]`, the float32 `Tensor`, the minimal `Session`, `session.run()` with output tensors, the PoC script.
 
+## lab/: model search, download and evaluation playground (first version done 2026-11-29)
+
+`lab/` and `doc/lab.md` exist: hf, image, audio, model, tasks, REPL entry. Checked with a downloaded image
+classifier (`classify`) and `u2netp` (`segment`, overlay shown). Still open:
+
+- The REPLs (`qjsm -i lab/lab.js`, `qjsm lab/hf.js`) were only run through scripts or a pipe, not typed into.
+- More presets: object detection boxes, depth maps, text embeddings, audio to audio (wav in, wav out).
+- `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
+- `show()` opens one viewer process per call; a single refreshed window would be nicer.
+
 ## In progress
 
 - **Case 4 (nn/)**: paused for the detour that is now done (ort surface and FindONNXRuntime, see ChangeLog).

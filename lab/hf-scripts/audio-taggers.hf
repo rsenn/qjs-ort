@@ -1,0 +1,7 @@
+# audio-taggers.hf - small audio classifiers and taggers (AudioSet style)
+# run: .source audio-taggers
+.set fp32 true
+.set maxMb 100
+.set limit 8
+.search --task audio-classification --no-desc
+.search audioset --no-desc

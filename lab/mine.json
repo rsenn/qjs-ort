@@ -1,0 +1,27 @@
+{
+  "synth-params": {
+    "description": "Case 4: STK patch parameters from the log-mel of a note (conv + MLP, pure JS inference)",
+    "weights": "out/synth-params.nnw",
+    "steps": {
+      "dataset": {
+        "cmd": "for s in 1 2 3 4 5 6 7 8; do qjsm tools/render-dataset.js data/synth/train-$s.nnw 6000 $s & done; wait; qjsm tools/render-dataset.js data/synth/val.nnw 2000 100; qjsm tools/render-dataset.js data/synth/test.nnw 300 101",
+        "background": true
+      },
+      "train": {
+        "cmd": "$HOME/.venvs/audio-ml/bin/python train/synth-params.py data/synth out/synth-params.nnw --epochs 60 {args}",
+        "background": true
+      },
+      "test": {
+        "cmd": "qjsm tests/synth-params-test.js out/synth-params.nnw"
+      },
+      "eval": {
+        "cmd": "qjsm tools/eval-synth.js out/synth-params.nnw data/synth/test.nnw {args}",
+        "background": true
+      },
+      "use": {
+        "cmd": "qjsm tools/match-synth.js {args}",
+        "help": "FILE.wav [--midi N] [--refine N] [--peak DB] [--out FILE] [--json FILE]"
+      }
+    }
+  }
+}

@@ -1,0 +1,9 @@
+# image-models.hf - small image classifiers, segmenters and depth models
+# run: .source image-models
+.set fp32 true
+.set maxMb 60
+.set limit 6
+.search --task image-classification --no-desc
+.search --task image-segmentation --no-desc
+.search --task depth-estimation --no-desc
+.search --task object-detection --no-desc

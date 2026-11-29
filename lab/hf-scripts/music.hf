@@ -1,0 +1,9 @@
+# music.hf - ONNX models tagged music or doing audio tasks on music
+# run: .source music
+.set fp32 true
+.set maxMb 200
+.set limit 5
+.search --music
+# text-to-audio and audio-to-audio only (generators, source separation, transcription)
+.search --task text-to-audio
+.search --task audio-to-audio

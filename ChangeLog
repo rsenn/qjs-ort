@@ -743,3 +743,79 @@
 
 	* doc/nn.md, doc/AM-DNN-CASES.md, TODO.md:
 	The module, the test, the cello results and what stays open.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add tools/hf-search.js, search and fetch ONNX models on Hugging Face.
+
+	* tools/hf-search.js:
+	New. Lists models of the onnx library filter of the Hub API with
+	their link, a description taken from the model card, the .onnx files
+	and their sizes. --audio and --music search the audio tasks and the
+	"music" tag, --fp32 and --max-mb drop float16 or quantised and large
+	files, --download fetches one file (and its _data). --help prints
+	the options. Uses fetch(); the script ends with process.exit(0)
+	because qjsm stays alive after a fetch.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the lab playground: search, download, inspect and run models.
+
+	* lab/hf.js, lab/image.js, lab/audio.js, lab/model.js, lab/tasks.js,
+	lab/lab.js:
+	New. The Hub functions of tools/hf-search.js as a library, image
+	load, save, show (PNG plus desktop viewer), blob and overlay
+	helpers, a Model wrapper (labels, fake inputs, timed run, output
+	summary), presets for image classification, segmentation and audio
+	classification, and lab.js, which puts them in the globals of
+	`qjsm -i`.
+
+	* tools/hf-search.js:
+	Now a thin command line over lab/hf.js.
+
+	* tests/lab-test.js, doc/lab.md, .gitignore:
+	An offline test, the page, and models/ (the download cache).
+
+	* lab/hf.js:
+	Run directly it has --help, files ID and describe ID; a space in a
+	search no longer throws (query string built with encodeURIComponent).
+
+	* lab/hf.js, lab/tasks.js:
+	hf.js starts a shell with .search, .list, .files, .describe,
+	.download, .set, .help and .quit when run without arguments.
+	classifyAudio keeps sigmoid scores as they are (softmax only for
+	logits), cuts a dynamic input to `seconds` from `offset` and moves
+	the window back when the offset is past the end. Tried with
+	mispeech/ced-tiny on two tracks and a chime.
+
+	* lab/trace.js, lab/tasks.js, lab/lab.js, tests/trace-test.js, doc/lab.md:
+	trace() turns a probability map or a label map into outlines and SVG
+	paths (findContours, approxPolyDP, optional Bézier smoothing, holes
+	as sub paths, outlines grown by half a pixel because findContours
+	runs through the border pixel centres), saveSvg() writes the file,
+	tasks.vectorize() segments and traces at the image size. Checked on
+	u2netp: 8 paths, the shape matches the mask.
+
+	* lab/audio.js, lab/hf.js, tests/audio-test.js, doc/lab.md:
+	audio.js gets info() and convert() (sndfile and samplerate: mono
+	mix, resampling, cutting, output format from the extension). The
+	hf.js shell gets .sound, .convert and .classify, which load audio.js
+	only when used so the Hub functions stay free of qjs-sound;
+	`qjsm lab/hf.js sound FILE` prints the header as JSON.
+
+	* lab/hf.js, lab/hf-scripts/*.hf, doc/lab.md:
+	.source FILE runs a script of shell directives (comments with #,
+	stops at the first error, bare names are looked up in
+	lab/hf-scripts/); `qjsm lab/hf.js source NAME` runs one and exits.
+	Examples: music, audio-taggers, edge-detection, image-models,
+	try-ced-tiny.
+
+	* lab/mine.js, lab/mine.json, lab/hf.js, doc/lab.md:
+	Self-made models in the hf.js shell. mine.json registers a model
+	with its weights file and shell steps (dataset, train, test, eval,
+	use); mine.js runs them (background steps detach and log to
+	out/lab/jobs/, with pid files so they survive the shell), follows
+	and stops them, and inspects .nnw and .onnx weights. Directives
+	.mine .train .run .use .jobs .log .stop .inspect .register .forget.
+	synth-params (Case 4) is registered. The pid is written by the shell
+	because execSync returns no output on qjsm.

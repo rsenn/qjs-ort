@@ -1,0 +1,11 @@
+# try-ced-tiny.hf - fetch the 6 MB AudioSet tagger and run it on a sound file
+# run: .source try-ced-tiny
+# edit the next line to point at a file of your own; the Oxygen sound ships with KDE
+.sound /usr/share/sounds/Oxygen-Sys-Log-In.ogg
+# a 16 kHz mono excerpt is what the model reads anyway; this shows .convert
+.convert /usr/share/sounds/Oxygen-Sys-Log-In.ogg out/lab/excerpt.wav --mono --rate 16000 --seconds 5
+.sound out/lab/excerpt.wav
+.describe mispeech/ced-tiny
+.files mispeech/ced-tiny
+.download mispeech/ced-tiny
+.classify out/lab/excerpt.wav --top 5

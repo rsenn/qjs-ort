@@ -1,0 +1,9 @@
+# edge-detection.hf - edge, line and mask models that feed contour tracing (lab/trace.js)
+# run: .source edge-detection
+.set fp32 true
+.set maxMb 150
+.set limit 6
+.search edge detection
+.search lineart
+.search --task mask-generation --no-desc
+.search --task image-segmentation salient --no-desc

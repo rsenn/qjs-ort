@@ -7,3 +7,4 @@ third_party/
 auto.json
 data/
 out/
+models/

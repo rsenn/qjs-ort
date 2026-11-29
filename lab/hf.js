@@ -1,0 +1,564 @@
+/*
+ * hf.js - search, describe and download models on the Hugging Face Hub.
+ *
+ * Plain functions that return data and print nothing, so a script, the
+ * lab REPL and tools/hf-search.js share them. Needs a global fetch: on
+ * qjsm that is fetch.js from /usr/local/lib/quickjs (do not replace
+ * QUICKJS_MODULE_PATH without that directory).
+ */
+import fs from 'fs';
+import path from 'path';
+import process from 'process';
+
+if(typeof fetch == 'undefined') await import('fetch');
+
+export const API = 'https://huggingface.co';
+
+/* tasks the audio and music presets search */
+export const audioTasks = ['audio-classification', 'audio-to-audio', 'text-to-audio', 'voice-activity-detection', 'automatic-speech-recognition', 'text-to-speech'];
+export const musicTasks = ['audio-classification', 'audio-to-audio', 'text-to-audio'];
+
+/* variants qjs-ort cannot feed today (float16) or that lose accuracy */
+const lowPrecision = /(fp16|float16|f16|int8|uint8|q4|q8|bnb4|quantized|_q\b)/i;
+
+/* @param {string} url
+ * @param {string} [token]  access token, default $HF_TOKEN
+ * @returns {Promise<Response>}  rejects with the status on an error */
+export async function get(url, token = process.env.HF_TOKEN) {
+  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+
+  if(!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
+
+  return res;
+}
+
+/* .onnx files of a repository with size, precision guess and external data flag
+ * @param {string} id  owner/name
+ * @returns {Promise<{file: string, size: number, fp32: boolean, data: boolean}[]>} */
+export async function files(id) {
+  const info = await (await get(`${API}/api/models/${id}?blobs=true`)).json();
+  const sib = info.siblings || [];
+  const data = new Set(sib.filter(s => /\.onnx_data$/.test(s.rfilename)).map(s => s.rfilename.slice(0, -5)));
+
+  return sib
+    .filter(s => /\.onnx$/.test(s.rfilename))
+    .map(s => ({ file: s.rfilename, size: s.size || 0, fp32: !lowPrecision.test(path.basename(s.rfilename)), data: data.has(s.rfilename) }));
+}
+
+/* first prose paragraph of the model card
+ * @param {string} id
+ * @returns {Promise<string>}  '' when there is no card */
+export async function describe(id) {
+  let text;
+
+  try {
+    text = await (await get(`${API}/${id}/raw/main/README.md`)).text();
+  } catch(e) {
+    return '';
+  }
+
+  text = text.replace(/\r\n?/g, '\n').replace(/^\s*---\n[\s\S]*?\n---[ \t]*(\n|$)/, '').replace(/<[^>]*>/g, ' ').replace(/!\[[^\]]*\]\([^)]*\)/g, '');
+
+  for(const para of text.split(/\n\s*\n/)) {
+    const p = para.replace(/\[([^\]]*)\]\([^)]*\)/g, '$1').replace(/[*_`]/g, '').replace(/\s+/g, ' ').trim();
+
+    if(p.length > 30 && !/^(#|\||---|[-*] |```|<)/.test(para.trim())) return p.length > 240 ? p.slice(0, 237) + '...' : p;
+  }
+
+  return '';
+}
+
+/* Search the Hub for models that ship ONNX files.
+ * @param {object} [o]
+ * @param {string} [o.q]       search words
+ * @param {string|string[]} [o.task]  pipeline tag(s)
+ * @param {string} [o.tag]     extra tag, e.g. 'music'
+ * @param {string} [o.author]
+ * @param {string} [o.sort]    downloads (default), likes, lastModified
+ * @param {number} [o.limit]   models per query, default 10
+ * @param {number} [o.maxMb]   drop files larger than this
+ * @param {boolean} [o.fp32]   drop float16 and quantised files
+ * @param {boolean} [o.desc]   fetch descriptions, default true
+ * @param {boolean} [o.audio]  all audio tasks
+ * @param {boolean} [o.music]  music tag plus music tasks
+ * @returns {Promise<object[]>}  { id, url, task, downloads, likes, description, files } */
+export async function search(o = {}) {
+  const { q, author, sort = 'downloads', limit = 10, maxMb, fp32, desc = true } = o;
+  const queries = [];
+  const seen = new Map();
+  const found = [];
+
+  for(const task of [].concat(o.task || [])) queries.push({ task });
+  if(o.audio) for(const task of audioTasks) queries.push({ task });
+  if(o.music) {
+    queries.push({ tag: 'music' });
+    for(const task of musicTasks) queries.push({ task, tag: 'music' });
+  }
+  if(!queries.length) queries.push({});
+
+  for(const { task, tag } of queries) {
+    /* built by hand: URLSearchParams.toString() throws "'replace' is not defined" on a space in this qjsm */
+    const p = [['filter', 'onnx'], ['sort', sort], ['direction', '-1'], ['limit', String(limit)]];
+
+    if(q) p.push(['search', q]);
+    if(task) p.push(['filter', task]);
+    if(tag) p.push(['filter', tag]);
+    if(author) p.push(['author', author]);
+
+    for(const m of await (await get(`${API}/api/models?${p.map(([k, v]) => `${k}=${encodeURIComponent(v)}`).join('&')}`)).json()) if(!seen.has(m.id)) seen.set(m.id, m);
+  }
+
+  const list = [...seen.values()].sort((a, b) => (b[sort] > a[sort] ? 1 : b[sort] < a[sort] ? -1 : 0)).slice(0, queries.length > 1 ? limit * 2 : limit);
+
+  for(const m of list) {
+    let f = await files(m.id);
+
+    if(fp32) f = f.filter(x => x.fp32);
+    if(maxMb) f = f.filter(x => x.size <= maxMb * 1048576);
+    if(!f.length) continue;
+
+    found.push({ id: m.id, url: `${API}/${m.id}`, task: m.pipeline_tag, downloads: m.downloads, likes: m.likes, description: desc ? await describe(m.id) : '', files: f });
+  }
+
+  return found;
+}
+
+/* Fetch one model file, its external data and the small config files next to it.
+ * @param {string} id  owner/name
+ * @param {object} [o]
+ * @param {string} [o.file]  repository path, default: the smallest fp32 .onnx
+ * @param {string} [o.out]   cache root, default 'models'
+ * @returns {Promise<{path: string, dir: string, files: string[]}>}  path of the .onnx */
+export async function download(id, o = {}) {
+  const { out = 'models' } = o;
+  const all = await files(id);
+  let pick;
+
+  if(o.file) pick = all.find(f => f.file == o.file) || { file: o.file };
+  else pick = all.filter(f => f.fp32).sort((a, b) => a.size - b.size)[0];
+
+  if(!pick) throw new Error(`${id}: no fp32 .onnx file, pass { file }`);
+
+  const dir = path.join(out, id.replace('/', '--'));
+  const need = [pick.file];
+  const written = [];
+
+  if(pick.data) need.push(pick.file + '_data');
+
+  /* labels and preprocessing settings, when the repository has them */
+  for(const extra of ['config.json', 'preprocessor_config.json'])
+    if(!fs.existsSync(path.join(dir, extra))) need.push(extra);
+
+  for(const f of need) {
+    const to = path.join(dir, f);
+
+    if(fs.existsSync(to)) {
+      written.push(to);
+      continue;
+    }
+
+    let res;
+
+    try {
+      res = await get(`${API}/${id}/resolve/main/${f}`);
+    } catch(e) {
+      if(/\.json$/.test(f)) continue;
+      throw e;
+    }
+
+    fs.mkdirSync(path.dirname(to), { recursive: true });
+    fs.writeFileSync(to, new Uint8Array(await res.arrayBuffer()));
+    written.push(to);
+  }
+
+  return { path: path.join(dir, pick.file), dir, files: written };
+}
+
+const usage = `usage: qjsm lab/hf.js [command [args]]
+
+  (none), repl   interactive shell, type .help inside
+  mine, train, use, jobs ...   your own models, see .help mine
+  source FILE    run a script of shell directives and exit (see .help source)
+  sound FILE     header of a sound file (sndfile)
+  convert IN OUT read and write sound files, see .help convert in the shell
+  files ID       list the .onnx files of owner/name with size, precision, +data
+  describe ID    print the first paragraph of the model card
+  -h, --help     this text
+
+Sound directives need qjs-sound (sndfile, samplerate), .classify also ort.
+This file is a library: import { search, files, describe, download } from './hf.js'.
+  search(o)          o: q, task, tag, author, sort, limit, maxMb, fp32, desc, audio, music
+  files(id)          [{ file, size, fp32, data }]
+  describe(id)       first paragraph of the model card
+  download(id, o)    o: file, out; also fetches _data, config.json, preprocessor_config.json
+  get(url, token)    authenticated fetch, token defaults to $HF_TOKEN
+Searching and downloading from the command line: tools/hf-search.js --help.
+`;
+
+const mb = n => (n / 1048576).toFixed(1);
+
+const replHelp = {
+  search: `.search [words] [--task T] [--audio] [--music] [--author A] [--sort S] [--limit N] [--max-mb N] [--fp32] [--no-desc]
+    search the Hub for ONNX models; the hits are numbered, a number can stand for the id in later directives.
+    Text without a leading dot is a search too. Options not given come from .set.`,
+  list: '.list\n    print the last search result again',
+  files: '.files ID|N\n    the .onnx files of a model: size, precision guess, +data for external weights',
+  describe: '.describe ID|N\n    first paragraph of the model card',
+  download: '.download ID|N [FILE] [--out DIR]\n    fetch the smallest fp32 .onnx (or FILE) with its _data and config files into models/<owner>--<name>/',
+  sound: '.sound FILE\n    header of a sound file read with sndfile: container, sample format, channels, rate, length',
+  convert: '.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]\n    read IN and write OUT with sndfile; the format follows the extension of OUT (wav, flac, ogg, opus, aiff, w64, caf)',
+  classify: '.classify FILE [MODEL.onnx] [--offset S] [--seconds S] [--top N]\n    run an audio tagger on a sound file; MODEL defaults to the one the last .download fetched',
+  mine: '.mine\n    your own models from lab/mine.json: weights file and whether it exists, size, age, the steps, running jobs',
+  train: '.train NAME [args]\n    run the train step of a model in the background (log in out/lab/jobs/); follow it with .log, .jobs, stop it with .stop',
+  run: '.run NAME STEP [args]\n    run any step of a model (dataset, train, test, eval, use, ...); background steps detach, the others print their output',
+  use: '.use NAME [args]\n    run the use step of a model in front, e.g.  .use synth-params cello.wav --refine 200',
+  jobs: '.jobs\n    background steps that are running',
+  log: '.log NAME STEP [N]\n    last N lines (default 20) of a background step',
+  stop: '.stop NAME STEP\n    end a running background step',
+  inspect: '.inspect NAME\n    tensors and meta of an .nnw model, inputs and outputs of an .onnx one',
+  register: '.register NAME weights=PATH [description=TEXT] [train=CMD] [use=CMD] ...\n    add or change an entry of lab/mine.json; STEP=CMD makes a step, STEP+=CMD a background step (CMD in one word or quoted with ")',
+  forget: '.forget NAME\n    remove an entry from lab/mine.json (files stay)',
+  source: '.source FILE\n    run the directives of a script file, one per line, # starts a comment; stops at the first error.\n    A bare name is looked up in lab/hf-scripts/ (with or without .hf), so  .source music  runs lab/hf-scripts/music.hf',
+  set: '.set [NAME VALUE]\n    default options for .search: fp32 (true/false), maxMb, limit, sort, author, desc, out (download dir); no argument shows them',
+  help: '.help [DIRECTIVE]\n    this list, or the details of one directive',
+  quit: '.quit\n    leave (also .exit and ^D)'
+};
+
+/* Interactive shell around search, files, describe and download. */
+async function repl(o = {}) {
+  const { default: readline } = await import('readline');
+  const settings = { limit: 10, fp32: false, desc: true, out: 'models' };
+  let last = [];
+  let lastModel = null;
+  let runLine = null;
+  let depth = 0;
+
+  const ref = a => {
+    if(/^\d+$/.test(a)) {
+      const m = last[+a - 1];
+
+      if(!m) throw new Error(`no hit number ${a}; run .search first`);
+
+      return m.id;
+    }
+
+    if(!/^[^/\s]+\/[^/\s]+$/.test(a || '')) throw new Error('expected owner/name or a hit number');
+
+    return a;
+  };
+
+  const show = list => {
+    list.forEach((m, i) => {
+      console.log(`${String(i + 1).padStart(2)}. ${m.id}  [${m.task || '-'}]  ${m.downloads} downloads, ${m.likes} likes`);
+      console.log(`    ${m.url}`);
+
+      if(m.description) console.log(`    ${m.description}`);
+
+      for(const f of m.files.slice(0, 4)) console.log(`    ${mb(f.size).padStart(8)} MB  ${f.file}${f.data ? '  +data' : ''}`);
+
+      if(m.files.length > 4) console.log(`    ... ${m.files.length - 4} more (.files ${i + 1})`);
+    });
+  };
+
+  const parse = words => {
+    const o = { ...settings };
+    const q = [];
+
+    for(let i = 0; i < words.length; i++) {
+      const w = words[i];
+
+      if(!w.startsWith('--')) q.push(w);
+      else if(['fp32', 'audio', 'music'].includes(w.slice(2))) o[w.slice(2)] = true;
+      else if(w == '--no-desc') o.desc = false;
+      else if(['task', 'author', 'sort', 'limit', 'max-mb'].includes(w.slice(2))) o[w.slice(2).replace(/-(\w)/g, (m, c) => c.toUpperCase())] = words[++i];
+      else throw new Error(`unknown option ${w}`);
+    }
+
+    return { o: { ...o, limit: +o.limit || 10, maxMb: +o.maxMb || 0, q: q.join(' ') || undefined }, q };
+  };
+
+  const directives = {
+    async search(args) {
+      last = await search(parse(args).o);
+      show(last);
+      console.log(`${last.length} models`);
+    },
+    list() {
+      show(last);
+    },
+    async files([a]) {
+      const id = ref(a);
+
+      for(const f of await files(id)) console.log(`${mb(f.size).padStart(8)} MB  ${f.file}${f.fp32 ? '' : '  (not fp32)'}${f.data ? '  +data' : ''}`);
+    },
+    async describe([a]) {
+      console.log((await describe(ref(a))) || '(no model card text)');
+    },
+    async download([a, ...rest]) {
+      const id = ref(a);
+      const o = { out: settings.out };
+
+      for(let i = 0; i < rest.length; i++) {
+        if(rest[i] == '--out') o.out = rest[++i];
+        else o.file = rest[i];
+      }
+
+      const r = await download(id, o);
+
+      lastModel = r.path;
+      console.log(r.files.join('\n'));
+      console.log(`\nin the lab:  m = openModel('${r.path}')`);
+    },
+    async mine() {
+      const { list } = await import('./mine.js');
+      const all = list();
+
+      if(!all.length) return console.log('nothing registered, see .help register');
+
+      for(const m of all) {
+        const age = m.mtime ? `${Math.round((Date.now() - m.mtime) / 3600000)} h old` : 'not trained yet';
+
+        console.log(`${m.name}  ${m.exists ? `${mb(m.size)} MB, ${age}` : 'no weights'}  (${m.weights})${m.running.length ? `  RUNNING: ${m.running.join(', ')}` : ''}`);
+        console.log(`    ${m.description}`);
+        console.log(`    steps: ${m.steps.join(', ')}`);
+      }
+    },
+    async run([name, step, ...rest]) {
+      if(!name || !step) throw new Error('.run needs NAME and STEP');
+
+      const { run } = await import('./mine.js');
+      const r = run(name, step, rest.join(' '));
+
+      if(r.background) console.log(`${name} ${step} started, pid ${r.pid}, log ${r.log}\n.log ${name} ${step}  follows it, .stop ${name} ${step}  ends it`);
+      else {
+        console.log(r.output.split('\n').slice(-60).join('\n').trimEnd());
+        if(r.code) throw new Error(`${name} ${step} exited with ${r.code}`);
+      }
+    },
+    async train([name, ...rest]) {
+      return directives.run([name, 'train', ...rest]);
+    },
+    async use([name, ...rest]) {
+      return directives.run([name, 'use', ...rest]);
+    },
+    async jobs() {
+      const { list } = await import('./mine.js');
+      const running = list().flatMap(m => m.running.map(step => `${m.name} ${step}`));
+
+      console.log(running.length ? running.join('\n') : 'no background jobs running');
+    },
+    async log([name, step, n]) {
+      if(!name || !step) throw new Error('.log needs NAME and STEP');
+
+      const { tail } = await import('./mine.js');
+
+      console.log(tail(name, step, +n || 20));
+    },
+    async stop([name, step]) {
+      if(!name || !step) throw new Error('.stop needs NAME and STEP');
+
+      const { stop } = await import('./mine.js');
+
+      console.log(stop(name, step) ? `${name} ${step}: stopped` : `${name} ${step} is not running`);
+    },
+    async inspect([name]) {
+      if(!name) throw new Error('.inspect needs a model name');
+
+      const { inspect, weights } = await import('./mine.js');
+
+      console.log(await inspect(name));
+
+      if(weights(name).kind == 'onnx') lastModel = weights(name).path;
+    },
+    async register([name, ...pairs]) {
+      if(!name || !pairs.length) throw new Error('.register NAME weights=PATH [description=TEXT] [STEP=CMD | STEP+=CMD]...');
+
+      const { register } = await import('./mine.js');
+      const fields = {};
+
+      for(const pair of pairs.join(' ').match(/[\w+-]+=(?:"[^"]*"|\S+)/g) || []) {
+        const [, k, v] = pair.match(/^([\w+-]+)=(.*)$/);
+        const val = v.replace(/^"|"$/g, '');
+
+        if(k == 'weights' || k == 'description') fields[k] = val;
+        else (fields.steps ||= {})[k.replace(/\+$/, '')] = { cmd: val, ...(k.endsWith('+') ? { background: true } : {}) };
+      }
+
+      register(name, fields);
+      console.log(`${name} registered`);
+    },
+    async forget([name]) {
+      const { forget } = await import('./mine.js');
+
+      console.log(forget(name) ? `${name} removed from lab/mine.json` : `no model ${name}`);
+    },
+    async source([name]) {
+      if(!name) throw new Error('.source needs a file');
+
+      const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
+      const file = [name, `${here}hf-scripts/${name}`, `${here}hf-scripts/${name}.hf`].find(f => fs.existsSync(f) && fs.statSync(f).isFile());
+
+      if(!file) throw new Error(`${name}: no such script (tried lab/hf-scripts/)`);
+      if(depth >= 5) throw new Error('.source nested too deep');
+
+      depth++;
+
+      try {
+        for(const line of fs.readFileSync(file, 'utf8').split('\n')) {
+          const text = line.replace(/(^|\s)#.*$/, '').trim();
+
+          if(!text) continue;
+
+          console.log(`hf> ${text}`);
+
+          if(!(await runLine(text))) throw new Error(`stopped at: ${text}`);
+        }
+      } finally {
+        depth--;
+      }
+    },
+    async sound([file]) {
+      if(!file) throw new Error('.sound needs a file');
+
+      const { info } = await import('./audio.js');
+      const i = info(file);
+
+      console.log(`${i.container} ${i.subtype}, ${i.channels} channel${i.channels == 1 ? '' : 's'}, ${i.rate} Hz, ${i.frames} frames, ${i.seconds.toFixed(2)} s`);
+    },
+    async convert([input, output, ...rest]) {
+      if(!input || !output) throw new Error('.convert needs IN and OUT');
+
+      const o = {};
+
+      for(let i = 0; i < rest.length; i++) {
+        const k = rest[i];
+
+        if(k == '--mono' || k == '--float') o[k.slice(2)] = true;
+        else if(['--rate', '--from', '--seconds'].includes(k)) o[k.slice(2)] = +rest[++i];
+        else throw new Error(`unknown option ${k}`);
+      }
+
+      const { convert } = await import('./audio.js');
+      const r = convert(input, output, o);
+
+      console.log(`${r.file}: ${r.channels} channel${r.channels == 1 ? '' : 's'}, ${r.rate} Hz, ${r.seconds.toFixed(2)} s`);
+    },
+    async classify([file, ...rest]) {
+      if(!file) throw new Error('.classify needs a sound file');
+
+      const o = { top: 5 };
+      let model = lastModel;
+
+      for(let i = 0; i < rest.length; i++) {
+        if(['--offset', '--seconds', '--top'].includes(rest[i])) o[rest[i].slice(2)] = +rest[++i];
+        else model = rest[i];
+      }
+
+      if(!model) throw new Error('no model: .download one first or pass MODEL.onnx');
+
+      const { open } = await import('./model.js');
+      const { classifyAudio } = await import('./tasks.js');
+
+      for(const r of classifyAudio(open(model), file, o)) console.log(`${r.p.toFixed(3)}  ${r.label}`);
+    },
+    set([k, v]) {
+      if(k === undefined) return console.log(JSON.stringify(settings));
+      if(!['fp32', 'maxMb', 'limit', 'sort', 'author', 'desc', 'out'].includes(k)) throw new Error(`unknown setting ${k}`);
+
+      settings[k] = v === undefined || v == 'false' || v == '' ? (k == 'fp32' || k == 'desc' ? false : undefined) : v == 'true' ? true : v;
+      console.log(JSON.stringify(settings));
+    },
+    help([d]) {
+      if(d) {
+        d = d.replace(/^\./, '');
+
+        if(!replHelp[d]) throw new Error(`no directive .${d}`);
+
+        return console.log(replHelp[d]);
+      }
+
+      console.log('directives:\n');
+      for(const k in replHelp) console.log(replHelp[k].split('\n')[0]);
+      console.log('\n.help DIRECTIVE gives details; a hit number from the last search can replace owner/name');
+    },
+    quit() {
+      rl.close();
+    }
+  };
+
+  directives.exit = directives.quit;
+
+  /* a script run from the command line reads no input, so it needs no line editor */
+  const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'hf> ', completer: line => [Object.keys(directives).map(k => '.' + k).filter(k => k.startsWith(line)), line] });
+  let chain = Promise.resolve();
+
+  /* one input line: a directive or a search; returns false after an error */
+  const run = async line => {
+    const words = line.trim().split(/\s+/).filter(Boolean);
+
+    try {
+      if(words.length) {
+        const first = words[0].startsWith('.') ? words[0].slice(1) : null;
+
+        if(first === null) await directives.search(words);
+        else if(directives[first]) await directives[first](words.slice(1));
+        else throw new Error(`unknown directive ${words[0]}, try .help`);
+      }
+    } catch(e) {
+      console.log(`error: ${e.message}`);
+
+      return false;
+    }
+
+    return true;
+  };
+
+  runLine = run;
+
+  rl.on('line', line => {
+    chain = chain.then(async () => {
+      await run(line);
+
+      if(!rl.closed) rl.prompt();
+    });
+  });
+  rl.on('close', () => chain.then(() => process.exit(0)));
+
+  if(o.script) {
+    chain = chain.then(async () => {
+      const ok = await run(`.source ${o.script}`);
+
+      rl.close();
+      process.exit(ok ? 0 : 1);
+    });
+
+    return;
+  }
+
+  console.log('hf: search the Hugging Face Hub for ONNX models. .help lists the directives.');
+  rl.prompt();
+}
+
+if(import.meta.main) {
+  const [cmd, id] = process.argv.slice(2);
+
+  if(cmd == '-h' || cmd == '--help') process.stdout.write(usage);
+  else if(cmd == 'source' && id) {
+    await repl({ script: id });
+    await new Promise(() => {});
+  } else if(!cmd || cmd == 'repl') {
+    await repl();
+    await new Promise(() => {});
+  } else if(cmd == 'sound' && id) {
+    const { info } = await import('./audio.js');
+
+    console.log(JSON.stringify(info(id)));
+  } else if(cmd == 'files' && id) for(const f of await files(id)) console.log(`${mb(f.size).padStart(8)} MB  ${f.file}${f.fp32 ? '' : '  (not fp32)'}${f.data ? '  +data' : ''}`);
+  else if(cmd == 'describe' && id) console.log(await describe(id));
+  else {
+    process.stderr.write(usage);
+    process.exit(1);
+  }
+
+  process.exit(0);
+}
