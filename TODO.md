@@ -152,3 +152,14 @@ Facts verified against this tree, so you do not have to rediscover them:
 - Live jam: notes from `portmidi` -> `notesToRows` -> `model.generate` -> play the answer (not tried; about 10
   events per second should do for call and response).
 - Layering: `.compose --from` on its own output, one part at a time (not tried).
+
+## Playground: music models (done 2026-11-29, see doc/playground.md)
+
+- Decide whether the public instance offers compose: the models are 940 MB plus fluidsynth and a soundfont on the
+  host, the runit service has a memory limit (check it first); `match` is offered as soon as the new install is
+  deployed (it needs `stk.so` and `aubio.so` for user `ortplay`). Build and test locally first, then the owner redeploys.
+- Find a Hub music tagger to curate for `tag` (`.search --music --task audio-classification --fp32 --max-mb 100`,
+  check `kindsOf` accepts it); none is curated yet beyond the CED taggers.
+- Match has no search around the model's guess on the server (a `--refine` run blocks the loop for seconds); it
+  could run as a stepped generator like compose.
+- Own ONNX models: the config entry `"weights"` is supported but untested with a real own `.onnx`.

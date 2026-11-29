@@ -2,7 +2,7 @@
  * server.js - ort-playground: the lab's tasks for a web page, over a WebSocket.
  *
  *   qjsm lab/playground/server.js [--port N] [--host ADDR] [--models DIR]
- *                                 [--tmp DIR] [--config FILE] [--local] [--help]
+ *                                 [--tmp DIR] [--config FILE] [--local] [--music] [--help]
  *
  * One WebSocket carries everything: text frames are JSON control, binary
  * frames are files and pictures. The server also answers GET / with play.html
@@ -35,16 +35,31 @@ import fs from 'fs';
 import path from 'path';
 import process from 'process';
 import { execSync } from 'child_process';
+import * as std from 'std';
 import * as cv from 'opencv';
 import * as ort from 'ort';
 import { performance } from 'perf_hooks';
 import { download, files as hubFiles, search as hubSearch } from '../ort-shell.js';
 import { open } from '../model.js';
 import * as tasks from '../tasks.js';
+import { loadMono, saveWav } from '../audio.js';
+
+/* the music tasks need fluidsynth, stk, aubio and the nn/ code: a server without them offers the other tasks */
+let music = null;
+
+try {
+  const midi = await import('../midi-model.js');
+  const synth = await import('../../nn/models/synth-params.js');
+  const match = await import('../../nn/synths/match.js');
+
+  music = { ...midi, SynthParams: synth.SynthParams, ...match };
+} catch(e) {
+  console.log('music tasks off:', e.message.split('\n')[0]);
+}
 
 const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
 
-const opt = { port: 8780, host: '127.0.0.1', models: 'models', tmp: 'out/playground/tmp', config: here + 'playground.json' };
+const opt = { music: false, port: 8780, host: '127.0.0.1', models: 'models', tmp: 'out/playground/tmp', config: here + 'playground.json' };
 const args = process.argv.slice(2);
 
 const usage = `usage: ort-playground [options]      (or: qjsm lab/playground/server.js [options])
@@ -57,6 +72,8 @@ after the start. The first start downloads the curated models (about 25 MB).
   --models DIR   where models are kept, default ${opt.models}
   --tmp DIR      scratch space for uploads and results, default ${opt.tmp}
   --config FILE  models, tasks, limits and allowed origins, default ${path.relative('.', opt.config) || opt.config}
+  --music        download the music models that are big (the 940 MB MIDI composer) at start; without it they are
+                 offered only when their files are already in the models directory
   --local        skip the Origin check (for a page that is not served by this server)
   -h, --help     this text
 
@@ -71,6 +88,7 @@ for(let i = 0; i < args.length; i++) {
     process.stdout.write(usage);
     process.exit(0);
   } else if(a == '--local') opt.local = true;
+  else if(a == '--music') opt.music = true;
   else if(a.startsWith('--') && a.slice(2) in opt && i + 1 < args.length) opt[a.slice(2)] = args[++i];
   else {
     process.stderr.write(`ort-playground: unknown option ${a}\n`);
@@ -168,6 +186,9 @@ function modelOf(m) {
 
 /* the code a visitor can run on their machine, per task */
 function codeFor(kind, m) {
+  if(kind == 'compose') return `// ort-shell:  .compose --fetch --patch 0,33,48 --drums --events 200 --seed 3 --play\n// or:        qjsm examples/midi-model.js --patch 0,33,48 --drums --events 200`;
+  if(kind == 'match') return `// find the synth parameters of a note (own model ${m.key}):\n//   qjsm tools/match-synth.js note.wav --refine 100\n// or in the shell:  .use synth-params note.wav --refine 100`;
+
   const ext = kind == 'tag' ? 'clip.wav' : 'photo.jpg';
   const call = { classify: `tasks.classify(m, '${ext}')`, segment: `tasks.vectorize(m, '${ext}').svg`, tag: `tasks.classifyAudio(m, '${ext}')` }[kind];
 
@@ -175,7 +196,7 @@ function codeFor(kind, m) {
 }
 
 function describeModel(m) {
-  return { key: m.key, repo: m.repo, file: m.file, about: m.about || '', size: m.size, curated: !!m.curated, kinds: m.kinds, code: Object.fromEntries(m.kinds.map(k => [k, codeFor(k, m)])) };
+  return { key: m.key, repo: m.repo, file: m.file, about: m.about || '', size: m.size, curated: !!m.curated, own: !!m.own, kinds: m.kinds, code: Object.fromEntries(m.kinds.map(k => [k, codeFor(k, m)])) };
 }
 
 /* register a downloaded model file: open it, see what it can do */
@@ -210,6 +231,11 @@ function makeRoom(need) {
   }
 
   saveIndex();
+}
+
+/* an optional task (music) is offered only while a model can do it */
+function offered() {
+  return config.tasks.filter(t => !t.optional || [...registry.values()].some(m => m.kinds.includes(t.key)));
 }
 
 const hubName = /^[A-Za-z0-9][\w.-]{0,95}\/[A-Za-z0-9][\w.-]{0,95}$/;
@@ -313,8 +339,126 @@ function toPicture(bytes) {
   return small;
 }
 
-/* run one model on a prepared input; @returns {{ result: object, png?: ArrayBuffer }} */
-function runModel(kind, m, input, options) {
+const tick = () => new Promise(r => setTimeout(r, 0));
+const engines = new Map();
+
+const readBytes = file => {
+  const f = std.open(file, 'rb');
+
+  f.seek(0, std.SEEK_END);
+
+  const n = f.tell();
+  const buf = new ArrayBuffer(n);
+
+  f.seek(0, std.SEEK_SET);
+  f.read(buf, 0, n);
+  f.close();
+
+  return buf;
+};
+
+const unlink = file => {
+  try {
+    fs.unlinkSync(file);
+  } catch(e) {}
+};
+
+/* the MIDI composer: instruments (or an uploaded .mid to continue) in, a .mid and a rendered .wav out. The model steps
+ * one event at a time, so the event loop gets a turn between events and other visitors are not frozen for 10 s. */
+async function runCompose(m, input, options, ctx) {
+  if(!engines.has(m.key)) engines.set(m.key, music.openMidiModel(m.dir, { threads: 2 }));
+
+  const patches = (Array.isArray(options.patches) ? options.patches : [0]).slice(0, 6).map(p => Math.floor(clamp(p, 0, 127, 0)));
+  const base = path.join(opt.tmp, `compose-${Date.now()}-${Math.random().toString(36).slice(2)}`);
+  const o = {
+    loaded: engines.get(m.key),
+    events: Math.floor(clamp(options.events, 8, limits.maxEvents, 64)),
+    bpm: Math.floor(clamp(options.bpm, 40, 240, 120)),
+    temp: clamp(options.temp, 0.3, 1.6, 1),
+    topK: Math.floor(clamp(options.topK, 1, 50, 20)),
+    seed: Math.floor(clamp(options.seed, 0, 2147483647, 0)),
+    drums: !!options.drums,
+    patches,
+    out: base,
+    rate: 22050
+  };
+
+  if(input.mid) {
+    if(music.readMidi(input.mid).notes.length > limits.maxMidiNotes) throw new Error(`that MIDI file has more than ${limits.maxMidiNotes} notes, please use a shorter one`);
+
+    o.from = input.mid;
+  }
+
+  try {
+    const steps = music.composeSteps(o);
+    let r;
+
+    for(;;) {
+      const s = steps.next();
+
+      if(s.done) {
+        r = s.value;
+        break;
+      }
+
+      ctx.progress(`composing ${s.value.made}/${s.value.total}`);
+      await tick();
+    }
+
+    return {
+      result: { kind: 'music', events: r.made, fromFile: !!o.from, notes: r.notes, beats: Math.round(r.beats), seconds: Math.round(r.seconds * 10) / 10 },
+      files: [{ kind: 'audio', mime: 'audio/wav', body: readBytes(r.wav) }, { kind: 'midi', mime: 'audio/midi', body: readBytes(r.mid) }]
+    };
+  } finally {
+    unlink(`${base}.mid`);
+    unlink(`${base}.wav`);
+  }
+}
+
+/* the self-trained synth model: a note in, the parameters of the STK patch that sounds most like it, and that patch rendered */
+async function runMatch(m, input, options) {
+  if(!engines.has(m.key)) engines.set(m.key, music.SynthParams.load(readBytes(m.weights)));
+
+  const model = engines.get(m.key);
+  const { spec } = model;
+  const { data } = loadMono(input.file, spec.sampleRate, { offset: clamp(options.offset, 0, 3600, 0), seconds: 3 });
+  const note = music.cutNote(data, spec);
+
+  if(!note) throw new Error('that sound is silent');
+
+  let midi = music.detectMidi(note, spec);
+
+  if(midi < 0) throw new Error('that sound has no clear pitch, this model matches single notes');
+
+  const { midiMin, midiMax } = spec.protocol;
+  const r = music.matchNote(model, note, Math.min(midiMax, Math.max(midiMin, midi)));
+  const wav = path.join(opt.tmp, `match-${Date.now()}-${Math.random().toString(36).slice(2)}.wav`);
+
+  try {
+    saveWav(wav, Float32Array.from(r.audio), spec.sampleRate);
+
+    return {
+      result: {
+        kind: 'synth',
+        synth: spec.name,
+        midi,
+        trained: `${midiMin}..${midiMax}`,
+        distance: Math.round(r.distance * 100) / 100,
+        params: spec.params.map(p => ({ name: p.name, value: p.type == 'choice' ? p.choices[r.values[p.name]] : +r.values[p.name].toPrecision(3), unit: p.unit || '' }))
+      },
+      files: [{ kind: 'audio', mime: 'audio/wav', body: readBytes(wav) }]
+    };
+  } finally {
+    unlink(wav);
+  }
+}
+
+/* run one model on a prepared input; @returns {Promise<{ result: object, png?: ArrayBuffer, files?: {kind, mime, body}[] }>}
+ * ctx.progress(text) tells the visitor how far a long job is */
+async function runModel(kind, m, input, options, ctx) {
+  if(m.runner == 'midi-model') return runCompose(m, input, options, ctx);
+  if(m.runner == 'synth-params') return runMatch(m, input, options);
+
   const model = modelOf(m);
 
   if(kind == 'classify') {
@@ -349,7 +493,9 @@ function sendBinary(ws, head, body) {
 
 /* the message a visitor sees for a failure; details stay in the log */
 function plain(e) {
-  return /not a picture|too large|no audio|libsndfile/.test(e.message) ? 'that file could not be read' : 'the job failed';
+  if(/^that (MIDI|sound)/.test(e.message)) return e.message;
+
+  return /not a picture|too large|no audio|libsndfile|not a MIDI/.test(e.message) ? 'that file could not be read' : 'the job failed';
 }
 
 /* one job from a binary frame: the same file through each chosen model, always ends with `done` or an error */
@@ -367,8 +513,8 @@ function job(ws, buf) {
 
     if(!Number.isInteger(head.id)) throw new Error('bad request');
     if(!t) throw new Error('unknown task');
-    if(!bytes.length) throw new Error('no file');
-    if(bytes.length > limits.maxUploadMB * 1048576) throw new Error(`files up to ${limits.maxUploadMB} MB, please`);
+    if(!bytes.length && t.accepts != 'midi') throw new Error('no file');
+    if(bytes.length > (t.accepts == 'midi' ? limits.maxMidiKB * 1024 : limits.maxUploadMB * 1048576)) throw new Error(t.accepts == 'midi' ? `MIDI files up to ${limits.maxMidiKB} KB, please` : `files up to ${limits.maxUploadMB} MB, please`);
 
     chosen = (Array.isArray(head.models) ? head.models : []).slice(0, limits.maxSweep).map(k => registry.get(k));
 
@@ -398,6 +544,14 @@ function job(ws, buf) {
         file = path.join(opt.tmp, `${Date.now()}-${Math.random().toString(36).slice(2)}.${audioExt(bytes)}`);
         fs.writeFileSync(file, bytes);
         input.file = file;
+      } else if(t.accepts == 'midi') {
+        if(bytes.length) {
+          if(String.fromCharCode(...bytes.subarray(0, 4)) != 'MThd') throw new Error('that is not a MIDI file');
+
+          file = path.join(opt.tmp, `${Date.now()}-${Math.random().toString(36).slice(2)}.mid`);
+          fs.writeFileSync(file, bytes);
+          input.mid = file;
+        }
       } else input.img = toPicture(bytes);
 
       for(const m of chosen) {
@@ -406,9 +560,12 @@ function job(ws, buf) {
         send(ws, { id, status: loaded.has(m.key) ? 'running' : 'loading', model: m.key });
 
         try {
-          const { result, png } = runModel(t.key, m, input, options);
+          const ctx = { progress: text => send(ws, { id, status: 'running', model: m.key, detail: text }) };
+          const { result, png, files = [] } = await runModel(t.key, m, input, options, ctx);
 
           if(png) sendBinary(ws, { id, model: m.key, kind: 'png' }, png);
+
+          for(const f of files) sendBinary(ws, { id, model: m.key, kind: f.kind, mime: f.mime }, f.body);
 
           send(ws, { id, model: m.key, result, ms: Math.round(performance.now() - t1) });
           log(ws.data.ip, t.key, m.key, bytes.length, 'bytes', Math.round(performance.now() - t1), 'ms');
@@ -450,13 +607,13 @@ async function control(ws, text) {
 
   try {
     if(m.op == 'tasks')
-      return send(ws, { id, ort: ort.version, providers: ort.providers, downloads: !!config.downloads, limits: { maxUploadMB: limits.maxUploadMB, maxSweep: limits.maxSweep, maxModelMB: limits.maxModelMB }, tasks: config.tasks.map(t => ({ key: t.key, title: t.title, accepts: t.accepts })) });
+      return send(ws, { id, ort: ort.version, providers: ort.providers, downloads: !!config.downloads, limits: { maxUploadMB: limits.maxUploadMB, maxSweep: limits.maxSweep, maxModelMB: limits.maxModelMB, maxEvents: limits.maxEvents, maxMidiKB: limits.maxMidiKB }, tasks: offered().map(t => ({ key: t.key, title: t.title, accepts: t.accepts, optional: !!t.optional, searchable: !!t.search })) });
 
     if(m.op == 'models') return send(ws, { id, models: [...registry.values()].map(describeModel) });
 
     if(m.op == 'search') {
       if(!config.downloads) throw new Error('adding models is switched off on this server');
-      if(!taskByKey.has(m.task)) throw new Error('unknown task');
+      if(!taskByKey.get(m.task)?.search) throw new Error('unknown task');
       if(!allow('search', ws.data.ip, limits.searchesPerMinute, 60000)) throw new Error('too many searches, try again in a minute');
 
       return send(ws, { id, hits: (await searchHub(String(m.q || '').slice(0, 80).trim(), m.task)).map(h => ({ ...h, installed: registry.has(keyOf(h.repo, h.file)) })) });
@@ -499,7 +656,7 @@ const server = Bun.serve({
       return new Response('upgrade failed', { status: 400 });
     }
 
-    if(url.pathname == '/health') return Response.json({ ok: true, ort: ort.version, models: registry.size, tasks: config.tasks.map(t => t.key), queued });
+    if(url.pathname == '/health') return Response.json({ ok: true, ort: ort.version, models: registry.size, tasks: offered().map(t => t.key), queued });
     if(url.pathname == '/' || url.pathname == '/play.html') return fs.existsSync(here + 'play.html') ? new Response(fs.readFileSync(here + 'play.html'), { headers: { 'content-type': 'text/html; charset=utf-8' } }) : new Response('play.html is missing', { status: 404 });
 
     return new Response('not found', { status: 404 });
@@ -543,16 +700,68 @@ function pageUrls(host, port) {
 log(`ort-playground (ONNX Runtime ${ort.version}, ${config.tasks.length} tasks)`);
 log(`open in a web browser: ${pageUrls(opt.host, server.port).join('   ')}`);
 
+/* a weights file of ours (config "weights": a path from the working directory, else from the install) */
+function weightsPath(w) {
+  return [w, path.join(here, '../..', w)].find(p => fs.existsSync(p));
+}
+
+/* a model that is not a Hub download: an .onnx of ours, the MIDI composer (two files, a runner), the synth matcher (.nnw) */
+async function registerLocal(c) {
+  if(c.runner && !music) throw new Error('the music modules did not load');
+
+  if(c.runner == 'midi-model') {
+    const dir = path.join(opt.models, c.repo.replace('/', '--'));
+
+    if(!music.modelFiles(dir)) {
+      if(!opt.music) return log('not offered (start with --music to download it, 940 MB):', c.repo);
+
+      for(const file of c.files) await download(c.repo, { file, out: opt.models });
+    }
+
+    if(!music.findSoundfont()) throw new Error('no General MIDI soundfont for fluidsynth (set $SOUNDFONT)');
+
+    execSync('command -v fluidsynth > /dev/null');
+
+    const f = music.modelFiles(dir);
+    const m = { key: c.repo, repo: c.repo, file: '', runner: c.runner, dir, size: fs.statSync(f.base).size + fs.statSync(f.token).size, used: Date.now(), curated: true, about: c.about, kinds: [c.task] };
+
+    registry.set(m.key, m);
+
+    return m;
+  }
+
+  const w = weightsPath(c.weights);
+
+  if(!w) return log('not offered, no weights file:', c.key || c.weights);
+
+  const m = { key: c.key || c.weights, repo: c.key || c.weights, file: path.basename(w), path: w, weights: w, runner: c.runner, size: fs.statSync(w).size, used: Date.now(), curated: true, own: true, about: c.about };
+
+  registry.set(m.key, m);
+
+  if(c.runner == 'synth-params') m.kinds = [c.task];
+  else m.kinds = kindsOf(modelOf(m));
+
+  return m;
+}
+
 /* the curated models are fetched now so the first visitor does not wait on the Hub; models added earlier come back from the index */
 for(const c of config.models) {
   try {
+    if(c.runner || c.weights) {
+      const m = await registerLocal(c);
+
+      if(m) log('model ready:', m.key, m.kinds.join(','));
+
+      continue;
+    }
+
     await download(c.repo, { file: c.file, out: opt.models });
 
     const m = register(c.repo, c.file, { curated: true, about: c.about });
 
     log('model ready:', m.key, m.kinds.join(','));
   } catch(e) {
-    log('model NOT ready:', c.repo, e.message.split('\n')[0]);
+    log('model NOT ready:', c.repo || c.key || c.weights, e.message.split('\n')[0]);
   }
 }
 

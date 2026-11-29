@@ -5,6 +5,8 @@
 #   sudo sh deploy/install.sh stub        nginx vhost with only the port 80 server (for the acme challenge)
 #   ... then, as your own user, issue the certificate (the command is printed by "stub")
 #   sudo sh deploy/install.sh full        nginx vhost with https and the WebSocket proxy
+#   sudo sh deploy/install.sh music [DIR]  copy the 940 MB MIDI composer (DIR: a models/skytnt--midi-model-tv2o-medium,
+#                                         default: the one in this checkout) into the service and restart it
 #   sh deploy/install.sh status           what is in place, changes nothing
 #
 # The code is the cmake install of this project (/usr/local/share/qjs-ort, bin/ort-playground):
@@ -37,6 +39,17 @@ case ${1:-} in
     chmod 755 "$sv_dir/run" "$sv_dir/log/run"
     [ -e /etc/service/ort-playground ] || ln -s "$sv_dir" /etc/service/ort-playground
     echo "service installed; the first start downloads the models (about 25 MB), watch: tail -f $sv_dir/log/main/current"
+    ;;
+  music)
+    need_root music
+    src=${2:-$here/../models/skytnt--midi-model-tv2o-medium}
+    dst=$data/models/skytnt--midi-model-tv2o-medium
+    [ -s "$src/onnx/model_base.onnx" ] && [ -s "$src/onnx/model_token.onnx" ] || { echo "install.sh: no model_base.onnx and model_token.onnx in $src/onnx" >&2; exit 1; }
+    mkdir -p "$dst"
+    cp -r "$src"/. "$dst"/
+    chown -R ortplay: "$dst"
+    sv restart ort-playground
+    echo "composer installed in $dst; watch: tail -f $sv_dir/log/main/current"
     ;;
   stub)
     need_root stub

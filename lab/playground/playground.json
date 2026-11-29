@@ -2,14 +2,18 @@
   "tasks": [
     { "key": "classify", "title": "Name what is in a picture", "accepts": "image", "search": "image-classification" },
     { "key": "segment", "title": "Cut out the foreground", "accepts": "image", "search": "image-segmentation" },
-    { "key": "tag", "title": "Tag a sound", "accepts": "audio", "search": "audio-classification" }
+    { "key": "tag", "title": "Tag a sound", "accepts": "audio", "search": "audio-classification" },
+    { "key": "compose", "title": "Make music (MIDI)", "accepts": "midi", "optional": true },
+    { "key": "match", "title": "Find the synth settings of a note", "accepts": "audio", "optional": true }
   ],
   "models": [
     { "repo": "onnx-community/mobilenet_v2_1.0_224", "file": "onnx/model.onnx", "about": "MobileNetV2, 1000 ImageNet classes" },
     { "repo": "Xenova/resnet-18", "file": "onnx/model.onnx", "about": "ResNet-18, 1000 ImageNet classes" },
     { "repo": "BritishWerewolf/U-2-Netp", "file": "onnx/model.onnx", "about": "U-2-Net (small), salient object mask" },
     { "repo": "mispeech/ced-tiny", "file": "model.onnx", "about": "CED-tiny, 527 AudioSet tags" },
-    { "repo": "mispeech/ced-mini", "file": "model.onnx", "about": "CED-mini, 527 AudioSet tags" }
+    { "repo": "mispeech/ced-mini", "file": "model.onnx", "about": "CED-mini, 527 AudioSet tags" },
+    { "runner": "midi-model", "task": "compose", "repo": "skytnt/midi-model-tv2o-medium", "files": ["onnx/model_base.onnx", "onnx/model_token.onnx"], "about": "MIDI event transformer (12+3 layers, 940 MB): instruments in, a piece out, or the continuation of a MIDI file; rendered with fluidsynth" },
+    { "runner": "synth-params", "task": "match", "key": "own/synth-params", "weights": "out/synth-params.nnw", "about": "our own model, trained on 50 000 renderings of an STK patch: a note in, the 18 patch parameters out" }
   ],
   "downloads": true,
   "limits": {
@@ -23,7 +27,10 @@
     "cacheMB": 2000,
     "loadedAdded": 3,
     "searchesPerMinute": 12,
-    "downloadsPerHour": 8
+    "downloadsPerHour": 8,
+    "maxEvents": 128,
+    "maxMidiKB": 256,
+    "maxMidiNotes": 400
   },
   "origins": ["https://rsenn.github.io", "https://ort.transistorisiert.ch"]
 }

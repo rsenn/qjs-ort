@@ -60,7 +60,8 @@ try {
   await cdp('Page.enable');
   await cdp('Page.navigate', { url });
   check('connects to the server', await until(`document.getElementById('chip').className.includes('on')`));
-  check('three tasks are offered', (await js(`document.querySelectorAll('.task').length`)) == 3);
+  const taskCount = await js(`document.querySelectorAll('.task').length`);
+  check('the picture and sound tasks are offered (and the music ones when the server has their models)', taskCount == 3 || taskCount == 5);
   check('the chip names the ORT version', /ONNX Runtime \d/.test(await js(`document.getElementById('chip').textContent`)));
   check('models are listed, two ticked for a sweep', (await js(`document.querySelectorAll('.model input:checked').length`)) == 2);
   await shot('1-ready');
@@ -85,6 +86,25 @@ try {
 
   await js(`document.querySelector('.copy').click()`);
   check('copy shows the qjsm script', await js(`document.querySelector('#results pre').textContent.includes('openModel')`));
+
+  if(taskCount == 5) {
+    /* make music: one instrument, a few events, then the player and the downloads */
+    await js(`document.querySelectorAll('.task input')[3].click()`);
+    await sleep(300);
+    check('compose: the options form and the Make music button show', await js(`!document.getElementById('opts').hidden && !document.getElementById('go').hidden`));
+    check('compose: no Hub search for this task', await js(`document.getElementById('findbtn').hidden`));
+    await js(`document.getElementById('o-events').value = 12; document.getElementById('status').textContent = 'starting'; document.getElementById('go').click()`);
+    check('compose: finishes', await until(`/^Done in/.test(document.getElementById('status').textContent)`, 60000));
+    check('compose: a player and the MIDI download', await js(`!!document.querySelector('#results audio') && [...document.querySelectorAll('#results button')].some(b => b.textContent == 'Download MIDI')`));
+    await shot('9-compose');
+
+    await js(`document.querySelectorAll('.task input')[4].click()`);
+    await sleep(300);
+    await js(`document.getElementById('status').textContent = 'starting'; document.getElementById('example').click()`);
+    check('match: finishes', await until(`/^Done in/.test(document.getElementById('status').textContent)`));
+    check('match: two players and the parameter table', await js(`document.querySelectorAll('#results audio').length == 2 && document.querySelectorAll('#results .params tr').length == 18`));
+    await shot('10-match');
+  }
 
   /* finding and adding a model */
   await js(`document.querySelectorAll('.task input')[0].click()`);

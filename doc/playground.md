@@ -11,6 +11,13 @@ side by side. Nothing runs in the browser except drawing, and the server keeps n
 | Cut out the foreground | U-2-Netp | the mask as an overlay PNG and as traced SVG paths |
 | Tag a sound | CED-tiny, CED-mini (527 AudioSet tags) | the five likeliest tags for the first 10 seconds |
 
+Two more tasks, **music**, appear when the server has their models (see [Music](#music)):
+
+| Task | Models | What you get |
+|---|---|---|
+| Make music (MIDI) | `skytnt/midi-model-tv2o-medium` (Hugging Face, 940 MB) | instruments in, or a `.mid` to continue: a rendered `.wav` to play and the `.mid` to download |
+| Find the synth settings of a note | `own/synth-params` (our own, trained here, 1.4 MB) | the 18 parameters of the STK patch, the note rendered with them to compare by ear, and the distance in dB |
+
 - **Sweep**: tick up to four models and the same file goes through each of them; every model gets a result card
   with its own time, so you see the answers and the speed next to each other. "Run again" repeats the file with
   other models.
@@ -30,6 +37,30 @@ The first start downloads the three models into `models/` (about 25 MB). The ser
 listens on `127.0.0.1`; `--port`, `--host`, `--models DIR`, `--tmp DIR`, `--config FILE` change that, `--local` skips
 the `Origin` check, `--help` lists them.
 
+## Music
+
+The two music tasks are `optional` in `playground.json`: the server offers one only when a model for it is there, and
+a server without `fluidsynth`, `stk.so` or `aubio.so` just does not offer them (the log says why).
+
+- **Compose** runs [`lab/midi-model.js`](midi-model.md) in the server. The model files (940 MB) are not fetched at
+  start: they are used when they are already in `models/skytnt--midi-model-tv2o-medium/`, or `ort-playground --music`
+  downloads them. The visitor ticks instruments and drums, tempo, number of events (up to `limits.maxEvents`, 128,
+  about 15 s of music), seed and temperature, or drops a `.mid` file (up to `maxMidiKB`, 256 KB and
+  `maxMidiNotes`, 400 notes) that the model continues with the instruments of the file. The server steps the model one
+  event at a time and gives its event loop a turn between events, so other visitors and `/health` stay responsive
+  during the 5 to 15 s of a job (checked: `/health` answers in 0.2 s while 100 events are made); progress comes as
+  `{ id, model, status: 'running', detail: 'composing 12/128' }`. The `.wav` is rendered at 22.05 kHz.
+- **Match** runs `nn/synths/match.js` (the core of `tools/match-synth.js`): the first 3 s of the upload are cut at the
+  first sound, the pitch is found with aubio, the model predicts the parameters and the patch is rendered with them.
+  It matches single notes, about 2 s on the first call (the model is pure JS), no search around the guess here.
+- **Our own models** are listed in `playground.json` (`"runner": "synth-params", "weights": "out/synth-params.nnw"`,
+  the path from the working directory or the install) and shown with an "our own" tag. An entry with only
+  `"weights": "x.onnx"` registers an ONNX model of ours like a downloaded one. The shell's `lab/mine.json` is not read:
+  its steps are shell commands and a web server must not run those.
+- **From Hugging Face**: the composer above, curated because it is two files and over the size limit for visitors'
+  additions; the sound tagger task already takes any audio-classification model, including music taggers, through
+  "Find more models".
+
 ## The protocol
 
 One WebSocket. Text frames are JSON control, binary frames are files and pictures. Every request has a number `id`
@@ -37,16 +68,16 @@ that the answers repeat.
 
 | Direction | Frame | Content |
 |---|---|---|
-| page to server | text | `{ id, op: 'tasks' }` answered by `{ id, ort, providers, downloads, limits, tasks: [{ key, title, accepts }] }` |
+| page to server | text | `{ id, op: 'tasks' }` answered by `{ id, ort, providers, downloads, limits, tasks: [{ key, title, accepts, optional, searchable }] }` |
 | page to server | text | `{ id, op: 'models' }` answered by `{ id, models: [{ key, repo, file, about, size, curated, kinds, code }] }` |
 | page to server | text | `{ id, op: 'search', q, task }` answered by `{ id, hits: [{ repo, url, file, size, about, downloads, installed }] }` |
 | page to server | text | `{ id, op: 'get', repo, file }`, progress `{ id, status: 'checking' \| 'downloading' }`, then `{ id, model }` |
 | page to server | binary | `uint32le n`, `n` bytes of JSON `{ id, task, models: [key, ...], options }`, then the file |
 | server to page | text | `{ id, status: 'queued' }`, then per model `{ id, model, status: 'loading' \| 'running' }` |
-| server to page | binary | `uint32le n`, JSON `{ id, model, kind: 'png' }`, then the overlay PNG (cut-out only), before its result |
+| server to page | binary | `uint32le n`, JSON `{ id, model, kind, mime? }`, then the file, before the result: `png` (cut-out overlay), `audio` (`audio/wav`) and `midi` (`audio/midi`) for the music tasks |
 | server to page | text | per model `{ id, model, result, ms }` or `{ id, model, error }`; at the end `{ id, done: true, ms }` |
 
-A `result` is `{ kind: 'classes', items: [{ label, p }] }` or `{ kind: 'mask', width, height, paths, svg }`. A model
+A `result` is `{ kind: 'classes', items: [{ label, p }] }`, `{ kind: 'mask', width, height, paths, svg }`, `{ kind: 'music', events, fromFile, notes, beats, seconds }` or `{ kind: 'synth', synth, midi, trained, distance, params: [{ name, value, unit }] }`. A compose job may have no file: the frame then ends after the JSON. A model
 is identified by its `key`, `repo:file`. A model that fails does not stop the others in the sweep. The curated
 models and tasks live in `lab/playground/playground.json`, so a new built-in needs no change to the page.
 
@@ -67,7 +98,8 @@ The server decodes files from strangers with OpenCV and libsndfile, so it is bui
   unprivileged user with a memory limit for that reason;
 - the `Origin` of a browser connection must be one of `config.origins` (the Pages site and the public host);
 - uploads go to a private temp directory and are deleted when the job ends;
-- a job runs synchronously in the server's event loop (0.1 to 1.3 s), so one visitor's job delays another's;
+- a picture, sound or match job runs synchronously in the server's event loop (0.1 to 2 s), so one visitor's job delays another's; a compose job yields between events;
+- music options are clamped (events, tempo, seed, temperature, at most 6 instruments), an uploaded MIDI file must start with `MThd`, its chunk lengths are clamped to the file, and rendered files live in the temp directory only until they are sent;
 - models use two threads each, BLAS and OpenCV two; added models are shared by everyone on the server.
 
 ## The public instance
@@ -91,8 +123,7 @@ sh deploy/install.sh status                                # what is in place
 ```
 
 Checks: `curl -s http://127.0.0.1:8780/health`, `tail -f /var/service/ort-playground/log/main/current`,
-`node tests/playground-browser.mjs https://ort.transistorisiert.ch/` (a headless Chrome clicks through all three
-tasks). `acme.sh` renews the certificate by itself; nginx needs a reload to pick it up, as for the other hosts.
+`node tests/playground-browser.mjs https://ort.transistorisiert.ch/` (a headless Chrome clicks through the tasks). `acme.sh` renews the certificate by itself; nginx needs a reload to pick it up, as for the other hosts.
 
 ## Tests
 
@@ -100,6 +131,7 @@ tasks). `acme.sh` renews the certificate by itself; nginx needs a reload to pick
 |---|---|
 | `tests/playground-test.js` | the protocol over a real WebSocket: models, sweeps of all three tasks, the PNG frame, refusals, Hub search and adding a model (needs network) |
 | `tests/playground-limits.mjs` | uploads of 1, 7.5 and 9 MB (run with node: the qjsm WebSocket client cannot send 3 MB or more, see `BUGS`) |
-| `tests/playground-browser.mjs` | the page in headless Chrome: connects, sweeps on all three tasks, copy, search and add, offline state |
+| `tests/playground-music-test.js` | the music tasks over WebSocket: match a note, compose 12 events with progress while it runs, continue a MIDI file, a forged MIDI, refusals (a task the server does not offer is skipped) |
+| `tests/playground-browser.mjs` | the page in headless Chrome: connects, sweeps on all three tasks, the music tasks when offered, copy, search and add, offline state |
 
 Start a server first (`qjsm lab/playground/server.js --port 18780 --local`), then run each against it.

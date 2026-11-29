@@ -29,7 +29,7 @@
 import * as std from 'std';
 import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from 'sndfile';
 import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from 'samplerate';
-import { AubioPitch } from 'aubio';
+import { cutNote, detectMidi } from '../nn/synths/match.js';
 import { SynthParams } from '../nn/models/synth-params.js';
 import { render } from '../nn/synths/stkpatch.js';
 import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
@@ -100,32 +100,11 @@ const fb = melFilterbank(cfg);
 
 /* cut at the first sound (a few ms before it), trim or pad to N */
 const full = readMono(target, sr);
-let peak = 0;
-for(const x of full) peak = Math.max(peak, Math.abs(x));
-if(peak == 0) fail(`${target} is silent`);
+const note = cutNote(full, spec);
 
-let start = 0;
-while(start < full.length && Math.abs(full[start]) < peak * 0.01) start++;
-start = Math.max(0, start - Math.round(0.005 * sr));
+if(!note) fail(`${target} is silent`);
 
-const note = new Float32Array(N);
-note.set(full.subarray(start, start + N));
-
-/* pitch: median of the confident frames inside the gate */
-function detectMidi(x) {
-  const hop = 512, p = new AubioPitch('yinfft', 2048, hop, sr), found = [];
-
-  p.setUnit('midi');
-  for(let o = 0; o + hop <= Math.round(gate * sr); o += hop) {
-    const [m] = p.process(x.subarray(o, o + hop));
-    if(m > 0 && p.confidence > 0.6) found.push(m);
-  }
-  if(!found.length) return -1;
-  found.sort((a, b) => a - b);
-  return Math.round(found[found.length >> 1]);
-}
-
-let midi = opt.midi !== undefined ? +opt.midi : detectMidi(note);
+let midi = opt.midi !== undefined ? +opt.midi : detectMidi(note, spec);
 if(!(midi >= 0)) fail('no pitch found, give --midi N');
 if(midi < midiMin || midi > midiMax) std.err.puts(`note ${midi} is outside the trained range ${midiMin}..${midiMax}\n`);
 

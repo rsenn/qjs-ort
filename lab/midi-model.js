@@ -269,7 +269,8 @@ export function readMidi(file) {
   if(ticks & 0x8000) throw new Error('SMPTE time division is not supported');
 
   while(pos + 8 <= b.length) {
-    const end = pos + 8 + u32(pos + 4);
+    /* the chunk length is the file's word: never read past the file, a forged one must not spin the loop */
+    const end = Math.min(b.length, pos + 8 + u32(pos + 4));
     const open = new Map();
     let i = pos + 8;
     let t = 0;
@@ -637,6 +638,21 @@ export function openMidiModel(dir, o) {
  * @param {(n: number, total: number, row: number[]) => void} [o.progress]  called after every event
  * @returns {{mid: string, wav: string|null, model: MidiModel, prompt: number, made: number, notes: number, beats: number, seconds: number}} */
 export function compose(o = {}) {
+  const steps = composeSteps(o);
+
+  for(;;) {
+    const s = steps.next();
+
+    if(s.done) return s.value;
+  }
+}
+
+/**
+ * compose() as a generator: it yields { made, total, row } after every event and returns the result, so a caller
+ * that must stay responsive (the playground server) can wait for its event loop between events. Same options.
+ * @param {object} o  see compose
+ * @returns {Generator<{made: number, total: number, row: number[]}, object>} */
+export function* composeSteps(o = {}) {
   const model = o.loaded || openMidiModel(o.model, { threads: o.threads });
   const out = o.out || 'out/midi-model/compose';
   const n = o.events ?? 256;
@@ -675,6 +691,8 @@ export function compose(o = {}) {
     rows.push(row);
     made++;
     if(o.progress) o.progress(made, n, row);
+
+    yield { made, total: n, row };
   }
 
   const score = detokenize(rows);
@@ -682,7 +700,7 @@ export function compose(o = {}) {
 
   writeMidi(mid, score);
 
-  const wav = o.render === false ? null : renderWav(mid, `${out}.wav`, { soundfont: o.soundfont });
+  const wav = o.render === false ? null : renderWav(mid, `${out}.wav`, { soundfont: o.soundfont, rate: o.rate });
   const notes = score.events.filter(e => e.name == 'note');
   const last = notes.reduce((a, e) => Math.max(a, e.t + e.dur), 0);
 

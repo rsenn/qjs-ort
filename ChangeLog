@@ -1031,3 +1031,36 @@
 	0.0.0.0 or :: it gives localhost and each address of this machine
 	(hostname -I), an IPv6 host is put in brackets.
 
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	The web playground runs music models: the Hugging Face MIDI composer and
+	our own synth-parameter model.
+
+	* lab/playground/server.js: the tasks `compose` and `match` (optional,
+	offered only when a model for them is there), runner models and own
+	weights in the config (registerLocal), runCompose that steps the model
+	and yields to the event loop between events and reports progress,
+	runMatch, binary frames of any kind (audio, midi), clamped options,
+	MIDI upload checks, --music to download the 940 MB model at start,
+	runModel is async.
+	* lab/playground/playground.json: the two tasks, the two models, limits
+	maxEvents, maxMidiKB, maxMidiNotes.
+	* lab/playground/play.html: instruments and options form, Make music,
+	audio players, downloads, parameter table, our-own tag, no Hub search
+	for tasks without a search.
+	* lab/midi-model.js (composeSteps, readMidi): compose as a generator;
+	chunk lengths of a MIDI file are clamped to the file.
+	* nn/synths/match.js (cutNote, detectMidi, matchNote): the core of
+	tools/match-synth.js, which now uses it (same output).
+	* tests/playground-music-test.js (new), tests/playground-browser.mjs,
+	doc/playground.md, TODO.md.
+
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Install the MIDI composer into the public playground service.
+
+	* deploy/install.sh (music): new step that copies the downloaded
+	model into /var/lib/ort-playground/models (which only the service
+	user can write), fixes ownership and restarts the service, so the
+	compose task is offered without fetching 940 MB a second time.

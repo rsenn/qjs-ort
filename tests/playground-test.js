@@ -89,13 +89,13 @@ try {
   await opened;
 
   const t = (await ask({ op: 'tasks' })).last;
-  check('tasks: three, with title and kind of input', t.tasks.length == 3 && t.tasks.every(x => x.title && x.accepts));
+  check('tasks: the three picture and sound ones (and the optional music ones), with title and kind of input', (t.tasks.length == 3 || t.tasks.length == 5) && t.tasks.every(x => x.title && x.accepts));
   check('tasks: ORT version and limits', /^\d+\.\d+/.test(t.ort) && t.limits.maxUploadMB > 0 && t.limits.maxSweep > 1);
 
   const list = (await ask({ op: 'models' })).last.models;
   const by = k => list.filter(m => m.kinds.includes(k)).map(m => m.key);
   check('models: every task has at least two to sweep', ['classify', 'segment', 'tag'].every(k => by(k).length >= (k == 'segment' ? 1 : 2)));
-  check('models: each has a code snippet per kind', list.every(m => m.kinds.every(k => m.code[k].includes('openModel'))));
+  check('models: each has a code snippet per kind', list.every(m => m.kinds.every(k => ['compose', 'match'].includes(k) ? m.code[k].length > 20 : m.code[k].includes('openModel'))));
 
   const two = by('classify').slice(0, 2);
   const c = await ask({ task: 'classify', models: two, options: { top: 3 } }, picture());
