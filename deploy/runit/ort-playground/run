@@ -1,0 +1,23 @@
+#!/bin/sh
+# ort-playground: the lab's tasks for a web page over a WebSocket, behind nginx at
+# ort.transistorisiert.ch. qjsm listens on loopback only, nginx does TLS and the
+# rate limit. It runs as its own unprivileged user "ortplay" (made by deploy/install.sh):
+# it decodes files from strangers, so it must not be able to read anyone's home.
+# Code comes from the cmake install (/usr/local/share/qjs-ort, read-only to this user);
+# models and scratch files live in /var/lib/ort-playground.
+HOME=/var/lib/ort-playground
+PATH=/usr/local/bin:/usr/bin:/bin
+
+export HOME PATH
+# OpenCV refuses pictures with more pixels than this, before it allocates anything
+export OPENCV_IO_MAX_IMAGE_PIXELS=50000000
+# one visitor's job should not take every core: BLAS and OpenCV threads stay few
+export OPENBLAS_NUM_THREADS=2 OMP_NUM_THREADS=2
+
+cd "$HOME" || exit 1
+exec 2>&1
+# -d: 3 GB of data. Not -m: that also sets the stack limit, which glibc uses as the size of every thread
+# stack, and thread creation then fails. -o: 256 files, -p: 256 threads of this user (ORT, BLAS, OpenCV)
+exec chpst -u ortplay -d 3221225472 -o 256 -p 256 \
+  /usr/local/bin/ort-playground --port 8780 --host 127.0.0.1 \
+  --models "$HOME/models" --tmp "$HOME/tmp"
