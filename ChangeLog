@@ -940,3 +940,4 @@
 	* lab/tasks.js (classifyAudio):
 	Asks loadMono for the window instead of decoding the file and cutting
 	afterwards; the same file now takes about 1.5 s per model.
+	* cmake/FindONNXRuntime.cmake: find_path/find_library with NO_CMAKE_FIND_ROOT_PATH, the NDK toolchain re-rooted the hints and the vendored third_party/ copy was not found (2026-11-29)

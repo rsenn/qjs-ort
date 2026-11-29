@@ -69,11 +69,14 @@ macro(_ort_find_vendored)
 endmacro(_ort_find_vendored)
 
 macro(_ort_search)
+  # NO_CMAKE_FIND_ROOT_PATH: a cross toolchain (the NDK's, FIND_ROOT_PATH_MODE_* ONLY) would re-root these absolute hints
   find_path(ORT_INCLUDE_DIR onnxruntime_c_api.h
             HINTS ${_ort_hint}/include ${ORT_INCLUDE_DIR}
-            PATH_SUFFIXES onnxruntime)
+            PATH_SUFFIXES onnxruntime
+            NO_CMAKE_FIND_ROOT_PATH)
   find_library(ORT_LIBRARY NAMES onnxruntime
-               HINTS ${_ort_hint}/lib ${ORT_LIBRARY_DIR})
+               HINTS ${_ort_hint}/lib ${ORT_LIBRARY_DIR}
+               NO_CMAKE_FIND_ROOT_PATH)
 
   if(NOT ORT_INCLUDE_DIR OR NOT ORT_LIBRARY)
     find_package(PkgConfig QUIET)
