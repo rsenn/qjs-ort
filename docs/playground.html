@@ -39,12 +39,20 @@
 <aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html">Lab and ort-shell</a></li><li><a href="playground.html" class="here">The playground</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html">Train in PyTorch, run in JS</a></li><li><a href="cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
 <main class="doc">
 <article><h1 id="the-playground"><a class="anchor" href="#the-playground" aria-hidden="true">#</a>The playground</h1>
-<p>A web page where you pick a task, drop a picture or a sound and see what a model says. The page is a thin client:
-it sends the file over one WebSocket to <code>ort-playground</code>, a QuickJS script that runs the models with the
-<a href="ort.html"><code>ort</code></a> module and the <a href="lab.html">lab</a> presets, and shows the answer. Nothing runs in the browser
-except drawing, and the server keeps nothing it was sent.</p>
-<div class="tablewrap"><table><thead><tr><th>Task</th><th>Model</th><th>What you get</th></tr></thead><tbody><tr><td>Name what is in a picture</td><td>MobileNetV2 (13 MB, 1000 ImageNet classes)</td><td>the five likeliest names with percentages</td></tr><tr><td>Cut out the foreground</td><td>U-2-Netp (4 MB)</td><td>the mask as an overlay PNG and as traced SVG paths</td></tr><tr><td>Tag a sound</td><td>CED-tiny (6 MB, 527 AudioSet tags)</td><td>the five likeliest tags for the first 10 seconds</td></tr></tbody></table></div>
-<p>The page also offers <strong>Copy as qjsm script</strong>: the same task as lab code for your own machine.</p>
+<p>A web page where you pick a task, pick one model or several, drop a picture or a sound and compare what the
+models say. The page is a thin client: it sends the file over one WebSocket to <code>ort-playground</code>, a QuickJS script
+that runs the models with the <a href="ort.html"><code>ort</code></a> module and the <a href="lab.html">lab</a> presets, and shows the answers
+side by side. Nothing runs in the browser except drawing, and the server keeps nothing it was sent.</p>
+<div class="tablewrap"><table><thead><tr><th>Task</th><th>Built-in models</th><th>What you get</th></tr></thead><tbody><tr><td>Name what is in a picture</td><td>MobileNetV2, ResNet-18 (ImageNet, 1000 classes)</td><td>the five likeliest names with percentages</td></tr><tr><td>Cut out the foreground</td><td>U-2-Netp</td><td>the mask as an overlay PNG and as traced SVG paths</td></tr><tr><td>Tag a sound</td><td>CED-tiny, CED-mini (527 AudioSet tags)</td><td>the five likeliest tags for the first 10 seconds</td></tr></tbody></table></div>
+<ul>
+<li><strong>Sweep</strong>: tick up to four models and the same file goes through each of them; every model gets a result card
+with its own time, so you see the answers and the speed next to each other. "Run again" repeats the file with
+other models.</li>
+<li><strong>Find more models</strong>: a search box asks the Hugging Face Hub for models of the task (up to 100 MB, fp32,
+no external weight files). "Add" downloads one to the server, checks that it looks like a picture classifier,
+a cut-out model or a sound tagger (from its inputs, outputs and labels), and offers it in the list.</li>
+<li><strong>Copy as qjsm script</strong>: the same model and task as lab code for your own machine.</li>
+</ul>
 <h2 id="run-it-on-your-machine"><a class="anchor" href="#run-it-on-your-machine" aria-hidden="true">#</a>Run it on your machine</h2>
 <div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">ort-playground</span>                       <span class="t-cm"># or: qjsm lab/playground/server.js</span>
 <span class="t-cm"># open http://localhost:8780</span></code></pre></div>
@@ -54,21 +62,28 @@ the <code>Origin</code> check.</p>
 <h2 id="the-protocol"><a class="anchor" href="#the-protocol" aria-hidden="true">#</a>The protocol</h2>
 <p>One WebSocket. Text frames are JSON control, binary frames are files and pictures. Every request has a number <code>id</code>
 that the answers repeat.</p>
-<div class="tablewrap"><table><thead><tr><th>Direction</th><th>Frame</th><th>Content</th></tr></thead><tbody><tr><td>page to server</td><td>text</td><td><code>{ "id": 1, "op": "tasks" }</code></td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id": 1, "ort": "1.32.0", "limits": {...}, "tasks": [{ "key", "title", "accepts", "about", "code" }] }</code></td></tr><tr><td>page to server</td><td>binary</td><td><code>uint32le n</code>, <code>n</code> bytes of JSON <code>{ "id", "task", "options" }</code>, then the file</td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id", "status": "queued" | "loading" | "running" }</code> while it works</td></tr><tr><td>server to page</td><td>binary</td><td><code>uint32le n</code>, JSON <code>{ "id", "kind": "png" }</code>, then the overlay PNG (cut-out only)</td></tr><tr><td>server to page</td><td>text</td><td><code>{ "id", "result": {...}, "ms" }</code> at the end, or <code>{ "id", "error": "..." }</code></td></tr></tbody></table></div>
-<p>A <code>result</code> is <code>{ kind: 'classes', items: [{ label, p }] }</code> or <code>{ kind: 'mask', width, height, paths, svg }</code>.
-The task list lives in <code>lab/playground/playground.json</code> (task, Hub repository, file, limits, allowed origins), so a
-new task needs no change to the page. Only those models run: a request cannot name a model or a URL.</p>
+<div class="tablewrap"><table><thead><tr><th>Direction</th><th>Frame</th><th>Content</th></tr></thead><tbody><tr><td>page to server</td><td>text</td><td><code>{ id, op: 'tasks' }</code> answered by <code>{ id, ort, providers, downloads, limits, tasks: [{ key, title, accepts }] }</code></td></tr><tr><td>page to server</td><td>text</td><td><code>{ id, op: 'models' }</code> answered by <code>{ id, models: [{ key, repo, file, about, size, curated, kinds, code }] }</code></td></tr><tr><td>page to server</td><td>text</td><td><code>{ id, op: 'search', q, task }</code> answered by <code>{ id, hits: [{ repo, url, file, size, about, downloads, installed }] }</code></td></tr><tr><td>page to server</td><td>text</td><td><code>{ id, op: 'get', repo, file }</code>, progress <code>{ id, status: 'checking' | 'downloading' }</code>, then <code>{ id, model }</code></td></tr><tr><td>page to server</td><td>binary</td><td><code>uint32le n</code>, <code>n</code> bytes of JSON <code>{ id, task, models: [key, ...], options }</code>, then the file</td></tr><tr><td>server to page</td><td>text</td><td><code>{ id, status: 'queued' }</code>, then per model <code>{ id, model, status: 'loading' | 'running' }</code></td></tr><tr><td>server to page</td><td>binary</td><td><code>uint32le n</code>, JSON <code>{ id, model, kind: 'png' }</code>, then the overlay PNG (cut-out only), before its result</td></tr><tr><td>server to page</td><td>text</td><td>per model <code>{ id, model, result, ms }</code> or <code>{ id, model, error }</code>; at the end <code>{ id, done: true, ms }</code></td></tr></tbody></table></div>
+<p>A <code>result</code> is <code>{ kind: 'classes', items: [{ label, p }] }</code> or <code>{ kind: 'mask', width, height, paths, svg }</code>. A model
+is identified by its <code>key</code>, <code>repo:file</code>. A model that fails does not stop the others in the sweep. The curated
+models and tasks live in <code>lab/playground/playground.json</code>, so a new built-in needs no change to the page.</p>
 <h2 id="limits-and-safety"><a class="anchor" href="#limits-and-safety" aria-hidden="true">#</a>Limits and safety</h2>
 <p>The server decodes files from strangers with OpenCV and libsndfile, so it is built to be boring:</p>
 <ul>
 <li>uploads up to 8 MB, pictures up to 25 megapixels (<code>OPENCV_IO_MAX_IMAGE_PIXELS</code> stops larger ones before they are
 allocated), scaled to 1024 px on the long side; the page scales pictures down before it uploads;</li>
-<li>one job at a time per connection, at most 6 waiting overall, 20 jobs per address and minute, and nginx adds
+<li>one job at a time per connection, at most 4 models per job, at most 6 jobs waiting overall, 20 jobs per address
+and minute, and nginx adds
 5 requests a second per address and 6 connections;</li>
+<li>adding a model: only <code>huggingface.co</code> repositories (<code>owner/name</code>) and <code>.onnx</code> files can be named, no models with
+external weight files, up to 100 MB each, at most 2 GB of added models on disk (the least recently used are
+deleted first), 8 downloads per address and hour, 12 searches per address and minute; a model that is not a
+classifier, cut-out or tagger is deleted again; at most 3 added models stay in memory;
+an ONNX file is a graph of operators, not a program, but it is parsed by ONNX Runtime: the server runs as an
+unprivileged user with a memory limit for that reason;</li>
 <li>the <code>Origin</code> of a browser connection must be one of <code>config.origins</code> (the Pages site and the public host);</li>
 <li>uploads go to a private temp directory and are deleted when the job ends;</li>
 <li>a job runs synchronously in the server's event loop (0.1 to 1.3 s), so one visitor's job delays another's;</li>
-<li>models use two threads each, BLAS and OpenCV two.</li>
+<li>models use two threads each, BLAS and OpenCV two; added models are shared by everyone on the server.</li>
 </ul>
 <h2 id="the-public-instance"><a class="anchor" href="#the-public-instance" aria-hidden="true">#</a>The public instance</h2>
 <p><code>https://ort.transistorisiert.ch/</code>, on the host that already serves the other <code>*.transistorisiert.ch</code> sites: nginx
@@ -88,7 +103,7 @@ cmake install, so the service cannot read anyone's home.</p>
 <code>node tests/playground-browser.mjs https://ort.transistorisiert.ch/</code> (a headless Chrome clicks through all three
 tasks). <code>acme.sh</code> renews the certificate by itself; nginx needs a reload to pick it up, as for the other hosts.</p>
 <h2 id="tests"><a class="anchor" href="#tests" aria-hidden="true">#</a>Tests</h2>
-<div class="tablewrap"><table><thead><tr><th>Test</th><th>What</th></tr></thead><tbody><tr><td><code>tests/playground-test.js</code></td><td>the protocol over a real WebSocket: tasks, all three jobs, the PNG frame, refusals</td></tr><tr><td><code>tests/playground-limits.mjs</code></td><td>uploads of 1, 7.5 and 9 MB (run with node: the qjsm WebSocket client cannot send 3 MB or more, see <code>BUGS</code>)</td></tr><tr><td><code>tests/playground-browser.mjs</code></td><td>the page in headless Chrome: connects, three tasks, results, copy, offline state</td></tr></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Test</th><th>What</th></tr></thead><tbody><tr><td><code>tests/playground-test.js</code></td><td>the protocol over a real WebSocket: models, sweeps of all three tasks, the PNG frame, refusals, Hub search and adding a model (needs network)</td></tr><tr><td><code>tests/playground-limits.mjs</code></td><td>uploads of 1, 7.5 and 9 MB (run with node: the qjsm WebSocket client cannot send 3 MB or more, see <code>BUGS</code>)</td></tr><tr><td><code>tests/playground-browser.mjs</code></td><td>the page in headless Chrome: connects, sweeps on all three tasks, copy, search and add, offline state</td></tr></tbody></table></div>
 <p>Start a server first (<code>qjsm lab/playground/server.js --port 18780 --local</code>), then run each against it.</p></article>
 <p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/playground.md">Edit this page on GitHub →</a></p>
 </main>

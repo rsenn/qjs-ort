@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>qjs-ort playground</title>
-<meta name="description" content="Run ONNX models on your picture or sound, on a server that runs the qjs-ort module.">
+<meta name="description" content="Run ONNX models on your picture or sound, side by side, on a server that runs the qjs-ort module.">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 64 64'%3E%3Crect width='64' height='64' rx='13' fill='%230d7f8c'/%3E%3Cpath d='M10 34C17 12 25 12 32 32S47 52 54 30' fill='none' stroke='%23fff' stroke-width='6' stroke-linecap='round'/%3E%3C/svg%3E">
 <style>
   :root {
@@ -25,7 +25,7 @@
   :root[data-theme="dark"] { color-scheme: dark; }
   * { box-sizing: border-box; }
   body { margin: 0; background: var(--bg); color: var(--fg); font: 16px/1.5 system-ui, sans-serif; }
-  header, main, footer { max-width: 46rem; margin: 0 auto; padding: 0 1rem; }
+  header, main, footer { max-width: 56rem; margin: 0 auto; padding: 0 1rem; }
   header { display: flex; align-items: center; gap: 0.8rem; padding-top: 1rem; padding-bottom: 0.6rem; flex-wrap: wrap; }
   header h1 { font: 700 1.15rem var(--mono); margin: 0; }
   header h1 a { color: inherit; text-decoration: none; }
@@ -34,38 +34,60 @@
   .chip i { font-style: normal; }
   .chip.on i { color: var(--good); }
   .chip.off i { color: var(--bad); }
-  button, .btn { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 0.35rem 0.8rem; }
-  button:hover, .btn:hover { border-color: var(--accent); color: var(--accent); }
+  button { font: inherit; cursor: pointer; border: 1px solid var(--line); background: var(--card); color: var(--fg); border-radius: 8px; padding: 0.3rem 0.8rem; }
+  button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+  button:disabled { opacity: 0.5; cursor: default; }
+  button.primary { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
   :focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
   section { margin: 1.2rem 0; }
   h2 { font: 600 1rem var(--mono); margin: 0 0 0.5rem; }
   h2 b { display: inline-block; width: 1.5rem; height: 1.5rem; line-height: 1.5rem; text-align: center; border-radius: 50%; background: var(--accent); color: var(--accent-fg); margin-right: 0.4rem; font-size: 0.85rem; }
+  .hint { color: var(--muted); font-size: 0.9rem; font-weight: normal; }
   .tasks { display: grid; gap: 0.5rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
-  .task { position: relative; display: block; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 0.6rem 0.8rem; cursor: pointer; }
-  .task input { position: absolute; opacity: 0; }
-  .task:has(input:checked) { border-color: var(--accent); background: var(--soft); }
-  .task:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
+  .task, .model { position: relative; display: block; border: 1px solid var(--line); background: var(--card); border-radius: 10px; padding: 0.5rem 0.8rem; cursor: pointer; }
+  .task input, .model input { position: absolute; opacity: 0; }
+  .task:has(input:checked), .model:has(input:checked) { border-color: var(--accent); background: var(--soft); }
+  .task:has(input:focus-visible), .model:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .task b { display: block; }
-  .task small { color: var(--muted); }
-  .drop { display: grid; place-items: center; min-height: 9rem; border: 2px dashed var(--line); border-radius: 12px; padding: 1rem; text-align: center; color: var(--muted); cursor: pointer; background: var(--card); }
+  .models { display: grid; gap: 0.4rem; }
+  .model { display: grid; grid-template-columns: 1.4rem 1fr auto; gap: 0.5rem; align-items: baseline; }
+  .model::before { content: ''; grid-row: 1; grid-column: 1; width: 1rem; height: 1rem; border: 2px solid var(--line); border-radius: 4px; align-self: center; }
+  .model:has(input:checked)::before { background: var(--accent); border-color: var(--accent); box-shadow: inset 0 0 0 2px var(--soft); }
+  .model b { font: 600 0.92rem var(--mono); overflow-wrap: anywhere; }
+  .model small { color: var(--muted); display: block; font-weight: normal; }
+  .model .size { font: 0.82rem var(--mono); color: var(--muted); }
+  .tag { font: 0.72rem var(--mono); border: 1px solid var(--line); border-radius: 99px; padding: 0 0.4rem; margin-left: 0.3rem; color: var(--muted); }
+  .drop { display: grid; place-items: center; min-height: 8rem; border: 2px dashed var(--line); border-radius: 12px; padding: 1rem; text-align: center; color: var(--muted); cursor: pointer; background: var(--card); }
   .drop.over { border-color: var(--accent); background: var(--soft); }
   .drop input { position: absolute; opacity: 0; width: 1px; height: 1px; }
   .drop:has(input:focus-visible) { outline: 2px solid var(--accent); outline-offset: 2px; }
   .row { display: flex; gap: 0.5rem; flex-wrap: wrap; align-items: center; margin-top: 0.5rem; }
   #status { color: var(--muted); font-size: 0.92rem; min-height: 1.4em; }
-  #status.err { color: var(--bad); }
-  .bars { display: grid; gap: 0.35rem; margin: 0.5rem 0; }
-  .bar { display: grid; grid-template-columns: minmax(8rem, 14rem) 1fr 3.6rem; gap: 0.6rem; align-items: center; }
-  .bar div { height: 0.8rem; border-radius: 6px; background: var(--line); overflow: hidden; }
+  #status.err, .err { color: var(--bad); }
+  .finder { border: 1px solid var(--line); border-radius: 10px; padding: 0.6rem 0.8rem; margin-top: 0.5rem; background: var(--card); }
+  .finder input[type=search] { font: inherit; flex: 1; min-width: 10rem; padding: 0.3rem 0.5rem; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); color: var(--fg); }
+  .hit { display: grid; grid-template-columns: 1fr auto; gap: 0.5rem; padding: 0.5rem 0; border-top: 1px solid var(--line); align-items: start; }
+  .hit b { font: 600 0.9rem var(--mono); overflow-wrap: anywhere; }
+  .hit a { color: var(--accent); font-size: 0.85rem; }
+  .hit p { margin: 0.1rem 0 0; font-size: 0.88rem; color: var(--muted); }
+  .results { display: grid; gap: 0.8rem; grid-template-columns: repeat(auto-fit, minmax(17rem, 1fr)); }
+  .card { border: 1px solid var(--line); border-radius: 10px; padding: 0.7rem 0.8rem; background: var(--card); min-width: 0; }
+  .card h3 { font: 600 0.9rem var(--mono); margin: 0 0 0.1rem; overflow-wrap: anywhere; }
+  .card .ms { color: var(--muted); font: 0.82rem var(--mono); margin-bottom: 0.4rem; }
+  .bars { display: grid; gap: 0.3rem; margin: 0.3rem 0; }
+  .bar { display: grid; grid-template-columns: minmax(5rem, 9rem) 1fr 3rem; gap: 0.5rem; align-items: center; font-size: 0.9rem; }
+  .bar > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .bar div { height: 0.7rem; border-radius: 6px; background: var(--line); overflow: hidden; }
   .bar div i { display: block; height: 100%; background: var(--accent); }
-  .bar span:last-child { text-align: right; font: 0.85rem var(--mono); }
-  .stage { position: relative; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: 10px; overflow: hidden; background: repeating-conic-gradient(var(--line) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
-  .stage img { display: block; max-width: 100%; max-height: 24rem; }
+  .bar span:last-child { text-align: right; font: 0.82rem var(--mono); }
+  .stage { position: relative; display: inline-block; max-width: 100%; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; background: repeating-conic-gradient(var(--line) 0% 25%, var(--card) 0% 50%) 0 0 / 16px 16px; }
+  .stage img { display: block; max-width: 100%; max-height: 18rem; }
   .stage img + img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; }
+  .tabs button { padding: 0.15rem 0.6rem; font-size: 0.85rem; }
   .tabs button[aria-pressed="true"] { background: var(--accent); color: var(--accent-fg); border-color: var(--accent); }
-  pre { background: var(--card); border: 1px solid var(--line); border-radius: 8px; padding: 0.6rem 0.8rem; overflow: auto; font: 0.85rem/1.4 var(--mono); }
+  pre { background: var(--bg); border: 1px solid var(--line); border-radius: 8px; padding: 0.5rem 0.7rem; overflow: auto; font: 0.8rem/1.4 var(--mono); }
   footer { color: var(--muted); font-size: 0.85rem; padding-bottom: 2rem; }
-  footer a { color: var(--accent); }
+  footer a, details a { color: var(--accent); }
   details { margin-top: 0.4rem; color: var(--muted); font-size: 0.9rem; }
   details input { font: inherit; width: min(24rem, 100%); padding: 0.25rem 0.4rem; border: 1px solid var(--line); border-radius: 6px; background: var(--card); color: var(--fg); }
   [hidden] { display: none !important; }
@@ -79,7 +101,7 @@
 </header>
 
 <main>
-  <p style="color:var(--muted);margin-top:0">Pick a task, drop a file, see what a model says. The models run on a server that uses the
+  <p class="hint" style="margin-top:0">Pick a task, pick one model or several, drop a file and compare what they say. The models run on a server that uses the
   <a href="https://github.com/rsenn/qjs-ort" style="color:var(--accent)">qjs-ort</a> module; your file is sent there, answered, and not kept.</p>
 
   <section aria-labelledby="h1">
@@ -88,24 +110,32 @@
   </section>
 
   <section aria-labelledby="h2">
-    <h2 id="h2"><b>2</b>Drop a file</h2>
+    <h2 id="h2"><b>2</b>Pick models <span class="hint" id="sweephint"></span></h2>
+    <div class="models" id="models"></div>
+    <div class="row"><button id="findbtn" type="button" aria-expanded="false" disabled>Find more models on Hugging Face</button></div>
+    <div class="finder" id="finder" hidden>
+      <form class="row" id="searchform" style="margin:0">
+        <input type="search" id="q" placeholder="search, e.g. resnet, tiny, music (empty: the most downloaded)" aria-label="Search models">
+        <button class="primary" type="submit">Search</button>
+      </form>
+      <p class="hint" id="findnote" style="margin:.4rem 0 0"></p>
+      <div id="hits"></div>
+    </div>
+  </section>
+
+  <section aria-labelledby="h3">
+    <h2 id="h3"><b>3</b>Drop a file</h2>
     <label class="drop" id="drop">
       <input type="file" id="file" disabled>
       <span id="droptext">Connecting to the server…</span>
     </label>
-    <div class="row"><button id="example" type="button" disabled>Use an example</button><span id="limit" style="color:var(--muted);font-size:.9rem"></span></div>
+    <div class="row"><button id="example" type="button" disabled>Use an example</button><button id="again" type="button" hidden>Run again with the models above</button><span id="limit" class="hint"></span></div>
   </section>
 
-  <section aria-labelledby="h3">
-    <h2 id="h3"><b>3</b>Result</h2>
+  <section aria-labelledby="h4">
+    <h2 id="h4"><b>4</b>Results</h2>
     <p id="status" aria-live="polite">Nothing yet.</p>
-    <div id="result"></div>
-    <div class="row" id="actions" hidden>
-      <button id="copy" type="button">Copy as qjsm script</button>
-      <button id="dlsvg" type="button" hidden>Download SVG</button>
-      <button id="dlpng" type="button" hidden>Download PNG</button>
-    </div>
-    <pre id="code" hidden></pre>
+    <div class="results" id="results"></div>
   </section>
 
   <details>
@@ -116,7 +146,7 @@
 </main>
 
 <footer>
-  Models: MobileNetV2 (picture names), U-2-Netp (cut-out), CED-tiny (sound tags), from Hugging Face.
+  Models come from Hugging Face; the ones you add are shared with everyone on this server and may be removed to make room.
   Pictures are scaled down to at most 1024 px before upload.
   <a href="https://github.com/rsenn/qjs-ort/blob/main/doc/playground.md">How this works</a>.
 </footer>
@@ -126,7 +156,7 @@
 const $ = id => document.getElementById(id);
 const PUBLIC_SERVER = 'wss://ort.transistorisiert.ch/';
 
-const state = { ws: null, tasks: [], task: null, nextId: 1, pending: new Map(), png: new Map(), blobs: {}, retry: 0, timer: null, limits: { maxUploadMB: 8 } };
+const state = { ws: null, tasks: [], task: null, models: [], selected: new Map(), nextId: 1, handlers: new Map(), png: new Map(), original: null, last: null, retry: 0, timer: null, limits: { maxUploadMB: 8, maxSweep: 4, maxModelMB: 100 }, downloads: false };
 
 /* ------------------------------------------------------------ connection */
 
@@ -146,15 +176,21 @@ function connect() {
   clearTimeout(state.timer);
   if(state.ws) { state.ws.onclose = null; try { state.ws.close(); } catch(e) {} }
 
-  const url = $('server').value.trim();
   chip('', 'connecting…');
 
   let ws;
-  try { ws = new WebSocket(url); } catch(e) { return offline('bad server address'); }
+  try { ws = new WebSocket($('server').value.trim()); } catch(e) { return offline('bad server address'); }
   ws.binaryType = 'arraybuffer';
   state.ws = ws;
 
-  ws.onopen = () => { state.retry = 0; ask({ op: 'tasks' }).then(onTasks).catch(() => {}); };
+  ws.onopen = async () => {
+    state.retry = 0;
+    try {
+      const t = await ask({ op: 'tasks' });
+      state.models = (await ask({ op: 'models' })).models;
+      onTasks(t);
+    } catch(e) { offline('server did not answer'); }
+  };
   ws.onmessage = onMessage;
   ws.onclose = () => offline('server not reachable');
   ws.onerror = () => {};
@@ -170,16 +206,17 @@ function offline(why) {
 function onTasks(m) {
   state.tasks = m.tasks;
   state.limits = m.limits;
+  state.downloads = m.downloads;
   chip('on', `connected · ONNX Runtime ${m.ort}`);
   $('limit').textContent = `up to ${m.limits.maxUploadMB} MB`;
+
   const box = $('tasks');
   box.textContent = '';
   m.tasks.forEach((t, i) => {
     const l = document.createElement('label');
     l.className = 'task';
-    l.innerHTML = '<input type="radio" name="task"><b></b><small></small>';
+    l.innerHTML = '<input type="radio" name="task"><b></b>';
     l.querySelector('b').textContent = t.title;
-    l.querySelector('small').textContent = t.about;
     const r = l.querySelector('input');
     r.value = t.key;
     r.checked = state.task ? state.task.key == t.key : i == 0;
@@ -192,22 +229,25 @@ function onTasks(m) {
 function enable(on) {
   $('file').disabled = !on;
   $('example').disabled = !on;
-}
-
-function pick(t) {
-  state.task = t;
-  $('file').accept = t.accepts == 'audio' ? 'audio/*' : 'image/*';
-  $('droptext').textContent = t.accepts == 'audio' ? 'Drop a sound here, or click to choose' : 'Drop a picture here, or click to choose';
-  enable(true);
+  $('findbtn').disabled = !on || !state.downloads;
 }
 
 /* ------------------------------------------------------------ messages */
 
-function ask(msg) {
+/* a request ends on a control answer, `done`, or an error that names no model; other messages go to onProgress */
+function ask(msg, onProgress) {
   const id = state.nextId++;
-  return new Promise((resolve, reject) => {
-    state.pending.set(id, { resolve, reject });
-    state.ws.send(JSON.stringify({ id, ...msg }));
+  return new Promise((resolve, reject) => { register(id, resolve, reject, onProgress); state.ws.send(JSON.stringify({ id, ...msg })); });
+}
+
+function register(id, resolve, reject, onProgress) {
+  state.handlers.set(id, m => {
+    const end = m.done || m.hits || m.models || m.tasks || (m.model && typeof m.model == 'object') || (m.error && !m.model);
+
+    if(!end) return onProgress && onProgress(m);
+    state.handlers.delete(id);
+    if(m.error) reject(new Error(m.error));
+    else resolve(m);
   });
 }
 
@@ -215,23 +255,117 @@ function onMessage(e) {
   if(typeof e.data != 'string') {
     const n = new DataView(e.data).getUint32(0, true);
     const head = JSON.parse(new TextDecoder().decode(new Uint8Array(e.data, 4, n)));
-    state.png.set(head.id, new Blob([new Uint8Array(e.data, 4 + n)], { type: 'image/png' }));
+    state.png.set(head.id + ' ' + head.model, new Blob([new Uint8Array(e.data, 4 + n)], { type: 'image/png' }));
     return;
   }
 
   const m = JSON.parse(e.data);
-  const p = state.pending.get(m.id);
-
-  if(m.status) return status(m.status == 'loading' ? 'Loading the model (first use on the server)…' : m.status == 'queued' ? 'Waiting for the server…' : 'Running…');
-  if(!p) return;
-  state.pending.delete(m.id);
-  if(m.error) p.reject(new Error(m.error));
-  else p.resolve(m);
+  const h = state.handlers.get(m.id);
+  if(h) h(m);
 }
 
 function status(text, err) {
   $('status').textContent = text;
   $('status').className = err ? 'err' : '';
+}
+
+/* ------------------------------------------------------------ models */
+
+const mb = n => (n / 1048576 < 10 ? (n / 1048576).toFixed(1) : Math.round(n / 1048576)) + ' MB';
+
+function pick(t) {
+  state.task = t;
+  $('file').accept = t.accepts == 'audio' ? 'audio/*' : 'image/*';
+  $('droptext').textContent = t.accepts == 'audio' ? 'Drop a sound here, or click to choose' : 'Drop a picture here, or click to choose';
+  $('sweephint').textContent = `(tick up to ${state.limits.maxSweep} to compare them on the same file)`;
+  if(!state.selected.has(t.key)) state.selected.set(t.key, new Set(state.models.filter(m => m.kinds.includes(t.key)).slice(0, 2).map(m => m.key)));
+  $('hits').textContent = '';
+  $('findnote').textContent = '';
+  if(!$('finder').hidden) search();
+  renderModels();
+  enable(true);
+}
+
+function renderModels() {
+  const t = state.task;
+  const sel = state.selected.get(t.key);
+  const box = $('models');
+  box.textContent = '';
+
+  for(const m of state.models.filter(m => m.kinds.includes(t.key))) {
+    const l = document.createElement('label');
+    l.className = 'model';
+    l.innerHTML = '<input type="checkbox"><span><b></b><small></small></span><span class="size"></span>';
+    l.querySelector('b').textContent = m.repo;
+    if(!m.curated) { const g = document.createElement('span'); g.className = 'tag'; g.textContent = 'added'; l.querySelector('b').append(g); }
+    l.querySelector('small').textContent = m.about || m.file;
+    l.querySelector('.size').textContent = mb(m.size);
+    const c = l.querySelector('input');
+    c.checked = sel.has(m.key);
+    c.onchange = () => {
+      if(c.checked && sel.size >= state.limits.maxSweep) { c.checked = false; return status(`At most ${state.limits.maxSweep} models at once.`, true); }
+      c.checked ? sel.add(m.key) : sel.delete(m.key);
+    };
+    box.append(l);
+  }
+}
+
+$('findbtn').onclick = () => {
+  const open = $('finder').hidden;
+  $('finder').hidden = !open;
+  $('findbtn').setAttribute('aria-expanded', open);
+  if(open) { $('q').focus(); if(!$('hits').children.length) search(); }
+};
+$('searchform').onsubmit = e => { e.preventDefault(); search(); };
+
+async function search() {
+  $('findnote').textContent = 'Searching Hugging Face…';
+  $('hits').textContent = '';
+
+  try {
+    const r = await ask({ op: 'search', q: $('q').value, task: state.task.key });
+    $('findnote').textContent = r.hits.length ? `Models up to ${state.limits.maxModelMB} MB. “Add” downloads one to the server and checks that it fits the task.` : 'Nothing found. Try another word.';
+    for(const h of r.hits) $('hits').append(hit(h));
+  } catch(e) {
+    $('findnote').textContent = e.message;
+  }
+}
+
+function hit(h) {
+  const d = document.createElement('div');
+  d.className = 'hit';
+  d.innerHTML = '<div><b></b> <a target="_blank" rel="noopener">on Hugging Face</a><p></p></div><div><button type="button"></button></div>';
+  d.querySelector('b').textContent = h.repo;
+  if(/^https:\/\/huggingface\.co\//.test(h.url)) d.querySelector('a').href = h.url; else d.querySelector('a').remove();
+  d.querySelector('p').textContent = `${h.about ? h.about.slice(0, 160) + ' · ' : ''}${mb(h.size)}${h.downloads ? ' · ' + h.downloads.toLocaleString() + ' downloads' : ''}`;
+
+  const b = d.querySelector('button');
+  const have = () => state.models.some(m => m.repo == h.repo && m.file == h.file);
+  b.textContent = have() ? 'Added' : 'Add';
+  b.disabled = have();
+  b.onclick = async () => {
+    b.disabled = true;
+    try {
+      const r = await ask({ op: 'get', repo: h.repo, file: h.file }, m => { b.textContent = m.status == 'downloading' ? 'Downloading…' : 'Checking…'; });
+      if(!have()) state.models.push(r.model);
+      if(r.model.kinds.includes(state.task.key)) {
+        const sel = state.selected.get(state.task.key);
+        if(sel.size < state.limits.maxSweep) sel.add(r.model.key);
+        b.textContent = 'Added';
+      } else {
+        b.textContent = 'Added, but not for this task';
+      }
+      renderModels();
+    } catch(e) {
+      b.textContent = 'Add';
+      b.disabled = false;
+      let p = d.querySelector('.err');
+      if(!p) { p = document.createElement('p'); p.className = 'err'; d.firstChild.append(p); }
+      p.textContent = e.message;
+    }
+  };
+
+  return d;
 }
 
 /* ------------------------------------------------------------ running a job */
@@ -249,64 +383,101 @@ async function prepare(file, t) {
   c.height = Math.round(bmp.height * k);
   c.getContext('2d').drawImage(bmp, 0, 0, c.width, c.height);
   const blob = await new Promise(r => c.toBlob(r, 'image/jpeg', 0.9));
-  state.blobs.original = blob;
+  state.original = blob;
   return new Uint8Array(await blob.arrayBuffer());
 }
 
 async function run(file) {
   const t = state.task;
-  $('result').textContent = '';
-  $('actions').hidden = true;
-  $('code').hidden = true;
+  const keys = [...state.selected.get(t.key)];
+  $('results').textContent = '';
+
+  if(!keys.length) return status('Tick at least one model.', true);
 
   try {
     status('Preparing…');
     const bytes = await prepare(file, t);
     if(bytes.length > state.limits.maxUploadMB * 1048576) throw new Error(`that file is over ${state.limits.maxUploadMB} MB`);
+    state.last = { file, task: t.key };
+    $('again').hidden = false;
 
     const id = state.nextId++;
-    const head = new TextEncoder().encode(JSON.stringify({ id, task: t.key, options: {} }));
+    const head = new TextEncoder().encode(JSON.stringify({ id, task: t.key, models: keys, options: {} }));
     const out = new Uint8Array(4 + head.length + bytes.length);
     new DataView(out.buffer).setUint32(0, head.length, true);
     out.set(head, 4);
     out.set(bytes, 4 + head.length);
 
-    const m = await new Promise((resolve, reject) => { state.pending.set(id, { resolve, reject }); state.ws.send(out.buffer); });
-    show(t, m, id);
+    const cards = new Map();
+    for(const k of keys) {
+      const c = card(state.models.find(m => m.key == k));
+      cards.set(k, c);
+      $('results').append(c.el);
+    }
+
+    await new Promise((resolve, reject) => {
+      register(id, resolve, reject, m => {
+        if(m.status && !m.model) return status(m.status == 'queued' ? 'Waiting for the server…' : 'Running…');
+        const c = cards.get(m.model);
+        if(!c) return;
+        if(m.status) c.ms.textContent = m.status == 'loading' ? 'loading the model (first use)…' : 'running…';
+        else if(m.error) { c.ms.textContent = ''; c.body.textContent = m.error; c.body.className = 'err'; }
+        else show(c, state.models.find(x => x.key == m.model), m, id);
+      });
+      state.ws.send(out.buffer);
+    }).then(m => status(`Done in ${m.ms} ms, ${keys.length} model${keys.length == 1 ? '' : 's'}.`));
   } catch(e) {
     status(e.message, true);
   }
 }
 
-function show(t, m, id) {
-  status(`Done in ${m.ms} ms on the server.`);
-  const r = $('result');
-  const res = m.result;
-  $('copy').onclick = async () => { const c = $('code'); c.textContent = t.code; c.hidden = false; try { await navigator.clipboard.writeText(t.code); status('The qjsm script is copied, and shown below.'); } catch(e) {} };
-  $('actions').hidden = false;
-  $('dlsvg').hidden = $('dlpng').hidden = res.kind != 'mask';
+function card(m) {
+  const el = document.createElement('div');
+  el.className = 'card';
+  el.innerHTML = '<h3></h3><div class="ms">waiting…</div><div class="body"></div><div class="row"></div>';
+  el.querySelector('h3').textContent = m.repo;
+  return { el, ms: el.querySelector('.ms'), body: el.querySelector('.body'), row: el.querySelector('.row') };
+}
 
-  if(res.kind == 'classes') {
+function copyButton(c, m) {
+  const b = document.createElement('button');
+  b.type = 'button';
+  b.className = 'copy';
+  b.textContent = 'Copy as qjsm script';
+  b.onclick = async () => {
+    let pre = c.el.querySelector('pre');
+    if(!pre) { pre = document.createElement('pre'); c.el.append(pre); }
+    pre.textContent = m.code[state.task.key];
+    try { await navigator.clipboard.writeText(m.code[state.task.key]); b.textContent = 'Copied'; } catch(e) {}
+  };
+  c.row.append(b);
+}
+
+function show(c, m, res, id) {
+  c.ms.textContent = `${res.ms} ms`;
+  const r = res.result;
+  copyButton(c, m);
+
+  if(r.kind == 'classes') {
     const box = document.createElement('div');
     box.className = 'bars';
-    for(const it of res.items) {
+    for(const it of r.items) {
       const row = document.createElement('div');
       row.className = 'bar';
       row.innerHTML = '<span></span><div><i></i></div><span></span>';
       row.children[0].textContent = it.label;
+      row.children[0].title = it.label;
       row.querySelector('i').style.width = Math.round(it.p * 100) + '%';
       row.children[2].textContent = Math.round(it.p * 100) + ' %';
       box.append(row);
     }
-    r.append(box);
+    c.body.append(box);
     return;
   }
 
-  const png = state.png.get(id);
-  const svg = new Blob([res.svg], { type: 'image/svg+xml' });
-  state.blobs.png = png;
-  state.blobs.svg = svg;
-  const urls = { original: URL.createObjectURL(state.blobs.original), overlay: URL.createObjectURL(png), svg: URL.createObjectURL(svg) };
+  const png = state.png.get(id + ' ' + m.key);
+  const svg = new Blob([r.svg], { type: 'image/svg+xml' });
+  const urls = { original: URL.createObjectURL(state.original), overlay: URL.createObjectURL(png), svg: URL.createObjectURL(svg) };
   const tabs = document.createElement('div');
   tabs.className = 'row tabs';
   const stage = document.createElement('div');
@@ -327,17 +498,21 @@ function show(t, m, id) {
     b.onclick = () => { for(const x of tabs.children) x.setAttribute('aria-pressed', x === b); views[name](); };
     tabs.append(b);
   }
-  r.append(tabs, stage, Object.assign(document.createElement('p'), { textContent: `${res.paths} shape${res.paths == 1 ? '' : 's'} traced.`, style: 'color:var(--muted);margin:.4rem 0' }));
+  const note = document.createElement('p');
+  note.className = 'hint';
+  note.style.margin = '.4rem 0';
+  note.textContent = `${r.paths} shape${r.paths == 1 ? '' : 's'} traced.`;
+  c.body.append(tabs, stage, note);
   tabs.firstChild.click();
-  $('dlsvg').onclick = () => save(svg, 'cutout.svg');
-  $('dlpng').onclick = () => save(png, 'cutout.png');
-}
 
-function save(blob, name) {
-  const a = document.createElement('a');
-  a.href = URL.createObjectURL(blob);
-  a.download = name;
-  a.click();
+  for(const [label, blob, name, cls] of [['Download SVG', svg, 'cutout.svg', 'dlsvg'], ['Download PNG', png, 'cutout.png', 'dlpng']]) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = cls;
+    b.textContent = label;
+    b.onclick = () => { const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = name; a.click(); };
+    c.row.append(b);
+  }
 }
 
 /* ------------------------------------------------------------ examples */
@@ -375,6 +550,7 @@ $('file').onchange = e => { if(e.target.files[0]) run(e.target.files[0]); e.targ
 ['dragleave', 'drop'].forEach(n => drop.addEventListener(n, e => { e.preventDefault(); drop.classList.remove('over'); }));
 drop.addEventListener('drop', e => { if(!$('file').disabled && e.dataTransfer.files[0]) run(e.dataTransfer.files[0]); });
 $('example').onclick = example;
+$('again').onclick = () => { if(state.last && state.last.task == state.task.key) run(state.last.file); else status('That file is for another task, drop one for this task.', true); };
 $('reconnect').onclick = () => { try { localStorage.setItem('ort-server', $('server').value.trim()); } catch(e) {} state.retry = 0; connect(); };
 $('theme').onclick = () => {
   const d = document.documentElement;
