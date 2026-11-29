@@ -1,5 +1,7 @@
 # lab: a playground for ONNX models
 
+New to this? [`GUIDE.md`](GUIDE.md) walks through it step by step; this page is the reference.
+
 Search the Hugging Face Hub, download a model, inspect it, run it on an image or a sound and look at the result,
 from the REPL or from a script. Quickjs only (OpenCV, sndfile, samplerate, ort).
 

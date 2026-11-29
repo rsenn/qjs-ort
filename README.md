@@ -35,6 +35,9 @@ binding talks to ONNX Runtime directly. The workflow it is built for:
 Through the N-API adapter of [js-engines](https://github.com/rsenn/js-engines) the same prebuilt `ort.so`
 can also be imported from Bun, Node and Deno.
 
+**New here?** Read the [guide for newcomers](doc/GUIDE.md): what a model is, finding and running models from the
+`ort-shell`, pictures, contour tracing to SVG, sound, music and MIDI ideas, training your own.
+
 ## API
 
 | | |

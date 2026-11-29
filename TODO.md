@@ -21,6 +21,19 @@ classifier (`classify`) and `u2netp` (`segment`, overlay shown). Still open:
 - `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
 - `show()` opens one viewer process per call; a single refreshed window would be nicer.
 
+## GitHub Pages: published 2026-11-29, loose ends
+
+https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the `family` switcher menu (the
+`rsenn/rsenn` changes are uncommitted there). Open:
+
+- Push `main` of this repo: the "edit on GitHub" links and the doc links that fall back to github.com
+  (`doc/GUIDE.md`, `doc/lab.md`, `lab/`, `examples/`) point at files that are only local until then.
+- Check `qjs-opencv` and `qjs-modules` for an old `pages.yml` publisher that force-pushes `gh-pages` and would overwrite
+  the sync (see the github-pages skill); retire it in the same change.
+- `qjs-modules` lost `docs/api-compatibility-plan.html` and `qjs-lws` `changelog.html` (sources no longer exist);
+  `qjs-lws` has a plain-text `ChangeLog` that could become a page.
+- `search: true` for the qjs-ort site once it has more pages (6 now).
+
 ## In progress
 
 - **Case 4 (nn/)**: paused for the detour that is now done (ort surface and FindONNXRuntime, see ChangeLog).

@@ -848,3 +848,18 @@
 	so an installed copy offers its own) plus paths relative to the
 	current directory (~/ works), after .sound, .convert and .classify
 	paths. Checked in tmux on the installed ort-shell.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add doc/GUIDE.md, a walk-through for newcomers.
+
+	* doc/GUIDE.md:
+	New. What a model, tensor and session are, setup and the
+	QUICKJS_MODULE_PATH trap, a first model by hand, a shell session,
+	pictures, contour tracing to SVG, sound, the plan for composing and
+	MIDI (marked not built), training your own models, how to choose a
+	model and preprocess for it, speed, a troubleshooting table and a
+	glossary. Every command is marked tried or not tried.
+
+	* README.md, doc/lab.md:
+	Point at the guide.
