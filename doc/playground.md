@@ -28,7 +28,7 @@ ort-playground                       # or: qjsm lab/playground/server.js
 
 The first start downloads the three models into `models/` (about 25 MB). The server serves `play.html` itself and
 listens on `127.0.0.1`; `--port`, `--host`, `--models DIR`, `--tmp DIR`, `--config FILE` change that, `--local` skips
-the `Origin` check.
+the `Origin` check, `--help` lists them.
 
 ## The protocol
 

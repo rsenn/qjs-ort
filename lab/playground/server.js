@@ -2,7 +2,7 @@
  * server.js - ort-playground: the lab's tasks for a web page, over a WebSocket.
  *
  *   qjsm lab/playground/server.js [--port N] [--host ADDR] [--models DIR]
- *                                 [--tmp DIR] [--config FILE] [--local]
+ *                                 [--tmp DIR] [--config FILE] [--local] [--help]
  *
  * One WebSocket carries everything: text frames are JSON control, binary
  * frames are files and pictures. The server also answers GET / with play.html
@@ -46,10 +46,30 @@ const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
 const opt = { port: 8780, host: '127.0.0.1', models: 'models', tmp: 'out/playground/tmp', config: here + 'playground.json' };
 const args = process.argv.slice(2);
 
+const usage = `usage: ort-playground [options]      (or: qjsm lab/playground/server.js [options])
+
+The lab's tasks for a web page: serves play.html and a WebSocket on one port. Open http://localhost:${opt.port}
+after the start. The first start downloads the curated models (about 25 MB).
+
+  --port N       port to listen on, default ${opt.port}
+  --host ADDR    address to listen on, default ${opt.host} (loopback; put nginx in front for the public)
+  --models DIR   where models are kept, default ${opt.models}
+  --tmp DIR      scratch space for uploads and results, default ${opt.tmp}
+  --config FILE  models, tasks, limits and allowed origins, default ${path.relative('.', opt.config) || opt.config}
+  --local        skip the Origin check (for a page that is not served by this server)
+  -h, --help     this text
+
+Run it as an unprivileged user with a memory limit: uploads and models are decoded by OpenCV, libsndfile and
+ONNX Runtime. GET /health gives a JSON summary. More in doc/playground.md.
+`;
+
 for(let i = 0; i < args.length; i++) {
   const a = args[i];
 
-  if(a == '--local') opt.local = true;
+  if(a == '-h' || a == '--help') {
+    process.stdout.write(usage);
+    process.exit(0);
+  } else if(a == '--local') opt.local = true;
   else if(a.startsWith('--') && a.slice(2) in opt && i + 1 < args.length) opt[a.slice(2)] = args[++i];
   else {
     process.stderr.write(`ort-playground: unknown option ${a}\n`);

@@ -1014,3 +1014,11 @@
 	* doc/lab.md: links to it.
 	* TODO.md: the live jam and layering ideas.
 
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-playground has a --help.
+
+	* lab/playground/server.js: -h and --help print the options with their
+	defaults and exit before anything is loaded or started.
+	* doc/playground.md: mentions it.
+
