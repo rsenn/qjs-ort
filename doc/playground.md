@@ -44,7 +44,8 @@ a server without `fluidsynth`, `stk.so` or `aubio.so` just does not offer them (
 
 - **Compose** runs [`lab/midi-model.js`](midi-model.md) in the server. The model files (940 MB) are not fetched at
   start: they are used when they are already in `models/skytnt--midi-model-tv2o-medium/`, or `ort-playground --music`
-  downloads them. The visitor ticks instruments and drums, tempo, number of events (up to `limits.maxEvents`, 128,
+  downloads them. On the public host `sudo sh deploy/install.sh music` copies a checkout's download into the service
+  (no second 940 MB fetch) and restarts it; a job of 100 events took about 10 s there under the 3 GB data limit. The visitor ticks instruments and drums, tempo, number of events (up to `limits.maxEvents`, 128,
   about 15 s of music), seed and temperature, or drops a `.mid` file (up to `maxMidiKB`, 256 KB and
   `maxMidiNotes`, 400 notes) that the model continues with the instruments of the file. The server steps the model one
   event at a time and gives its event loop a turn between events, so other visitors and `/health` stay responsive
@@ -116,11 +117,16 @@ cmake install, so the service cannot read anyone's home.
 cmake --build build/x86_64-linux-debug
 sudo cmake --install build/x86_64-linux-debug              # bin/ort-playground and share/qjs-ort
 sudo sh deploy/install.sh service                          # user ortplay, runit service, models download
+sudo sh deploy/install.sh music [DIR]                      # the MIDI composer: copy models/skytnt--... into the service
 sudo sh deploy/install.sh stub                             # nginx: port 80 only, for the acme challenge
 ~/.acme.sh/acme.sh --issue -d ort.transistorisiert.ch -w /var/www/html     # as yourself
 sudo sh deploy/install.sh full                             # nginx: https and the WebSocket proxy
 sh deploy/install.sh status                                # what is in place
 ```
+
+The service user must be able to read everything the server loads: when `opencv.so` is reinstalled with a RUNPATH into a
+directory that is not world-readable (e.g. `/mnt/data/opt/opencv-5.1.0-x86_64`, needs `o+rx`), the server dies at start
+with `could not load module '.../opencv.so'` in the log and nginx answers 502.
 
 Checks: `curl -s http://127.0.0.1:8780/health`, `tail -f /var/service/ort-playground/log/main/current`,
 `node tests/playground-browser.mjs https://ort.transistorisiert.ch/` (a headless Chrome clicks through the tasks). `acme.sh` renews the certificate by itself; nginx needs a reload to pick it up, as for the other hosts.
@@ -131,7 +137,7 @@ Checks: `curl -s http://127.0.0.1:8780/health`, `tail -f /var/service/ort-playgr
 |---|---|
 | `tests/playground-test.js` | the protocol over a real WebSocket: models, sweeps of all three tasks, the PNG frame, refusals, Hub search and adding a model (needs network) |
 | `tests/playground-limits.mjs` | uploads of 1, 7.5 and 9 MB (run with node: the qjsm WebSocket client cannot send 3 MB or more, see `BUGS`) |
-| `tests/playground-music-test.js` | the music tasks over WebSocket: match a note, compose 12 events with progress while it runs, continue a MIDI file, a forged MIDI, refusals (a task the server does not offer is skipped) |
+| `tests/playground-music-test.js` (`QUICKJS_MODULE_PATH` must include `/usr/local/lib/quickjs`, where `fetch.js` lives) | the music tasks over WebSocket: match a note, compose 12 events with progress while it runs, continue a MIDI file, a forged MIDI, refusals (a task the server does not offer is skipped) |
 | `tests/playground-browser.mjs` | the page in headless Chrome: connects, sweeps on all three tasks, the music tasks when offered, copy, search and add, offline state |
 
 Start a server first (`qjsm lab/playground/server.js --port 18780 --local`), then run each against it.

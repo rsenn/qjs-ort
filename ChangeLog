@@ -1064,3 +1064,14 @@
 	model into /var/lib/ort-playground/models (which only the service
 	user can write), fixes ownership and restarts the service, so the
 	compose task is offered without fetching 940 MB a second time.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Bring TODO.md and the docs up to date after the playground went live
+	with music.
+
+	* doc/playground.md: install.sh music, the OpenCV directory
+	permission that caused the 502, the module path of the music test.
+	* doc/midi-model.md: pointer to the web task.
+	* TODO.md: dropped the done push/deploy items, added the OpenCV
+	permission check and the concurrent compose watch.

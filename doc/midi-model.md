@@ -12,6 +12,9 @@ Written 2026-11-29. Code: `lab/midi-model.js`, `examples/midi-model.js`, the `.c
   small MIDI file reader and writer. The model runs at about 10 events per second on the CPU.
 - **Download.** The model files are about 940 MB (`onnx/model_base.onnx` 822 MB, `onnx/model_token.onnx` 117 MB) and go
   to `models/skytnt--midi-model-tv2o-medium/` (git-ignored).
+- **On the web.** The [playground](playground.md#music) runs the same code as its "Make music" task
+  (live on ort.transistorisiert.ch since 2026-11-29), stepping the model one event at a time so other visitors are
+  not blocked.
 
 ## Example
 

@@ -27,10 +27,10 @@ Live at https://ort.transistorisiert.ch/ (nginx, ZeroSSL cert from acme.sh, runi
 `ortplay`) and from https://rsenn.github.io/qjs-ort/play.html. Checked from outside: headless Chrome through both
 URLs, the Origin check, upload limits through nginx. `deploy/install.sh status` shows what is in place. Open:
 
-- Commit and push this repo: the "How this works" link on the page goes to `doc/playground.md` on GitHub (404 until
-  pushed). The rsenn site config (Playground page and link) is uncommitted there too.
+- The rsenn site config (Playground page and link) is still uncommitted in `rsenn/rsenn`.
+- `deploy/install.sh` (or a check in `status`) should make the OpenCV install directory readable for `ortplay`: a
+  reinstall with mode `drwxrw----` took the site down on 2026-11-29 (502 until `chmod o+rx`).
 - Certificate renewal: acme.sh renews by itself; nginx must be reloaded to use the new file (see the sibling hosts).
-- Deployed: sweep, search and add are built and tested locally; see the deploy step in this session's log.
 - A job runs synchronously in the server's event loop (0.1 to 1.3 s): one visitor delays another. A worker process
   or `session.runAsync` would fix it if traffic grows.
 - The qjsm WebSocket client cannot send a message of 3 MB or more (BUGS).
@@ -40,8 +40,6 @@ URLs, the Origin check, upload limits through nginx. `deploy/install.sh status` 
 https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the `family` switcher menu (the
 `rsenn/rsenn` changes are uncommitted there). Open:
 
-- Push `main` of this repo: the "edit on GitHub" links and the doc links that fall back to github.com
-  (`doc/GUIDE.md`, `doc/lab.md`, `lab/`, `examples/`) point at files that are only local until then.
 - Check `qjs-opencv` and `qjs-modules` for an old `pages.yml` publisher that force-pushes `gh-pages` and would overwrite
   the sync (see the github-pages skill); retire it in the same change.
 - `qjs-modules` lost `docs/api-compatibility-plan.html` and `qjs-lws` `changelog.html` (sources no longer exist);
@@ -155,9 +153,8 @@ Facts verified against this tree, so you do not have to rediscover them:
 
 ## Playground: music models (done 2026-11-29, see doc/playground.md)
 
-- Decide whether the public instance offers compose: the models are 940 MB plus fluidsynth and a soundfont on the
-  host, the runit service has a memory limit (check it first); `match` is offered as soon as the new install is
-  deployed (it needs `stk.so` and `aubio.so` for user `ortplay`). Build and test locally first, then the owner redeploys.
+- The public instance offers compose and match (2026-11-29, `deploy/install.sh music`). Not yet watched: several
+  visitors composing at once (one job is about 10 s and 900 MB resident, the 3 GB data limit is per process).
 - Find a Hub music tagger to curate for `tag` (`.search --music --task audio-classification --fp32 --max-mb 100`,
   check `kindsOf` accepts it); none is curated yet beyond the CED taggers.
 - Match has no search around the model's guess on the server (a `--refine` run blocks the loop for seconds); it
