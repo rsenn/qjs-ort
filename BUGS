@@ -6,3 +6,13 @@
 
       // needs a failing CreateEnv; none known
 
+
+- qjs-lws-client-large-send-stalls: a WebSocket client in qjsm (qjs-lws lib/websocket.js) that sends one binary message
+  of 3 MB or more (1 MB works) never gets an answer from a server that handles the same message from node's WebSocket
+  at once, up to 9 MB (checked against lab/playground/server.js, a qjs-lws Bun.serve). The server never sees a
+  message event, so the send path of the client (bufferedAmount and the drain wantWrite) loses the rest of the
+  frame. Found while testing the playground upload limit. Not looked at in qjs-lws itself.
+
+      const ws = new WebSocket('ws://127.0.0.1:18780/'); ws.binaryType = 'arraybuffer';
+      ws.addEventListener('open', () => ws.send(new Uint8Array(3 * 1048576).buffer));   // no 'message' event arrives
+

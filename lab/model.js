@@ -70,8 +70,11 @@ export class Model {
 
     this.file = file;
     this.session = new Session(file, options);
-    this.config = readJSON(path.join(dir, 'config.json'));
-    this.preprocessor = readJSON(path.join(dir, 'preprocessor_config.json'));
+    /* a repository with an onnx/ folder keeps its config files at the root, one level up */
+    const find = name => readJSON(path.join(dir, name)) || (path.basename(dir) == 'onnx' ? readJSON(path.join(dir, '..', name)) : null);
+
+    this.config = find('config.json');
+    this.preprocessor = find('preprocessor_config.json');
   }
 
   get inputs() {

@@ -863,3 +863,43 @@
 
 	* README.md, doc/lab.md:
 	Point at the guide.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the playground: a web page over a WebSocket to a server that runs the lab.
+
+	* lab/playground/server.js, playground.json:
+	New. ort-playground: Bun.serve with a WebSocket, three tasks (picture
+	names with MobileNetV2, cut-out with U-2-Netp traced to SVG, sound tags
+	with CED-tiny), models taken from the Hub list in the json only, upload,
+	picture size, queue, per-address and origin limits, uploads deleted after
+	the job. Serves play.html and /health too.
+
+	* lab/playground/play.html:
+	New. One page, three steps, status chip, offline state with retry, example
+	inputs made in the page, overlay and SVG views, copy as qjsm script.
+
+	* lab/model.js:
+	A repository with an onnx/ folder keeps config.json and
+	preprocessor_config.json at its root: look one level up too.
+
+	* deploy/ (install.sh, nginx/ort.transistorisiert.ch.conf, runit/ort-playground):
+	The public instance in the pattern of the sibling hosts: nginx vhost with
+	acme.sh webroot challenge, https and WebSocket proxy, rate limits; a runit
+	service running as its own user ortplay from the cmake install. chpst -d,
+	not -m: -m also sets the stack limit, glibc sizes thread stacks from it and
+	thread creation then fails.
+
+	* CMakeLists.txt:
+	bin/ort-playground, and *.html and playground.json install with the lab.
+
+	* tests/playground-test.js, playground-limits.mjs, playground-browser.mjs,
+	doc/playground.md, BUGS:
+	The protocol over a WebSocket, upload sizes (node), the page in headless
+	Chrome; the page for the whole thing. BUGS: the qjsm WebSocket client
+	cannot send a message of 3 MB or more.
+
+	* deploy/install.sh:
+	The service step makes log/main owned by the user "log", which svlogd
+	runs as; without it the log writer stayed down. The playground went
+	online at ort.transistorisiert.ch with these steps.

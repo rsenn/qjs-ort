@@ -21,6 +21,19 @@ classifier (`classify`) and `u2netp` (`segment`, overlay shown). Still open:
 - `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
 - `show()` opens one viewer process per call; a single refreshed window would be nicer.
 
+## Public playground (ONLINE 2026-11-29)
+
+Live at https://ort.transistorisiert.ch/ (nginx, ZeroSSL cert from acme.sh, runit service `ort-playground` as user
+`ortplay`) and from https://rsenn.github.io/qjs-ort/play.html. Checked from outside: headless Chrome through both
+URLs, the Origin check, upload limits through nginx. `deploy/install.sh status` shows what is in place. Open:
+
+- Commit and push this repo: the "How this works" link on the page goes to `doc/playground.md` on GitHub (404 until
+  pushed). The rsenn site config (Playground page and link) is uncommitted there too.
+- Certificate renewal: acme.sh renews by itself; nginx must be reloaded to use the new file (see the sibling hosts).
+- A job runs synchronously in the server's event loop (0.1 to 1.3 s): one visitor delays another. A worker process
+  or `session.runAsync` would fix it if traffic grows.
+- The qjsm WebSocket client cannot send a message of 3 MB or more (BUGS).
+
 ## GitHub Pages: published 2026-11-29, loose ends
 
 https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the `family` switcher menu (the

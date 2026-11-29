@@ -70,8 +70,8 @@ foreach(_t qjs-ort qjs-ort-static)
   endif(TARGET ${_t})
 endforeach(_t)
 
-# The lab (lab/*.js) and its two command line tools. The scripts go to <prefix>/share/qjs-ort, bin/ort-shell and
-# bin/hf-search are small launchers that run them with qjsm; they are written at install time so that
+# The lab (lab/*.js), its command line tools and the playground server. The scripts go to <prefix>/share/qjs-ort, bin/ort-shell, bin/hf-search and
+# bin/ort-playground are small launchers that run them with qjsm; they are written at install time so that
 # `cmake --install --prefix DIR` and DESTDIR installs point at the place the files really went.
 option(INSTALL_LAB "Install lab/ and the ort-shell, hf-search commands" ON)
 
@@ -81,10 +81,10 @@ if(INSTALL_LAB)
   set(LAB_SHARE_DIR "${CMAKE_INSTALL_DATADIR}/qjs-ort")
 
   # mine.json is the registry of the author's own models and stays in the source tree
-  install(DIRECTORY lab/ DESTINATION "${LAB_SHARE_DIR}/lab" FILES_MATCHING PATTERN "*.js" PATTERN "*.hf")
+  install(DIRECTORY lab/ DESTINATION "${LAB_SHARE_DIR}/lab" FILES_MATCHING PATTERN "*.js" PATTERN "*.hf" PATTERN "*.html" PATTERN "playground.json")
   install(FILES tools/hf-search.js DESTINATION "${LAB_SHARE_DIR}/tools")
 
-  foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js)
+  foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js ort-playground:lab/playground/server.js)
     string(REPLACE ":" ";" _cmd "${_cmd}")
     list(GET _cmd 0 _name)
     list(GET _cmd 1 _script)
