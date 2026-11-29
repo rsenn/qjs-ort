@@ -16,8 +16,9 @@ import { denormalize, sampleLabels, rng } from '../../nn/synths/params.js';
 import { refine } from '../../nn/synths/refine.js';
 import { logMel, melFilterbank } from '../../nn/features.js';
 
-const root = new URL('../../', import.meta.url).pathname;
-const o = options({ seed: 11, midi: 0, refine: 0, model: root + 'out/synth-params.nnw' });
+/* the model: out/ of the current directory (a model you trained), else the one the install carries */
+const shared = new URL('../../out/synth-params.nnw', import.meta.url).pathname;
+const o = options({ seed: 11, midi: 0, refine: 0, model: std.open('out/synth-params.nnw', 'rb') ? 'out/synth-params.nnw' : shared });
 const f = std.open(o.model, 'rb');
 
 if(!f) throw new Error(`no model at ${o.model}: .train synth-params first (see .mine)`);

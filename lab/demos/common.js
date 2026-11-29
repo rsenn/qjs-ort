@@ -3,9 +3,14 @@
  * voice to hear it, note F1, argument parsing. Runs on qjsm.
  */
 import * as std from 'std';
+import * as os from 'os';
 import { saveWav } from '../audio.js';
 
-export const outDir = new URL('../../out/demo/', import.meta.url).pathname;
+/* results go to out/demo/ of the current directory (the demo runner starts in the project root, or where you started
+ * an installed shell), never into the install prefix */
+export const outDir = 'out/demo/';
+
+os.exec(['mkdir', '-p', outDir]);
 
 export const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 

@@ -82,6 +82,13 @@ if(INSTALL_LAB)
 
   # mine.json is the registry of the author's own models and stays in the source tree
   install(DIRECTORY lab/ DESTINATION "${LAB_SHARE_DIR}/lab" FILES_MATCHING PATTERN "*.js" PATTERN "*.hf" PATTERN "*.html" PATTERN "playground.json")
+  # the demos (lab/demos) import nn/ and Case 4 reads the trained model; both are optional parts of the install
+  install(DIRECTORY nn/ DESTINATION "${LAB_SHARE_DIR}/nn" FILES_MATCHING PATTERN "*.js" PATTERN "*.json")
+
+  if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out/synth-params.nnw")
+    install(FILES out/synth-params.nnw DESTINATION "${LAB_SHARE_DIR}/out")
+  endif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out/synth-params.nnw")
+
   install(FILES tools/hf-search.js DESTINATION "${LAB_SHARE_DIR}/tools")
 
   foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js ort-playground:lab/playground/server.js)

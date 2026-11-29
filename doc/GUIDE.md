@@ -323,8 +323,8 @@ The same in code: `tasks.classifyAudio(m, 'clip.flac', { offset: 40, seconds: 10
 
 ## 8. Composing music and getting MIDI
 
-This section is the plan, not a feature: **nothing here is built yet**, apart from the GRU loop of section 3 and
-the cases in `AM-DNN-CASES.md`. It answers "how would a model that composes end up as a MIDI file".
+This section is mostly the plan: what is built is the GRU loop of section 3, the cases in `AM-DNN-CASES.md` and the
+downloaded model below. It answers "how would a model that composes end up as a MIDI file".
 
 **A composing model usually outputs tokens**, small integers that stand for musical events. A typical vocabulary:
 
@@ -348,16 +348,27 @@ Turning tokens into MIDI is then bookkeeping, in three small pieces:
 Models that output **audio** (Stable Audio style) have no MIDI inside: you transcribe afterwards with a
 transcription model (section 7). Expect it to lose drums and fine dynamics.
 
-`skytnt/midi-model-tv2o-medium` (a MIDI event transformer, 111 MB ONNX) turned up in the search. Its tokenizer is
-in Python in its own repository, so using it means porting that tokenizer to JavaScript exactly. That makes a good
-second project, after a small model of your own.
+**`skytnt/midi-model-tv2o-medium` is built** (`lab/midi-model.js`, `examples/midi-model.js`, `.compose` in the shell): a
+MIDI event transformer of two ONNX networks (822 MB and 117 MB), its tokenizer ported to JavaScript, the key/value
+cache fed back between steps, and fluidsynth to render the result. It makes about 10 events per second on the CPU.
+
+```
+ort> .compose --fetch --patch 0,33,48 --drums --events 300 --seed 3 --play     # trio with drums, 940 MB the first time
+ort> .compose --from song.mid --events 200 --temp 0.9                           # continue a MIDI file
+```
+
+An event is a note (start, length, pitch, velocity, channel), a program change, a controller or a tempo.
+`--events` counts new events, a few per beat for a trio. `--seed` repeats a piece, `--temp` and `--top-k` make it
+tamer or wilder. With `--from` the model keeps the instruments of the file. The result is `PATH.mid` and `PATH.wav`
+(default `out/midi-model/compose`); fluidsynth needs a General MIDI soundfont (`$SOUNDFONT`, or `.set soundfont FILE`).
+The model stays loaded between `.compose` calls, so only the first one pays the load time.
 
 The suggested order for building this, smallest first:
 
 1. `lab/midi.js` with `writeMidi(notes, file)` and `readMidi(file)`; test by writing a scale and opening it in a player.
 2. Your own tiny token model (Case 1 in `AM-DNN-CASES.md`): train a GRU on a folder of MIDI files, run it with
    `nn/nn.js` or ORT, write the result with `writeMidi`.
-3. Only then a downloaded model with its foreign tokenizer.
+3. A downloaded model with a foreign tokenizer: done for `midi-model-tv2o-medium`, see above.
 
 ## 9. Train your own models
 

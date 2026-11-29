@@ -213,6 +213,7 @@ const replHelp = {
   convert: '.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]\n    read IN and write OUT with sndfile; the format follows the extension of OUT (wav, flac, ogg, opus, aiff, w64, caf)',
   classify: '.classify FILE [MODEL.onnx] [--offset S] [--seconds S] [--top N]\n    run an audio tagger on a sound file; MODEL defaults to the one the last .download fetched',
   demo: '.demo [1|2|3|4] [--option value ...]\n    one demo per use case of doc/AM-DNN-CASES.md: 1 jam (bigram baseline writes a .mid), 2 transcribe (aubio notes against a known melody), 3 mix (band, phase and dynamics advice on a mix with an injected fault), 4 synth (the trained synth-params model guesses a patch). No number lists them. Output goes to out/demo/; options are the demo\'s own, e.g.  .demo 3 --fault phase',
+  compose: '.compose [--patch 0,33,48] [--drums] [--from FILE.mid] [--events N] [--bpm N] [--temp T] [--top-p P] [--top-k K] [--seed N] [--out PATH] [--play] [--fetch]\n    make music with skytnt/midi-model-tv2o-medium: from instruments (GM programs on channels 0, 1, ..., plus drums) or as the continuation of a .mid file; writes PATH.mid and renders PATH.wav with fluidsynth (default out/midi-model/compose). --fetch downloads the model first (940 MB), --play plays the result. The model stays loaded between calls, so the second one starts at once. .set soundfont FILE picks the soundfont.',
   mine: '.mine\n    your own models from lab/mine.json: weights file and whether it exists, size, age, the steps, running jobs',
   train: '.train NAME [args]\n    run the train step of a model in the background (log in out/lab/jobs/); follow it with .log, .jobs, stop it with .stop',
   run: '.run NAME STEP [args]\n    run any step of a model (dataset, train, test, eval, use, ...); background steps detach, the others print their output',
@@ -297,11 +298,36 @@ export function complete(line) {
   return [hits, typed];
 }
 
+/* the history file: $ORT_SHELL_HISTORY, else ort-shell/history in $XDG_STATE_HOME (~/.local/state) */
+const historyFile = process.env.ORT_SHELL_HISTORY || path.join(process.env.XDG_STATE_HOME || path.join(process.env.HOME || '.', '.local/state'), 'ort-shell/history');
+const historySize = 1000;
+
+/* lines of the history file, newest first (the order readline keeps them in) */
+function loadHistory() {
+  try {
+    return fs.readFileSync(historyFile, 'utf8').split('\n').filter(Boolean).slice(-historySize).reverse();
+  } catch(e) {
+    return [];
+  }
+}
+
+/* add one line to the end of the file (this qjsm has no appendFileSync), keeping the last historySize lines; a
+ * history that cannot be written is not worth an error */
+function saveHistory(line) {
+  try {
+    const old = loadHistory().reverse();
+
+    fs.mkdirSync(path.dirname(historyFile), { recursive: true });
+    fs.writeFileSync(historyFile, [...old, line].slice(-historySize).join('\n') + '\n');
+  } catch(e) {}
+}
+
 /* Interactive shell around search, files, describe and download. */
 async function repl(o = {}) {
   const { default: readline } = await import('readline');
   const settings = { limit: 10, fp32: false, desc: true, out: 'models' };
   let last = [];
+  let midi = null;
   let lastModel = null;
   let runLine = null;
   let depth = 0;
@@ -386,6 +412,40 @@ async function repl(o = {}) {
       const { demo } = await import('./mine.js');
 
       console.log(demo(n, rest.join(' ')));
+    },
+    async compose(args) {
+      const m = await import('./midi-model.js');
+      const o = { out: 'out/midi-model/compose', model: `${settings.out}/skytnt--midi-model-tv2o-medium`, ...m.parseComposeArgs(args) };
+
+      if(settings.soundfont && !o.soundfont) o.soundfont = settings.soundfont;
+
+      if(o.fetch) {
+        for(const file of m.FILES) {
+          if(m.modelFiles(o.model)) break;
+
+          console.log(`fetching ${file} ...`);
+          await download(m.REPO, { file, out: settings.out });
+        }
+      }
+
+      if(!m.modelFiles(o.model)) throw new Error(`the model is not in ${o.model}: .compose --fetch (940 MB), or .download ${m.REPO} ${m.FILES[0]} and ${m.FILES[1]}`);
+
+      if(!midi || midi.dir != o.model) {
+        console.log('loading the model ...');
+        midi = { dir: o.model, model: m.openMidiModel(o.model, { threads: o.threads }) };
+      }
+
+      const t0 = Date.now();
+
+      o.loaded = midi.model;
+      o.progress = n => n % 25 == 0 && console.log(`  ${n}/${o.events ?? 256} events, ${((Date.now() - t0) / 1000).toFixed(0)} s`);
+
+      const r = m.compose(o);
+
+      console.log(`${r.made} events after a prompt of ${r.prompt}, ${r.notes} notes, ${r.beats.toFixed(0)} beats, ${r.seconds.toFixed(1)} s to generate`);
+      console.log(`wrote ${r.mid}${r.wav ? ` and ${r.wav}` : ''}`);
+
+      if(o.play && r.wav) console.log(`played with ${m.play(r.wav)}`);
     },
     async mine() {
       const { list } = await import('./mine.js');
@@ -566,7 +626,7 @@ async function repl(o = {}) {
   directives.exit = directives.quit;
 
   /* a script run from the command line reads no input, so it needs no line editor */
-  const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'ort> ', completer: complete });
+  const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'ort> ', completer: complete, history: loadHistory(), historySize, removeHistoryDuplicates: true });
   let chain = Promise.resolve();
 
   /* one input line: a directive or a search; returns false after an error */
@@ -593,6 +653,8 @@ async function repl(o = {}) {
   runLine = run;
 
   rl.on('line', line => {
+    if(!o.script && process.stdin.isTTY && line.trim()) saveHistory(line.trim());
+
     chain = chain.then(async () => {
       await run(line);
 

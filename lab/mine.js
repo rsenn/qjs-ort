@@ -21,9 +21,9 @@ import { execSync } from 'child_process';
 
 const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
 /* in the source tree the registry is lab/mine.json and steps run from the project root; an installed lab
- * (no nn/ next to it) keeps the registry in ~/.config/qjs-ort/mine.json and runs steps from the directory
+ * (no mine.json next to it, nn/ is installed too) keeps the registry in ~/.config/qjs-ort/mine.json and runs steps from the directory
  * it was started in */
-const inTree = fs.existsSync(path.resolve(here, '../nn/nn.js'));
+const inTree = fs.existsSync(path.join(here, 'mine.json'));
 const root = inTree ? path.resolve(here, '..') : process.cwd();
 const registry = process.env.LAB_REGISTRY || (inTree ? path.join(here, 'mine.json') : path.join(process.env.XDG_CONFIG_HOME || path.join(process.env.HOME || '.', '.config'), 'qjs-ort/mine.json'));
 const jobsDir = path.join(root, 'out/lab/jobs');
@@ -207,17 +207,18 @@ export async function inspect(name) {
   return `${w.path}: ${fs.statSync(w.path).size} bytes`;
 }
 
-/* the four use-case demos of doc/AM-DNN-CASES.md, lab/demos/case*.js; source tree only
+/* the four use-case demos of doc/AM-DNN-CASES.md, lab/demos/case*.js; results land in out/demo/ of the project root
+ * (the directory the shell started in, when installed)
  * @param {string} [n]  1 to 4, none lists them
  * @param {string} [args]  the demo's own options
  * @returns {string}  what the demo printed */
 export function demo(n, args = '') {
-  const dir = path.join(root, 'lab/demos');
-  const names = inTree ? fs.readdirSync(dir).filter(f => /^case\d/.test(f)).sort() : [];
+  const dir = path.join(here, 'demos');
+  const names = fs.existsSync(dir) ? fs.readdirSync(dir).filter(f => /^case\d/.test(f)).sort() : [];
 
-  if(!names.length) throw new Error('the demos need the source tree (lab/demos/)');
+  if(!names.length) throw new Error(`no demos in ${dir}`);
 
-  if(!n) return names.map(f => `${f.slice(4, 5)}  ${f.slice(6, -3).padEnd(11)} qjsm lab/demos/${f}`).join('\n');
+  if(!n) return names.map(f => `${f.slice(4, 5)}  ${f.slice(6, -3).padEnd(11)} qjsm ${path.join(dir, f)}`).join('\n');
 
   const file = names.find(f => f.startsWith(`case${n}-`));
 
@@ -229,7 +230,7 @@ export function demo(n, args = '') {
   let code = 0;
 
   try {
-    execSync(`cd ${quote(root)} && qjsm lab/demos/${file} ${args} > ${quote(log)} 2>&1 < /dev/null`);
+    execSync(`cd ${quote(root)} && qjsm ${quote(path.join(dir, file))} ${args} > ${quote(log)} 2>&1 < /dev/null`);
   } catch(e) {
     code = e.status ?? 1;
   }

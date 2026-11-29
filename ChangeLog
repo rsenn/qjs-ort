@@ -960,3 +960,48 @@
 	* lab/mine.js (demo), lab/ort-shell.js (.demo): list and run them.
 	* doc/lab.md: section for the demos.
 
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	The demos work from the installed ort-shell.
+
+	* CMakeLists.txt: install nn/ (*.js, *.json) and out/synth-params.nnw
+	next to lab/, so the imports of lab/demos and the Case 4 model resolve.
+	* lab/mine.js (inTree, demo): the source tree is recognised by
+	lab/mine.json instead of nn/, demos run from lab/demos next to the
+	shell and no longer need the tree.
+	* lab/demos/common.js, case4-synth.js: results go to out/demo/ of the
+	current directory, never into the install prefix; Case 4 prefers an
+	out/synth-params.nnw there over the installed model.
+	* doc/lab.md: the demo section says so.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell keeps a command history across sessions.
+
+	* lab/ort-shell.js (loadHistory, saveHistory, repl): the interactive
+	readline starts with the last 1000 lines of
+	~/.local/state/ort-shell/history (or $XDG_STATE_HOME, or
+	$ORT_SHELL_HISTORY), drops duplicates and writes each typed line back.
+	Only a terminal session records: scripts and pipes do not. The file
+	is rewritten because this qjsm has no fs.appendFileSync.
+	* doc/lab.md: says so.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	skytnt/midi-model-tv2o-medium runs on ort.so, rendered with fluidsynth;
+	the shell can compose with it.
+
+	* lab/midi-model.js: the MIDIModel tokenizer v2 (rows of 8 tokens),
+	the generation loop of the upstream ONNX app over the base and token
+	networks with their key/value caches, top-p/top-k sampling with the
+	event and parameter masks, a MIDI file reader and writer, fluidsynth
+	rendering (rejects a soundfont without presets, the system
+	FluidR3_GS.sf2 here is such a stub) and compose() for the whole job.
+	* examples/midi-model.js: command line example, instruments or a
+	.mid file to continue.
+	* lab/ort-shell.js (.compose): the same in the shell, --fetch, --play,
+	the model stays loaded between calls.
+	* tests/midi-model-test.js: tokenizer, prompt and file round trips.
+	* doc/GUIDE.md, doc/lab.md: the composing section describes what is
+	built.
+

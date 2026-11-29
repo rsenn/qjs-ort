@@ -44,10 +44,10 @@ Tests: `tests/lab-test.js` (offline).
 
 `qjsm lab/ort-shell.js` starts (installed: `ort-shell`) a line shell: `.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]`
 (text without a dot is a search too), `.list`, `.files ID|N`, `.describe ID|N`, `.download ID|N [FILE]`,
-`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.demo [1-4]`, `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
+`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.demo [1-4]`, `.compose [options]`, `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
 stands for the id in later directives. Piped input works. Tab completes directive names, after `.source` the example
 scripts (the installed ones too) and paths relative to the current directory, after `.sound`, `.convert` and
-`.classify` paths; a second Tab lists the candidates.
+`.classify` paths; a second Tab lists the candidates. The up and down arrows walk through the history of earlier lines, kept across sessions in `~/.local/state/ort-shell/history` (`$XDG_STATE_HOME`, or `$ORT_SHELL_HISTORY` for another file; the last 1000 lines, scripts and pipes are not recorded).
 
 ## Audio
 
@@ -102,7 +102,7 @@ and can be followed and stopped. `synth-params` (Case 4) is registered; adding a
 
 ## Demos of the four music/sound cases (`.demo`)
 
-`.demo` lists them, `.demo N [options]` runs one (source tree only, files in `out/demo/`). Each is a script in
+`.demo` lists them, `.demo N [options]` runs one (files in `out/demo/` of the current directory; an install carries the demos, `nn/` and the trained model). Each is a script in
 `lab/demos/` that also runs alone: `qjsm lab/demos/case3-mix.js --fault phase`. Only Case 4 has a trained model; for
 Cases 1 to 3 the demo is the **baseline** that `AM-DNN-CASES.md` says the future model has to beat.
 
@@ -112,3 +112,12 @@ Cases 1 to 3 the demo is the **baseline** that `AM-DNN-CASES.md` says the future
 | `.demo 2` transcribe | aubio `notes` on a rendered melody with known truth (or on `FILE.wav`): note F1 raw and with aubio's constant lag removed; writes `case2-notes.mid` | `--seed --noise DB --detune CENTS` |
 | `.demo 3` mix | per-second octave-band levels, L/R correlation, crest factor, clipping; threshold rules print advice with time range and band; a fault (`mud`, `harsh`, `phase`, `squash`, `none`) is injected between 4 s and 8 s | `--fault --seed` |
 | `.demo 4` synth | the `synth-params` model guesses a random STK patch from its sound: truth against guess, log-mel distance against random patches (about 20 s); writes target and match `.wav` | `--seed --midi --refine N` |
+
+## Composing with midi-model-tv2o-medium (`midi-model.js`, `.compose`)
+
+`lab/midi-model.js` runs `skytnt/midi-model-tv2o-medium` (two ONNX networks, event tokens, key/value cache) and
+has the tokenizer, a MIDI file reader and writer and the fluidsynth call: `openMidiModel(dir)`, `promptRows`,
+`notesToRows`, `model.generate(rows, opts)`, `detokenize`, `writeMidi`, `readMidi`, `renderWav`, `play`, and
+`compose(opts)` that does the whole job. `examples/midi-model.js` is the command line version, `.compose` the shell
+one (same options, `--fetch` downloads the 940 MB, `--play` plays). `tests/midi-model-test.js` checks tokenizer and files
+without the model. Needs `fluidsynth` and a General MIDI soundfont for the `.wav`.
