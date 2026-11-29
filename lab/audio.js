@@ -7,12 +7,23 @@ import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from 'samplerate';
 
 /* @param {string} file  any format libsndfile reads
  * @param {number} [sr]  resample to this rate, default: keep the file's
+ * @param {{ offset: number, seconds: number }} [win]  read only this window (seconds of the file): a long file is not
+ *   decoded and resampled whole; an offset past the end moves back so the window still fits
  * @returns {{ data: Float32Array, rate: number }}  mono, mixed down */
-export function loadMono(file, sr) {
+export function loadMono(file, sr, win) {
   const f = new SndFile(file, SFM_READ);
   const { channels, samplerate, frames } = f;
-  const raw = new Float32Array(frames * channels);
-  const got = f.read(raw, frames);
+  let first = 0;
+  let count = frames;
+
+  if(win && f.seekable) {
+    count = Math.min(frames, Math.round(win.seconds * samplerate));
+    first = Math.max(0, Math.min(Math.round(win.offset * samplerate), frames - count));
+    f.seek(first, 0);
+  }
+
+  const raw = new Float32Array(count * channels);
+  const got = f.read(raw, count);
   let mono = new Float32Array(got);
 
   f.close();

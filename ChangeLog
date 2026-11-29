@@ -927,3 +927,16 @@
 
 	* tests/playground-test.js, playground-browser.mjs, doc/playground.md:
 	Cover the sweep, search and add; protocol and limits documented.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Audio tagging reads only the window it classifies.
+
+	* lab/audio.js (loadMono):
+	Takes an optional { offset, seconds } window; a seekable file is seeked
+	to it and only those frames are read and resampled. A 4.5 minute mp3
+	took 29 s to decode whole for a 10 second window.
+
+	* lab/tasks.js (classifyAudio):
+	Asks loadMono for the window instead of decoding the file and cutting
+	afterwards; the same file now takes about 1.5 s per model.

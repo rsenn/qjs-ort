@@ -99,12 +99,11 @@ export function segment(model, file, o = {}) {
 export function classifyAudio(model, file, o = {}) {
   const { name, dims } = model.inputs[0];
   const rate = o.rate ?? (model.preprocessor && model.preprocessor.sampling_rate) ?? 16000;
-  const { data } = loadMono(file, rate);
   const fixed = dims.find(x => x > 1);
   const len = fixed || Math.round((o.seconds ?? 10) * rate);
-  /* an offset past the end moves back so the window still fits */
-  const from = Math.max(0, Math.min(Math.round((o.offset ?? 0) * rate), data.length - len));
-  let wave = data.subarray(from, fixed ? undefined : from + len);
+  /* only the window is read and resampled; an offset past the end moves back so it still fits */
+  const { data } = loadMono(file, rate, { offset: o.offset ?? 0, seconds: len / rate });
+  let wave = data.subarray(0, len);
 
   if(!wave.length) throw new Error(`${file}: no audio`);
 
