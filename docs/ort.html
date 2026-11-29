@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>ort - ONNX Runtime for QuickJS — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="../guide.html">Guide</a>
+    <a href="../docs/lab.html">Lab</a>
+    <a href="../docs/ort.html">API</a>
+    <a href="../examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html" class="here">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html">Train in PyTorch, run in JS</a></li><li><a href="cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="ort---onnx-runtime-for-quickjs"><a class="anchor" href="#ort---onnx-runtime-for-quickjs" aria-hidden="true">#</a>ort - ONNX Runtime for QuickJS</h1>
+<p>&gt; The API as implemented in <code>quickjs-ort.c</code>; what is still planned is listed under "Planned" below and in
+&gt; <code>TODO.md</code>. Update this page with every API change.</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">ort</span> <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+<span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;</code></pre></div>
+<p>Native module <code>ort</code> (<code>ort.so</code>), built on the ONNX Runtime C API (<code>onnxruntime_c_api.h</code>). Names follow the other
+ONNX Runtime bindings (onnxruntime-node, Python, Rust, Go).</p>
+<h2 id="module"><a class="anchor" href="#module" aria-hidden="true">#</a>Module</h2>
+<div class="tablewrap"><table><thead><tr><th>Export</th><th></th></tr></thead><tbody><tr><td><code id="module-ort-version">ort.version</code><a class="member-anchor" href="#module-ort-version" aria-hidden="true">#</a></td><td>The ONNX Runtime version string, <code>OrtGetApiBase()-&gt;GetVersionString()</code>, e.g. <code>'1.32.0'</code>.</td></tr><tr><td><code id="module-ort-providers">ort.providers</code><a class="member-anchor" href="#module-ort-providers" aria-hidden="true">#</a></td><td>Array of the execution providers this build of ONNX Runtime has, as ONNX Runtime names them (<code>'CPUExecutionProvider'</code>, <code>'CUDAExecutionProvider'</code>, ...). Empty only when the library cannot tell.</td></tr><tr><td><code>Tensor</code>, <code>Session</code></td><td>The classes below.</td></tr></tbody></table></div>
+<h2 id="tensor"><a class="anchor" href="#tensor" aria-hidden="true">#</a>Tensor</h2>
+<p>A typed, shaped block of numbers. Inputs wrap a typed array without copying; outputs of <code>Session.run()</code> own the
+memory ONNX Runtime allocated.</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-id">type</span>, <span class="t-id">data</span>, <span class="t-id">dims</span>)</code></pre></div>
+<div class="tablewrap"><table><thead><tr><th>Argument</th><th></th></tr></thead><tbody><tr><td><code>type</code></td><td>Element type name. Supported: <code>'float32'</code>, <code>'float64'</code>, <code>'int32'</code>, <code>'int64'</code>, <code>'uint8'</code>, <code>'bool'</code>, <code>'string'</code>. Planned: <code>'float16'</code>.</td></tr><tr><td><code>data</code></td><td>The matching typed array (<code>Float32Array</code> for <code>'float32'</code>; <code>Float64Array</code> for <code>'float64'</code>; <code>Int32Array</code> for <code>'int32'</code>; <code>BigInt64Array</code> for <code>'int64'</code>; <code>Uint8Array</code> for <code>'uint8'</code> and <code>'bool'</code>). It is <strong>not copied</strong>: writing to it changes the tensor, and the tensor keeps it alive. For <code>'bool'</code> the data is a <code>Uint8Array</code> with values 0 or 1. For <code>'int64'</code> the data is a <code>BigInt64Array</code>.</td></tr><tr><td></td><td><code>'string'</code> is the exception: <code>data</code> is an <code>Array</code> of strings (UTF-8 in the tensor), one per element, and it <strong>is copied</strong>; the tensor keeps no reference to the array. A non-string element or a string with a NUL byte is a <code>TypeError</code>, a length that does not match <code>dims</code> a <code>RangeError</code>.</td></tr><tr><td><code>dims</code></td><td>Array of non-negative integers. The product must equal <code>data.length</code>, else <code>RangeError</code>. <code>[]</code> is a scalar (one element).</td></tr></tbody></table></div>
+<div class="tablewrap"><table><thead><tr><th>Member</th><th></th></tr></thead><tbody><tr><td><code id="tensor-tensor-type">tensor.type</code><a class="member-anchor" href="#tensor-tensor-type" aria-hidden="true">#</a></td><td>The element type name, e.g. <code>'float32'</code>.</td></tr><tr><td><code id="tensor-tensor-dims">tensor.dims</code><a class="member-anchor" href="#tensor-tensor-dims" aria-hidden="true">#</a></td><td>A new plain <code>Array</code> of numbers each time.</td></tr><tr><td><code id="tensor-tensor-data">tensor.data</code><a class="member-anchor" href="#tensor-tensor-data" aria-hidden="true">#</a></td><td>For a <code>'string'</code> tensor a new <code>Array</code> of strings each time (changing it does not change the tensor). Otherwise a typed array over the tensor's memory, no copy. For an input tensor it is the array passed to the constructor. For an output tensor a new view each time, and it keeps the tensor alive, so it stays valid after the tensor object is gone. Copy with <code>.slice()</code> when the result must outlive the next <code>run</code>.</td></tr><tr><td><code id="tensor-tensorsymbol-tostringtag">tensor[Symbol.toStringTag]</code><a class="member-anchor" href="#tensor-tensorsymbol-tostringtag" aria-hidden="true">#</a></td><td><code>'Tensor'</code>.</td></tr></tbody></table></div>
+<p>Errors: wrong <code>type</code> name or a <code>data</code> that is not the typed array the type needs: <code>TypeError</code>. Dims that do not
+match <code>data.length</code>, or a negative dim: <code>RangeError</code>.</p>
+<h2 id="session"><a class="anchor" href="#session" aria-hidden="true">#</a>Session</h2>
+<p>A loaded model. The CPU execution provider unless <code>options.providers</code> names others.</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-str">'u2netp.onnx'</span>);</code></pre></div>
+<div class="tablewrap"><table><thead><tr><th>Member</th><th></th></tr></thead><tbody><tr><td><code id="session-new-session">new Session(pathOrBuffer, options?)</code><a class="member-anchor" href="#session-new-session" aria-hidden="true">#</a></td><td>Loads the model from a file path (string) or from an <code>ArrayBuffer</code> or typed array holding the model bytes (not copied, the array may change afterwards). Throws <code>Error</code> (with <code>.code</code>, see Errors) when the file is missing or the bytes are not a model, <code>TypeError</code> for any other first argument.</td></tr><tr><td><code id="session-session-inputnames">session.inputNames</code><a class="member-anchor" href="#session-session-inputnames" aria-hidden="true">#</a></td><td><code>Array</code> of strings, in model order.</td></tr><tr><td><code id="session-session-outputnames">session.outputNames</code><a class="member-anchor" href="#session-session-outputnames" aria-hidden="true">#</a></td><td><code>Array</code> of strings, in model order.</td></tr><tr><td><code id="session-session-inputs">session.inputs</code><a class="member-anchor" href="#session-session-inputs" aria-hidden="true">#</a></td><td><code>Array</code> of objects <code>{ name, type, dims }</code> in model order, one per input. <code>name</code> is the input name string. <code>type</code> is the element type name from the known type table, or <code>undefined</code> when the element type has no row in the table (e.g. <code>float16</code>, ...) or the value is not a tensor (a sequence or a map). <code>dims</code> is an <code>Array</code> of numbers, a dynamic dimension is <code>-1</code> as ONNX Runtime reports it, a scalar is <code>[]</code>; <code>undefined</code> when the value is not a tensor. A new <code>Array</code> is returned each time the property is read.</td></tr><tr><td><code id="session-session-outputs">session.outputs</code><a class="member-anchor" href="#session-session-outputs" aria-hidden="true">#</a></td><td><code>Array</code> of objects <code>{ name, type, dims }</code> in model order, one per output. Same semantics as <code>inputs</code>.</td></tr><tr><td><code id="session-session-run">session.run(feeds, outputNames?)</code><a class="member-anchor" href="#session-session-run" aria-hidden="true">#</a></td><td>Runs the model, synchronously. <code>feeds</code> is an object, input name to <code>Tensor</code>; every model input must be present, no others. <code>outputNames</code> is an array of output names, default all. Returns an object, output name to <code>Tensor</code>.</td></tr><tr><td><code id="session-session-release">session.release()</code><a class="member-anchor" href="#session-session-release" aria-hidden="true">#</a></td><td>Frees the native session now. Later <code>run()</code>, <code>inputs</code> and <code>outputs</code> throw <code>Error('session released')</code>; calling <code>release()</code> twice is fine. Without it the garbage collector frees the session. <code>inputNames</code> and <code>outputNames</code> keep working after release.</td></tr><tr><td><code id="session-sessionsymbol-tostringtag">session[Symbol.toStringTag]</code><a class="member-anchor" href="#session-sessionsymbol-tostringtag" aria-hidden="true">#</a></td><td><code>'Session'</code>.</td></tr></tbody></table></div>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">const</span> <span class="t-id">input</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-num">1</span> <span class="t-op">*</span> <span class="t-num">3</span> <span class="t-op">*</span> <span class="t-num">320</span> <span class="t-op">*</span> <span class="t-num">320</span>), [<span class="t-num">1</span>, <span class="t-num">3</span>, <span class="t-num">320</span>, <span class="t-num">320</span>]);
+<span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ [<span class="t-id">session</span>.<span class="t-prop">inputNames</span>[<span class="t-num">0</span>]]<span class="t-op">:</span> <span class="t-id">input</span> });
+<span class="t-kw">const</span> <span class="t-id">map</span> <span class="t-op">=</span> <span class="t-id">out</span>[<span class="t-id">session</span>.<span class="t-prop">outputNames</span>[<span class="t-num">0</span>]];
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">map</span>.<span class="t-prop">dims</span>, <span class="t-id">map</span>.<span class="t-prop">data</span>.<span class="t-prop">length</span>);</code></pre></div>
+<p>Options (second argument, an object, all optional; unknown names are ignored):</p>
+<div class="tablewrap"><table><thead><tr><th>Option</th><th></th></tr></thead><tbody><tr><td><code>intraOpThreads</code>, <code>interOpThreads</code></td><td>Thread counts, a non-negative integer, <code>0</code> is the ONNX Runtime default. <code>RangeError</code> otherwise.</td></tr><tr><td><code>graphOptimization</code></td><td><code>'disable'</code>, <code>'basic'</code>, <code>'extended'</code> or <code>'all'</code> (default). <code>TypeError</code> otherwise.</td></tr><tr><td><code>logLevel</code></td><td><code>'verbose'</code>, <code>'info'</code>, <code>'warning'</code>, <code>'error'</code> or <code>'fatal'</code>. <code>TypeError</code> otherwise.</td></tr><tr><td><code>providers</code></td><td>Array of execution providers, in priority order: a name or <code>{ name, ...options }</code>. Names: <code>'cpu'</code> (always the last fallback, naming it only states the intent), <code>'cuda'</code>, <code>'xnnpack'</code>, <code>'nnapi'</code>, <code>'coreml'</code>, <code>'qnn'</code>, <code>'openvino'</code>. The other properties of an object go to ONNX Runtime as strings under their own names (<code>{ name: 'cuda', device_id: 1 }</code>, <code>{ name: 'xnnpack', intra_op_num_threads: 2 }</code>); values are strings, numbers or booleans. <code>nnapi</code> takes only <code>flags</code> (a number). Every provider named must be in the build: there is no silent fallback, the constructor throws the <code>Error</code> of ONNX Runtime (with <code>.code</code>) for one that is not, <code>TypeError</code> for a name this module does not know, a wrong kind of entry or a bad option value. Check <code>ort.providers</code> first to choose.</td></tr></tbody></table></div>
+<p>Planned:</p>
+<div class="tablewrap"><table><thead><tr><th>Member</th><th></th></tr></thead><tbody><tr><td><code id="session-session-runasync">session.runAsync(feeds, outputNames?)</code><a class="member-anchor" href="#session-session-runasync" aria-hidden="true">#</a></td><td><code>Promise</code> version, the model runs on a worker thread; ORT never calls into JS.</td></tr><tr><td><code>'float16'</code> tensors, <code>IoBinding</code></td><td>Half precision (QuickJS has no half-float typed array) and reuse of output buffers in a realtime loop.</td></tr></tbody></table></div>
+<p>The model path is UTF-8; on Windows it is converted to the wide string ONNX Runtime wants (compiled, not yet run
+there).</p>
+<h2 id="errors"><a class="anchor" href="#errors" aria-hidden="true">#</a>Errors</h2>
+<p>A failed ONNX Runtime call throws an <code>Error</code> whose message is ONNX Runtime's own message and which has a numeric
+<code>code</code> property, the numeric <code>OrtErrorCode</code> of <code>onnxruntime_error_code.h</code> (<code>2</code> is <code>ORT_INVALID_ARGUMENT</code>, <code>3</code>
+<code>ORT_NO_SUCHFILE</code>, <code>7</code> <code>ORT_INVALID_PROTOBUF</code>, ...; the module does not export the names yet). Mistakes the
+binding can see itself are <code>TypeError</code> (wrong kind of argument, unknown or missing input name) or <code>RangeError</code>
+(dims). A call never crashes the process on bad input.</p>
+<p>For a tensor of type <code>'bool'</code> the data is a <code>Uint8Array</code> (one byte per element, 0 or 1) in both
+directions; no conversion is done. For a tensor of type <code>'int64'</code> the data is a <code>BigInt64Array</code>.</p>
+<h2 id="building-and-the-library"><a class="anchor" href="#building-and-the-library" aria-hidden="true">#</a>Building and the library</h2>
+<p><code>cmake -B build/... -DBUILD_ORT=ON</code> fetches a prebuilt ONNX Runtime with <code>tools/fetch-onnxruntime.sh</code> when none is
+found (<code>ORT_VERSION</code> picks the version, default 1.32.0): the NuGet package for <code>linux-x64</code> and <code>linux-arm64</code>, the
+Maven Central AAR for <code>android-arm64</code>, <code>android-arm</code>, <code>android-x86_64</code>, <code>android-x86</code> (also what Termux uses,
+chosen by the script from <code>uname</code>). <code>-DORT_PREFIX=&lt;dir&gt;</code> names an existing install (<code>include/</code>, <code>lib/</code>). The
+fetched CPU packages have no CUDA, XNNPACK or NNAPI provider: <code>options.providers</code> then throws the <code>Error</code> of
+ONNX Runtime for it, see <code>ort.providers</code> for what is there.</p>
+<h2 id="threads"><a class="anchor" href="#threads" aria-hidden="true">#</a>Threads</h2>
+<p>ONNX Runtime is not used from other threads than the one running the <code>JSContext</code>; it runs its own worker
+threads internally for a single <code>run()</code> but never calls back into JavaScript.</p>
+<h2 id="example-salient-object-matte-with-u2netp"><a class="anchor" href="#example-salient-object-matte-with-u2netp" aria-hidden="true">#</a>Example: salient-object matte with u2netp</h2>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">cv</span> <span class="t-kw">from</span> <span class="t-str">'opencv'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-str">'models/u2netp.onnx'</span>);
+<span class="t-kw">const</span> <span class="t-id">img</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">imread</span>(<span class="t-str">'photo.jpg'</span>);
+<span class="t-kw">const</span> <span class="t-id">blob</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">blobFromImage</span>(<span class="t-id">img</span>, <span class="t-num">0.019</span>, <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Size</span>(<span class="t-num">320</span>, <span class="t-num">320</span>), <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Scalar</span>(<span class="t-num">123.6</span>, <span class="t-num">116.2</span>, <span class="t-num">103.5</span>), <span class="t-atom">true</span>, <span class="t-atom">false</span>);
+<span class="t-kw">const</span> <span class="t-id">input</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-id">blob</span>.<span class="t-prop">data32F</span>, [<span class="t-num">1</span>, <span class="t-num">3</span>, <span class="t-num">320</span>, <span class="t-num">320</span>]);
+<span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ [<span class="t-id">session</span>.<span class="t-prop">inputNames</span>[<span class="t-num">0</span>]]<span class="t-op">:</span> <span class="t-id">input</span> });
+<span class="t-kw">const</span> <span class="t-id">prob</span> <span class="t-op">=</span> <span class="t-id">out</span>[<span class="t-id">session</span>.<span class="t-prop">outputNames</span>[<span class="t-num">0</span>]].<span class="t-prop">data</span>;      <span class="t-cm">// 320 x 320 Float32Array</span></code></pre></div>
+<p>This is what <code>tests/u2netp-poc.js</code> does, with the comparison against OpenCV <code>dnn</code> added.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/native/ort.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#module">Module</a></li><li class="lvl2"><a href="#tensor">Tensor</a></li><li class="lvl2"><a href="#session">Session</a></li><li class="lvl2"><a href="#errors">Errors</a></li><li class="lvl2"><a href="#building-and-the-library">Building and the library</a></li><li class="lvl2"><a href="#threads">Threads</a></li><li class="lvl2"><a href="#example-salient-object-matte-with-u2netp">Example: salient-object matte with u2netp</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

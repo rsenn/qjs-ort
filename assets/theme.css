@@ -1,0 +1,7 @@
+/* qjs-ort — imprint: teal, the wave mark, no other site of the qjs family uses this hue.
+   Override tokens once with light-dark(light, dark); see tools/site/README.md "Theming". */
+:root {
+  --accent:      light-dark(#0d7f8c, #b5f0ea);
+  --accent-fg:   light-dark(#ffffff, #0d1114);
+  --accent-soft: light-dark(#e2f0f1, #102a2c);
+}

@@ -1,0 +1,114 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qjs-ort — ONNX Runtime for QuickJS</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="landing" data-site="qjs-ort" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="guide.html">Guide</a>
+    <a href="docs/lab.html">Lab</a>
+    <a href="docs/ort.html">API</a>
+    <a href="examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<section class="hero">
+  <div>
+    <span class="eyebrow">ONNX Runtime · QuickJS</span>
+    <h1>qjs-ort: run neural networks from a script</h1>
+    <p class="lede">Load an <code>.onnx</code> file, hand it typed arrays, read typed arrays back. The ONNX Runtime C API as a QuickJS module, and a lab to find models on Hugging Face, run them on pictures and sound, trace masks into SVG and manage the models you train yourself.</p>
+    <div class="cta">
+      <a class="btn primary" href="guide.html">Read the guide</a>
+      <a class="btn" href="getting-started.html">Build it</a>
+      <a class="btn" href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+    </div>
+  </div>
+  <div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-str">'classifier.onnx'</span>);
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">session</span>.<span class="t-prop">inputs</span>);        <span class="t-cm">// [{ name, type, dims }]</span>
+
+<span class="t-kw">const</span> <span class="t-id">pixels</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-num">3</span> <span class="t-op">*</span> <span class="t-num">224</span> <span class="t-op">*</span> <span class="t-num">224</span>);
+<span class="t-kw">const</span> <span class="t-id">input</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-id">pixels</span>, [<span class="t-num">1</span>, <span class="t-num">3</span>, <span class="t-num">224</span>, <span class="t-num">224</span>]);
+<span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ [<span class="t-id">session</span>.<span class="t-prop">inputNames</span>[<span class="t-num">0</span>]]<span class="t-op">:</span> <span class="t-id">input</span> });
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">out</span>[<span class="t-id">session</span>.<span class="t-prop">outputNames</span>[<span class="t-num">0</span>]].<span class="t-prop">data</span>);   <span class="t-cm">// Float32Array</span></code></pre></div>
+</section>
+
+<main>
+  <section class="section">
+    <h2>Why qjs-ort</h2>
+    <p class="sub">OpenCV's <code>dnn</code> runs a subset of ONNX only. Models you train yourself (sequence models for music, synth-parameter models, small accompaniment networks) use operators it does not have, so this binding talks to ONNX Runtime directly.</p>
+    <div class="grid">
+      <article class="card"><span class="ico">01</span><h3>Same answer, same speed</h3><p>On <code>u2netp</code> the output differs from OpenCV <code>dnn</code> by at most 7.6e-5, and one 320x320 run takes 290 ms against 294 ms. Where <code>dnn</code> stops, ONNX Runtime goes on.</p></article>
+      <article class="card"><span class="ico">02</span><h3>One file, many machines</h3><p>Train in PyTorch, export an <code>.onnx</code>, run the same file from the same script on the workstation and the Raspberry Pi (about 2.3 s for <code>u2netp</code> there). An Android and Termux build is prepared.</p></article>
+      <article class="card"><span class="ico">03</span><h3>A lab, not only a binding</h3><p><code>ort-shell</code> searches the Hub, downloads a model with its config, runs pictures and sound through presets, traces masks to SVG paths and trains and uses models of your own.</p></article>
+    </div>
+  </section>
+
+  <section class="section">
+    <h2>Try a model in a minute</h2>
+    <p class="sub">The shell downloads a 6 MB audio tagger and names what it hears.</p>
+    <div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">ort-shell</span>
+<span class="t-id">ort</span>&gt; .<span class="t-id">download</span> <span class="t-id">mispeech</span>/<span class="t-id">ced-tiny</span>
+<span class="t-id">ort</span>&gt; .<span class="t-id">classify</span> <span class="t-id">clip.flac</span> <span class="t-op">--top</span> <span class="t-num">3</span>
+<span class="t-num">0</span>.<span class="t-num">709</span>  <span class="t-id">Music</span>
+<span class="t-num">0</span>.<span class="t-num">264</span>  <span class="t-id">New-age</span> <span class="t-id">music</span>
+<span class="t-num">0</span>.<span class="t-num">229</span>  <span class="t-id">Electric</span> <span class="t-id">piano</span></code></pre></div>
+  </section>
+
+  <section class="section">
+    <h2>Build</h2>
+    <div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">git</span> <span class="t-id">clone</span> <span class="t-id">https</span>://<span class="t-id">github.com</span>/<span class="t-id">rsenn</span>/<span class="t-id">qjs-ort.git</span>
+<span class="t-id">cd</span> <span class="t-id">qjs-ort</span>
+<span class="t-id">tools</span>/<span class="t-id">fetch-onnxruntime.sh</span>
+<span class="t-id">cmake</span> <span class="t-op">-B</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span> <span class="t-op">-DCMAKE_BUILD_TYPE</span>=<span class="t-id">Debug</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>
+<span class="t-id">cmake</span> <span class="t-op">--install</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span></code></pre></div>
+    <p class="sub">Needs QuickJS with <code>qjsm</code>, CMake 3.5+ and a C compiler. The <a href="getting-started.html">getting started page</a> covers the Raspberry Pi and Termux builds.</p>
+  </section>
+</main>
+
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

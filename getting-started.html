@@ -1,0 +1,133 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qjs-ort — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="guide.html">Guide</a>
+    <a href="docs/lab.html">Lab</a>
+    <a href="docs/ort.html">API</a>
+    <a href="examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html" class="here">Getting started</a></li><li><a href="guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="docs/lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="docs/ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="docs/nn.html">Train in PyTorch, run in JS</a></li><li><a href="docs/cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="qjs-ort"><a class="anchor" href="#qjs-ort" aria-hidden="true">#</a>qjs-ort</h1>
+<p><a href="https://onnxruntime.ai/" target="_blank" rel="noopener">ONNX Runtime</a> for <a href="https://bellard.org/quickjs/" target="_blank" rel="noopener">QuickJS</a>: load an <code>.onnx</code> model
+and run it from JavaScript, with typed arrays in and out.</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-str">'bassline.onnx'</span>);
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">session</span>.<span class="t-prop">inputs</span>, <span class="t-id">session</span>.<span class="t-prop">outputs</span>);   <span class="t-cm">// [{ name, type, dims }, ...]</span>
+
+<span class="t-kw">const</span> <span class="t-id">input</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-num">1</span> <span class="t-op">*</span> <span class="t-num">16</span>), [<span class="t-num">1</span>, <span class="t-num">16</span>]);
+<span class="t-kw">const</span> { <span class="t-id">next</span> } <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ <span class="t-id">context</span><span class="t-op">:</span> <span class="t-id">input</span> });
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">next</span>.<span class="t-prop">dims</span>, <span class="t-id">next</span>.<span class="t-prop">data</span>);       <span class="t-cm">// a Float32Array view of the result</span></code></pre></div>
+<p>&gt; <strong>Status: works, early.</strong> <code>Tensor</code> (float32, float64, int32, int64, uint8, bool, string), <code>Session</code> (from a file or
+&gt; from bytes, thread, optimisation and execution provider options, input and output metadata) and a synchronous <code>session.run()</code> are
+&gt; implemented and tested; <code>u2netp.onnx</code> gives the same result as OpenCV <code>dnn</code>. <code>ort.providers</code> lists the execution
+&gt; providers of the library, <code>options.providers</code> selects them (only CPU was run here; CUDA, XNNPACK and NNAPI are
+&gt; wired but need a build of ONNX Runtime that has them). See <a href="https://github.com/rsenn/qjs-ort/blob/main/TODO.md" target="_blank" rel="noopener">TODO.md</a> for what comes next and <a href="docs/ort.html">doc/native/ort.md</a> for the
+&gt; full API page.</p>
+<h2 id="why"><a class="anchor" href="#why" aria-hidden="true">#</a>Why</h2>
+<p>OpenCV's <code>dnn</code> module runs a subset of ONNX only. Models you train yourself (sequence models for music
+generation, synth-parameter models, small accompaniment networks) use operators it does not have, so this
+binding talks to ONNX Runtime directly. The workflow it is built for:</p>
+<ol>
+<li>train on the workstation (PyTorch or anything that exports ONNX),</li>
+<li>export to <code>.onnx</code>,</li>
+<li>run the same file from a QuickJS script on the workstation, the Raspberry Pi (aarch64 glibc) and the phone
+(Termux, aarch64 bionic), next to the other <code>qjs-*</code> modules such as <a href="https://github.com/rsenn/qjs-sound" target="_blank" rel="noopener">qjs-sound</a>.</li>
+</ol>
+<p>Through the N-API adapter of <a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">js-engines</a> the same prebuilt <code>ort.so</code>
+can also be imported from Bun, Node and Deno.</p>
+<p><strong>New here?</strong> Read the <a href="guide.html">guide for newcomers</a>: what a model is, finding and running models from the
+<code>ort-shell</code>, pictures, contour tracing to SVG, sound, music and MIDI ideas, training your own.</p>
+<h2 id="api"><a class="anchor" href="#api" aria-hidden="true">#</a>API</h2>
+<div class="tablewrap"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><code>new Tensor(type, data, dims)</code></td><td><code>type</code> is <code>'float32'</code>, <code>'float64'</code>, <code>'int32'</code>, <code>'int64'</code>, <code>'uint8'</code> or <code>'bool'</code> (<code>'string'</code> and <code>'float16'</code> are planned). <code>data</code> is the matching typed array (<code>BigInt64Array</code> for <code>int64</code>), used without copying. <code>.type</code>, <code>.data</code>, <code>.dims</code>.</td></tr><tr><td><code>new Session(pathOrBuffer, options?)</code></td><td>A file path, or an <code>ArrayBuffer</code> or typed array that holds the model. <code>options</code>: <code>intraOpThreads</code>, <code>interOpThreads</code>, <code>graphOptimization</code> (<code>'disable'</code>, <code>'basic'</code>, <code>'extended'</code>, <code>'all'</code>), <code>logLevel</code>. <code>providers</code> is planned.</td></tr><tr><td><code>session.inputNames</code>, <code>.outputNames</code></td><td>Arrays of strings.</td></tr><tr><td><code>session.inputs</code>, <code>.outputs</code></td><td>Arrays of <code>{ name, type, dims }</code>; a dynamic dimension is <code>-1</code>.</td></tr><tr><td><code>session.run(feeds, outputNames?)</code></td><td><code>feeds</code> maps an input name to a <code>Tensor</code>; returns an object that maps an output name to a <code>Tensor</code>. Synchronous. The <code>data</code> of an output is a view of the memory ONNX Runtime allocated, <code>.slice()</code> it to keep it.</td></tr><tr><td><code>session.release()</code></td><td>Frees the native session before the garbage collector does.</td></tr><tr><td><code>ort.version</code></td><td>The ONNX Runtime version. <code>ort.providers</code> is planned.</td></tr></tbody></table></div>
+<p>Errors are thrown as exceptions: ONNX Runtime failures as <code>Error</code> with its message and a numeric <code>code</code>, wrong
+arguments as <code>TypeError</code> or <code>RangeError</code>. The naming follows the other ONNX Runtime bindings (onnxruntime-node,
+Python, Rust, Go), which agree on this shape.</p>
+<h2 id="examples"><a class="anchor" href="#examples" aria-hidden="true">#</a>Examples</h2>
+<div class="tablewrap"><table><thead><tr><th></th><th></th></tr></thead><tbody><tr><td><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/gru" target="_blank" rel="noopener"><code>examples/gru/</code></a></td><td>A GRU cell run one step at a time with the hidden state fed back, the shape of a realtime loop. The 5 KB model is in the repository and <code>make-model.py</code> exports it; the script checks every step against ONNX Runtime for Python.</td></tr><tr><td><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/u2netp-cutout.js" target="_blank" rel="noopener"><code>examples/u2netp-cutout.js</code></a></td><td>Cuts the salient object out of a picture with <code>u2netp.onnx</code> (not in the repository) and writes a PNG with the matte as its alpha channel. Needs <a href="https://github.com/rsenn/qjs-opencv" target="_blank" rel="noopener">qjs-opencv</a>.</td></tr></tbody></table></div>
+<h2 id="requirements"><a class="anchor" href="#requirements" aria-hidden="true">#</a>Requirements</h2>
+<div class="tablewrap"><table><thead><tr><th>Needed</th><th>For</th></tr></thead><tbody><tr><td>QuickJS with <code>qjsm</code> and its headers</td><td>building and running the module</td></tr><tr><td>ONNX Runtime 1.x (<code>onnxruntime_c_api.h</code>, <code>libonnxruntime</code>)</td><td>linking <code>ort.so</code>; a copy can be fetched (NuGet package on Linux, Maven Central AAR on Android and Termux), by hand or with <code>-DBUILD_ORT=ON</code></td></tr><tr><td>CMake 3.5+</td><td>building</td></tr></tbody></table></div>
+<h2 id="build"><a class="anchor" href="#build" aria-hidden="true">#</a>Build</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">tools</span>/<span class="t-id">fetch-onnxruntime.sh</span>                 <span class="t-cm"># ONNX Runtime into third_party/, or pass -DORT_PREFIX=..., or -DBUILD_ORT=ON below</span>
+<span class="t-id">cmake</span> <span class="t-op">-B</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span> <span class="t-op">-DCMAKE_BUILD_TYPE</span>=<span class="t-id">Debug</span>     <span class="t-cm"># -DBUILD_ORT=ON runs the script when none is found</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>
+<span class="t-id">QUICKJS_MODULE_PATH</span>=<span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span> <span class="t-id">qjsm</span> <span class="t-id">tests</span>/<span class="t-id">ort-test.js</span>
+<span class="t-id">cmake</span> <span class="t-op">--install</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>   <span class="t-cm"># ort.so and libonnxruntime.so.1 into the QuickJS module directory</span></code></pre></div>
+<p>Use <code>qjsm</code> for the scripts in <code>examples/</code>; the tests also run on a plain <code>qjs</code>. The other tests are in <code>tests/</code>, run each the
+same way.</p>
+<h3 id="raspberry-pi-aarch64"><a class="anchor" href="#raspberry-pi-aarch64" aria-hidden="true">#</a>Raspberry Pi (aarch64)</h3>
+<p>Cross build with the host clang and lld, no gcc cross package. It needs a sysroot copied from the Pi and the linux-arm64
+ONNX Runtime (<code>tools/fetch-onnxruntime.sh 1.32.0 linux-arm64</code>):</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">AARCH64_SYSROOT</span>=~/<span class="t-id">sysroots</span>/<span class="t-id">pi</span> <span class="t-id">cmake</span> <span class="t-op">-S</span> . <span class="t-op">-B</span> <span class="t-id">build</span>/<span class="t-id">aarch64-linux-gnu</span> <span class="t-op">-DCMAKE_BUILD_TYPE</span>=<span class="t-id">Release</span> <span class="t-op">-DBUILD_QUICKJS</span>=<span class="t-id">ON</span> \
+  <span class="t-op">-DCMAKE_TOOLCHAIN_FILE</span>=<span class="t-id">tools</span>/<span class="t-id">aarch64-clang.toolchain.cmake</span> <span class="t-op">-DORT_PREFIX</span>=<span class="t-id">third_party</span>/<span class="t-id">onnxruntime-linux-arm64-1.32.0</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">aarch64-linux-gnu</span>
+<span class="t-id">DESTDIR</span>=/<span class="t-id">tmp</span>/<span class="t-id">stage</span> <span class="t-id">cmake</span> <span class="t-op">--install</span> <span class="t-id">build</span>/<span class="t-id">aarch64-linux-gnu</span>    <span class="t-cm"># qjs, libquickjs, ort.so, libonnxruntime.so.1</span></code></pre></div>
+<p>On a Raspberry Pi 4 the tests pass and <code>u2netp</code> runs in about 2.3 s per 320x320 image.</p>
+<h3 id="android-and-termux"><a class="anchor" href="#android-and-termux" aria-hidden="true">#</a>Android and Termux</h3>
+<p>The Android ONNX Runtime comes as an AAR, which <code>tools/fetch-onnxruntime.sh</code> unpacks too (<code>android-arm64</code>, <code>android-arm</code>,
+<code>android-x86_64</code>, <code>android-x86</code>; on Termux the script picks the machine's one by itself). Its <code>libonnxruntime.so</code> has no
+dependency but the system libraries, so it runs on Termux. In Termux:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">cmake</span> <span class="t-op">-B</span> <span class="t-id">build</span>/<span class="t-id">termux</span> <span class="t-op">-DCMAKE_BUILD_TYPE</span>=<span class="t-id">Release</span> <span class="t-op">-DBUILD_ORT</span>=<span class="t-id">ON</span>   <span class="t-cm"># fetches android-arm64 into third_party/</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">termux</span></code></pre></div>
+<p>Not tried on a phone yet. <code>{ providers: [{ name: 'nnapi', flags: 1 }] }</code> selects NNAPI there.</p>
+<h2 id="related"><a class="anchor" href="#related" aria-hidden="true">#</a>Related</h2>
+<p><a href="https://github.com/rsenn/qjs-opencv" target="_blank" rel="noopener">qjs-opencv</a> (image models through OpenCV <code>dnn</code>),
+<a href="https://github.com/rsenn/qjs-sound" target="_blank" rel="noopener">qjs-sound</a> (the audio side),
+<a href="https://github.com/rsenn/js-engines" target="_blank" rel="noopener">js-engines</a> (the stack that builds all of them, and the N-API adapter).</p>
+<h2 id="license"><a class="anchor" href="#license" aria-hidden="true">#</a>License</h2>
+<p>MIT, see <a href="https://github.com/rsenn/qjs-ort/blob/main/LICENSE" target="_blank" rel="noopener">LICENSE</a>.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/README.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#why">Why</a></li><li class="lvl2"><a href="#api">API</a></li><li class="lvl2"><a href="#examples">Examples</a></li><li class="lvl2"><a href="#requirements">Requirements</a></li><li class="lvl2"><a href="#build">Build</a></li><li class="lvl3"><a href="#raspberry-pi-aarch64">Raspberry Pi (aarch64)</a></li><li class="lvl3"><a href="#android-and-termux">Android and Termux</a></li><li class="lvl2"><a href="#related">Related</a></li><li class="lvl2"><a href="#license">License</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

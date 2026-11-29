@@ -1,0 +1,757 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Music/Audio (and two graphics) deep learning use cases — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="../guide.html">Guide</a>
+    <a href="../docs/lab.html">Lab</a>
+    <a href="../docs/ort.html">API</a>
+    <a href="../examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html">Train in PyTorch, run in JS</a></li><li><a href="cases.html" class="here">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="musicaudio-and-two-graphics-deep-learning-use-cases"><a class="anchor" href="#musicaudio-and-two-graphics-deep-learning-use-cases" aria-hidden="true">#</a>Music/Audio (and two graphics) deep learning use cases</h1>
+<p>Decided 2026-11-26: models are trained in PyTorch (venv <code>~/.venvs/audio-ml</code>, CUDA works), exported with
+<code>nn/export.py</code> to <code>.nnw</code>, and run by the pure-JS <code>nn/nn.js</code> (see <a href="nn.html"><code>nn.md</code></a>). qjs-ort (ONNX Runtime, see
+<a href="ort.html"><code>native/ort.md</code></a>) is the cross-check and the way to run models too big for pure JS: Cases 5 and 6
+need it.</p>
+<p><strong>Status (2026-11-26):</strong> <code>nn/nn.js</code> and its tests are done; Case 4 is built up to training (patch, features, dataset
+renderer, trainer, JS model; the JS inference matches PyTorch to 6e-8 on a smoke-test model) and the dataset is
+rendering; Cases 1 to 3 are plans only; Cases 5 and 6 are plans only. <code>TODO.md</code> has the order. Audio and MIDI plumbing comes from the qjs-sound modules already installed:
+<code>aubio.so</code> (onset, pitch, tempo, notes, MFCC, filterbank), <code>sndfile.so</code> (read/write audio), <code>portmidi.so</code>
+(MIDI in/out), <code>portaudio.so</code> (realtime), <code>stk.so</code>, <code>sndobj.so</code>, <code>labsound.so</code> (synths/effects that can be
+rendered offline for dataset generation), <code>rubberband.so</code>/<code>samplerate.so</code> (augmentation).</p>
+<p>The original list:</p>
+<ul>
+<li>a model that can compose/jam/improv, either melodies or accompaniment</li>
+<li>a model that can transcribe notes into arrangements from Aubio generated data</li>
+<li>a model which measures dynamics and spectral composition which can find mud/phase-error/etc.  in mixes and provides advice</li>
+<li>a model which learns which parameters of a synth/effect it must tweak to achieve a specific audio result</li>
+</ul>
+<h2 id="common-groundwork-all-cases"><a class="anchor" href="#common-groundwork-all-cases" aria-hidden="true">#</a>Common groundwork (all cases)</h2>
+<p>Order matters: the shared pieces make every case cheaper, so they come first.</p>
+<ol>
+<li><strong>Dataset layout.</strong> <code>data/&lt;case&gt;/</code> (git-ignored, big) holds raw material, <code>data/&lt;case&gt;/cache/*.npz</code> the
+extracted features. Every script takes a seed, every dataset records its source and feature config so a model
+can be reproduced (Case 4: the <code>.nnw</code> meta holds the spec, feature config, count and seed; a <code>manifest.json</code> per
+case comes when a case has more than one source).</li>
+<li><strong>One feature definition, two implementations.</strong> Features are computed in JS at inference time (aubio via
+<code>aubio.so</code>, or plain JS DSP) and must equal what training saw. Rule: the extractor is written <strong>once in JS</strong>,
+run under qjsm to dump the training features (<code>tools/render-dataset.js</code> writes <code>.nnw</code> float32 files that PyTorch
+loads with <code>nn/nnw.py</code>), so there is no Python port to drift. Where Python needs the
+same function (e.g. synthetic data generation), a fixture test compares both on a few seconds of audio.</li>
+<li><strong>Train/export/verify loop</strong> per model, always the same four steps:
+<code>train.py</code> -&gt; <code>export.py</code> (<code>.nnw</code> + <code>meta</code> with feature config, vocab, normalisation stats) -&gt;
+<code>tests/&lt;case&gt;-test.js</code> runs the JS model on 5-10 stored inputs and compares with PyTorch's saved outputs
+(tolerance 1e-4) -&gt; optional ONNX export compared via <code>ort.so</code> (catches layout mistakes).</li>
+<li><strong>Normalisation lives in the file.</strong> Means/stds, vocabularies, and sample rate go into <code>meta</code>, never into
+JS constants.</li>
+<li><strong>Speed budget (measured).</strong> This <code>qjsm</code> runs about 7 M simple loop iterations per second, which is a few M
+multiply-adds per second: the 360 k-parameter Case 4 model (about 2.3 M MAC) took 1.7 s per inference on a busy
+machine, a 2-layer GRU(256) step (about 0.8 M MAC) is estimated at several hundred ms and still to be measured
+(TODO item 6). Earlier drafts assumed 30-100 MFLOP/s, which was wrong by an order of magnitude. Rule: pure JS
+for features, small MLPs and one GRU step; anything bigger goes to <code>ort.so</code>, or a native <code>matvec</code> helper is added
+(tiny, independent of <code>ort</code>) rather than shrinking the model to fit.</li>
+<li><strong>Metrics first.</strong> Every case defines a dumb baseline (below) and a number the model must beat, otherwise
+it is not worth shipping.</li>
+</ol>
+<hr>
+<h2 id="case-1-compose--jam--improvise-melody-or-accompaniment"><a class="anchor" href="#case-1-compose--jam--improvise-melody-or-accompaniment" aria-hidden="true">#</a>Case 1: compose / jam / improvise (melody or accompaniment)</h2>
+<h3 id="goal"><a class="anchor" href="#goal" aria-hidden="true">#</a>Goal</h3>
+<p>Given what has been played so far (live from <code>portmidi</code> or from a file), continue it as melody, or generate a
+backing part (bass, chords, drums) that follows the played part.</p>
+<h3 id="sub-modes"><a class="anchor" href="#sub-modes" aria-hidden="true">#</a>Sub-modes</h3>
+<ul>
+<li><strong>1a. Melody continuation</strong> - input: past notes of one voice, output: next events. Autoregressive.</li>
+<li><strong>1b. Accompaniment</strong> - input: melody + chord/key context, output: bass/chord/drum events aligned to it.
+Same architecture, conditioning input added.</li>
+</ul>
+<h3 id="data"><a class="anchor" href="#data" aria-hidden="true">#</a>Data</h3>
+<ul>
+<li>Source: the author's own MIDI (and whatever exports exist from his DAW projects), converted with a small
+JS script (<code>tools/midi-to-events.js</code>). Public sets (Lakh MIDI cleaned, Nottingham, JSB chorales) for
+pre-training; fine-tune on own material. Needed: a few thousand bars minimum for a useful GRU, tens of
+thousands for style.</li>
+<li>Augmentation: transpose +-6 semitones (invert nothing else), tempo jitter. Always split by <strong>song</strong>, never
+by window, or validation is meaningless.</li>
+</ul>
+<h3 id="representation"><a class="anchor" href="#representation" aria-hidden="true">#</a>Representation</h3>
+<p>Event tokens (one vocabulary, ~150-400 ids), in the style of Performance-RNN:
+<code>NOTE_ON(p)</code> (128), <code>NOTE_OFF(p)</code> (128), <code>TIME_SHIFT(k)</code> (k = 1..32 steps of 1/16-note at the file's tempo,
+quantised grid) , <code>VELOCITY(b)</code> (8-16 bins), plus <code>BAR</code>, <code>BOS</code>, <code>EOS</code>. For 1b add a second token stream
+(<code>COND</code>: melody events and a chord label per bar) fed through its own <code>Embedding</code>, summed or concatenated.
+Monophonic melody can use the shorter <code>(pitch, duration-class)</code> pairs; decide after the first experiment.</p>
+<h3 id="model"><a class="anchor" href="#model" aria-hidden="true">#</a>Model</h3>
+<p>Embedding(V,64) -&gt; GRU(2 layers, 256) -&gt; Linear(256,V). About 0.7M parameters for V=300. LSTM only if GRU
+underfits. No attention (cost, and the context needed is short for jamming). Training: teacher forcing,
+cross-entropy, Adam 1e-3, truncated BPTT 128-256 tokens, dropout 0.2 between layers, early stop on validation
+loss. 1b: encoder GRU over the conditioning stream, its final state initialises the decoder (or concat per step).</p>
+<h3 id="inference-in-js"><a class="anchor" href="#inference-in-js" aria-hidden="true">#</a>Inference in JS</h3>
+<p><code>Recurrent.forward(x, state)</code> one token at a time, <code>sample(logits, {temperature, topK})</code> for the next token.
+Realtime loop: <code>portmidi</code> input -&gt; token -&gt; step -&gt; maybe emit -&gt; <code>portmidi</code> output, with the state carried.
+Rules that make it musical rather than random: temperature 0.7-1.0, top-k 8-20, forbid <code>NOTE_OFF</code> for notes
+not sounding, force a legal <code>TIME_SHIFT</code> after <code>BAR</code>, optional scale mask (zero out logits outside the key).</p>
+<h3 id="evaluation"><a class="anchor" href="#evaluation" aria-hidden="true">#</a>Evaluation</h3>
+<ul>
+<li>Perplexity on held-out songs vs a bigram baseline.</li>
+<li>Objective musicality checks on 200 generated clips: % notes in key, pitch range, repetition ratio, note
+density vs training distribution.</li>
+<li>Listening test: A/B against the baseline, rated by the author (the only metric that finally matters).</li>
+</ul>
+<h3 id="milestones"><a class="anchor" href="#milestones" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li><code>tools/midi-to-events.js</code> + <code>tools/events-to-midi.js</code> roundtrip test (lossless on a quantised file).</li>
+<li>Train on one genre of own material, perplexity below bigram.</li>
+<li>Export, JS sampler script that writes a <code>.mid</code> (offline), listen.</li>
+<li>Realtime <code>portmidi</code> jam loop with latency measurement (&lt; 20 ms per step target on workstation, check Pi).</li>
+<li>1b conditioning, then chord detection as the first conditioning source.</li>
+</ol>
+<h3 id="risks"><a class="anchor" href="#risks" aria-hidden="true">#</a>Risks</h3>
+<p>Small data -&gt; memorised phrases (check n-gram overlap with training set); timing drift in the quantised grid
+(keep swing as a separate token or pre-quantise with a groove template); step time on the Pi.</p>
+<hr>
+<h2 id="case-2-notes-into-arrangements-from-aubio-data"><a class="anchor" href="#case-2-notes-into-arrangements-from-aubio-data" aria-hidden="true">#</a>Case 2: notes into arrangements from aubio data</h2>
+<h3 id="goal-1"><a class="anchor" href="#goal-1" aria-hidden="true">#</a>Goal</h3>
+<p>Turn the noisy stream aubio produces (onsets, pitch tracks, tempo/beat, MFCC/energy) into clean note events and
+then into an arrangement: note start/end/pitch, then part assignment (bass / lead / chords / drums) and bar
+structure. Output is MIDI-like data that Case 1's tokens can consume.</p>
+<h3 id="stages-each-a-separate-small-model-so-each-can-be-tested-alone"><a class="anchor" href="#stages-each-a-separate-small-model-so-each-can-be-tested-alone" aria-hidden="true">#</a>Stages (each a separate small model so each can be tested alone)</h3>
+<ul>
+<li><strong>2a. Frame tagger.</strong> Per analysis frame decide: note-on, note-sustained (which pitch), silence. Replaces the
+hand-tuned thresholds of aubio's <code>notes</code> object.</li>
+<li><strong>2b. Part assignment.</strong> Group the 2a notes into voices/roles from register, rhythm and timbre features.</li>
+<li><strong>2c. Quantise/arrange.</strong> Snap to beat grid (aubio tempo), detect bars, emit tokens. Mostly algorithmic;
+a model only if rules fail (decide after 2a/2b).</li>
+</ul>
+<h3 id="data-1"><a class="anchor" href="#data-1" aria-hidden="true">#</a>Data</h3>
+<ul>
+<li>Best supervised source is <strong>synthetic</strong>: take MIDI files, render them with the offline synths
+(<code>stk.so</code>/<code>labsound.so</code>/<code>sndobj.so</code>, several timbres and a little noise/reverb), run aubio over the audio,
+and the MIDI is the ground truth. Unlimited labelled data and the exact JS pipeline is used.</li>
+<li>Real check set: 20-30 recordings of the author's own playing with hand-corrected MIDI.</li>
+<li>Augmentation: random timbre, detune up to 30 cents, reverb, background noise, <code>rubberband</code> tempo changes.</li>
+</ul>
+<h3 id="features-per-frame-hop-256-or-512-at-441-khz-same-in-training-and-inference"><a class="anchor" href="#features-per-frame-hop-256-or-512-at-441-khz-same-in-training-and-inference" aria-hidden="true">#</a>Features (per frame, hop 256 or 512 at 44.1 kHz, same in training and inference)</h3>
+<p>aubio pitch (Hz -&gt; MIDI float) and confidence, onset detection function, RMS/energy in dB, spectral
+centroid/rolloff, 13 MFCC, 12-bin chroma (JS from aubio's spectrum or filterbank). About 30-40 floats/frame.
+Normalise with stats stored in <code>meta</code>. Add delta features for onsets.</p>
+<h3 id="model-2a"><a class="anchor" href="#model-2a" aria-hidden="true">#</a>Model (2a)</h3>
+<p>Conv1d(feat, 64, k=5) -&gt; ReLU -&gt; BiGRU(2 layers, 96) -&gt; Linear to per-frame logits: <code>onset</code> (sigmoid),
+<code>active</code> (sigmoid), <code>pitch</code> (129-way softmax, 128 = none). About 0.3M parameters. Loss: BCE for onset and
+active (positive-weighted, onsets are rare) + CE for pitch. Bidirectional is fine because transcription is
+offline; for a live variant train a causal GRU with 4-8 frames lookahead.</p>
+<h3 id="decoding-in-js"><a class="anchor" href="#decoding-in-js" aria-hidden="true">#</a>Decoding in JS</h3>
+<p>Threshold onset (peak picking with min distance), take the mode of the pitch posterior over the active span,
+end at <code>active</code> falling below 0.5, drop notes shorter than 40 ms, merge repeated same-pitch notes unless an
+onset separates them. Output: <code>{start, end, pitch, velocity}</code> list.</p>
+<h3 id="evaluation-1"><a class="anchor" href="#evaluation-1" aria-hidden="true">#</a>Evaluation</h3>
+<p><code>mir_eval</code>-style note F1 (onset tolerance 50 ms, pitch tolerance 50 cents), onset-only F1, frame accuracy;
+baseline = aubio's own <code>notes</code> output on the same files. Target: F1 clearly above aubio on the real check set.</p>
+<h3 id="milestones-1"><a class="anchor" href="#milestones-1" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li><code>tools/render-dataset.js</code>: MIDI -&gt; audio -&gt; aubio frames -&gt; <code>.npz</code>-readable floats + labels.</li>
+<li>Baseline F1 of aubio <code>notes</code> on synthetic and real sets.</li>
+<li>Train 2a on synthetic, test on real, then fine-tune with augmentation / a little real data.</li>
+<li>JS inference script <code>tools/transcribe.js in.wav out.mid</code> and a test with stored frames.</li>
+<li>2b role assignment (start with rules: lowest register -&gt; bass), only add a model if rules &lt; 90 %.</li>
+<li>Feed output through Case 1 tokenisation to prove the chain.</li>
+</ol>
+<h3 id="risks-1"><a class="anchor" href="#risks-1" aria-hidden="true">#</a>Risks</h3>
+<p>Polyphony: aubio pitch is monophonic, so chords need a chroma/multi-pitch head (add a 12- or 88-way sigmoid
+"pitch roll" output instead of one softmax); synthetic-to-real gap (mix in real recordings early); frame hop
+mismatch between Python and JS (fixture test from the common groundwork).</p>
+<hr>
+<h2 id="case-3-mix-analysis-mud-phase-errors-dynamics-with-advice"><a class="anchor" href="#case-3-mix-analysis-mud-phase-errors-dynamics-with-advice" aria-hidden="true">#</a>Case 3: mix analysis (mud, phase errors, dynamics) with advice</h2>
+<h3 id="goal-2"><a class="anchor" href="#goal-2" aria-hidden="true">#</a>Goal</h3>
+<p>Analyse a mix or stem and report problems with a location (time range, frequency band) and a plain suggestion,
+e.g. "250-400 Hz buildup 0:45-1:20, cut 3 dB around 320 Hz", "L/R correlation -0.4 below 120 Hz: check phase",
+"crest factor 5 dB: over-compressed".</p>
+<h3 id="approach-measurement-first-model-second"><a class="anchor" href="#approach-measurement-first-model-second" aria-hidden="true">#</a>Approach: measurement first, model second</h3>
+<p>Most of these are measurable. The model's job is the <strong>judgement</strong> (is this buildup a problem <em>for this
+material</em>?), not the measurement. So:</p>
+<ul>
+<li><strong>3a. Measurement layer (no ML).</strong> Pure JS DSP, deterministic: per-band energy vs time (octave or 1/3-octave),
+LUFS (short-term/integrated), crest factor, dynamic range, stereo correlation per band, mid/side energy,
+DC offset, clipping count, spectral tilt. Ship this first; it is useful alone and is the model's input.</li>
+<li><strong>3b. Judgement model.</strong> Classifies segments and bands as OK / problem types, and regresses a suggested gain
+change. Starts as a small MLP, so it is cheap and explainable.</li>
+</ul>
+<h3 id="data-the-hard-part"><a class="anchor" href="#data-the-hard-part" aria-hidden="true">#</a>Data (the hard part)</h3>
+<p>Labelled mixes do not exist, so create them:</p>
+<ul>
+<li><strong>Synthetic faults</strong> (primary): take clean/balanced multitracks or well-mastered tracks, apply known faults
+with a script: boost 200-500 Hz by 3-9 dB (mud), harsh 2-5 kHz boost, high-pass removal (thin), invert one
+channel below a crossover (phase), heavy compression/clipping (dynamics), wide-stereo collapse. The applied
+fault and amount are the label; the inverse gain is the "advice" target. Include unmodified controls (50 %).</li>
+<li><strong>Reference curves</strong>: spectra of the author's own finished tracks as the "good" target distribution, plus a
+genre tag; the model learns the deviation from the genre average.</li>
+<li><strong>Real labels</strong>: the author tags 30-50 own mixes/segments by ear over time (a small JS tagging tool writing
+JSON). Small, but it is the test set and the calibration set.</li>
+</ul>
+<h3 id="features"><a class="anchor" href="#features" aria-hidden="true">#</a>Features</h3>
+<p>Per 1-second segment: 1/3-octave band levels (31 values, dB), their deviation from the genre mean curve,
+short-term LUFS, crest factor, correlation per 6 bands, mid/side ratio per 6 bands, transient density. About
+80-100 floats. Context: mean of segment features over the whole track appended (global view).</p>
+<h3 id="model-1"><a class="anchor" href="#model-1" aria-hidden="true">#</a>Model</h3>
+<p>MLP 100 -&gt; 128 -&gt; 128 -&gt; heads: <code>fault</code> softmax (ok, mud, harsh, thin, phase, over-compressed, clipped, narrow),
+<code>band_gain</code> regression (31 values, dB, only meaningful for tonal faults), trained with CE + Huber. About 40k
+parameters. Optional 1D conv over time (kernel 5 segments) to smooth decisions. Calibrated probabilities
+(temperature scaling on validation) so low confidence yields no advice rather than wrong advice.</p>
+<h3 id="advice-generation-js-rules-on-top-of-the-model"><a class="anchor" href="#advice-generation-js-rules-on-top-of-the-model" aria-hidden="true">#</a>Advice generation (JS, rules on top of the model)</h3>
+<p>Merge adjacent flagged segments, map band-gain output to "cut/boost X dB at F Hz, Q", attach the confidence,
+and rank by severity. Text templates, not generated text. Output as JSON and a printable report.</p>
+<h3 id="evaluation-2"><a class="anchor" href="#evaluation-2" aria-hidden="true">#</a>Evaluation</h3>
+<p>Per-fault precision/recall on synthetic held-out tracks (split by track), then on the author's tagged real set;
+baseline = fixed threshold rules on the 3a metrics (e.g. band over genre mean + 4 dB). The model is kept only
+if it lowers false alarms at equal recall; otherwise ship the rules.</p>
+<h3 id="milestones-2"><a class="anchor" href="#milestones-2" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li>3a measurement module + <code>tools/analyze-mix.js</code> report (no ML), LUFS/phase checked against a known tool.</li>
+<li>Fault-injection script and dataset (with controls), baseline rule detector metrics.</li>
+<li>Train MLP, compare to baseline, calibrate.</li>
+<li>Tagging tool, collect real labels over time, re-evaluate.</li>
+<li>Advice text/EQ suggestions, optional export of the suggestion as an EQ preset for the author's plugin chain.</li>
+</ol>
+<h3 id="risks-2"><a class="anchor" href="#risks-2" aria-hidden="true">#</a>Risks</h3>
+<p>Taste is subjective (a "muddy" mix may be intentional): always give confidence and the measurement behind it;
+synthetic faults too clean (add several random fault combinations and mild noise); advice that harms (never
+auto-apply, report only).</p>
+<hr>
+<h2 id="case-4-learn-which-syntheffect-parameters-give-a-target-sound"><a class="anchor" href="#case-4-learn-which-syntheffect-parameters-give-a-target-sound" aria-hidden="true">#</a>Case 4: learn which synth/effect parameters give a target sound</h2>
+<h3 id="goal-3"><a class="anchor" href="#goal-3" aria-hidden="true">#</a>Goal</h3>
+<p>Given a target audio clip (a sample, a recording), predict the parameters of a given synth or effect so that
+rendering with them sounds like the target. First target: one specific synth patch architecture (the one the
+author uses most; a <code>stk</code>/<code>labsound</code>/<code>sndobj</code> patch to begin with, since those render offline from qjsm).</p>
+<h3 id="status-2026-11-27"><a class="anchor" href="#status-2026-11-27" aria-hidden="true">#</a>Status (2026-11-27)</h3>
+<p>Built: the STK patch (<code>nn/synths/stkpatch.js</code>, 18 parameters in <code>stkpatch.json</code>), the JS mel front end
+(<code>nn/features.js</code>), the dataset renderer (<code>tools/render-dataset.js</code>), the trainer (<code>train/synth-params.py</code>) and the JS
+model (<code>nn/models/synth-params.js</code>, checked against PyTorch to 6e-8 on a smoke-test model). Rendering: 8 x 6000 training
+examples, 2000 validation and 300 test, about 1.3 examples per second per process with ten processes on eight cores
+(a render takes about 0.1 s, the features about 0.3 s). The 60-epoch training is done (<code>run-train.sh</code>, log
+<code>out/train.log</code>): validation loss 0.1256, parameter L1 0.1208, flat after epoch 50; worst parameters <code>osc2Detune</code>
+(0.244), <code>osc2Level</code> (0.228), <code>wave</code> (0.185), best <code>cutoff</code> (0.040), <code>reverbMix</code> (0.042), <code>release</code> (0.049).
+<code>tools/eval-synth.js</code> is built and run (below), and <code>tools/match-synth.js</code> (wav -&gt; parameters -&gt; rendering) works. Real
+recordings (LabSound's cello plucks): the model alone gives 3.9 to 11.0 dB, bad below MIDI 55; with the 4b search
+(<code>nn/synths/refine.js</code>, <code>--refine</code>) 2.4 to 4.7 dB on all five notes, so the patch reaches a cello and the model's guess
+is what fails out of distribution. Not yet: augmentation, a darker or wider training range, a listening check.
+What building it taught is in <a href="nn.html"><code>nn.md</code></a> "Quirks found" (the reverb bug that corrupted the first dataset).</p>
+<h3 id="why-this-comes-first"><a class="anchor" href="#why-this-comes-first" aria-hidden="true">#</a>Why this comes first</h3>
+<p>Data is free and exactly labelled: render the synth with random parameters, the parameters are the label.
+It exercises the whole pipeline (render, features, train, export, JS inference) with no external data.</p>
+<h3 id="approach"><a class="anchor" href="#approach" aria-hidden="true">#</a>Approach</h3>
+<ul>
+<li><strong>4a. Direct regression (inverse model).</strong> audio features -&gt; parameter vector. Fast, one-shot, one forward
+pass, perfect for pure-JS inference.</li>
+<li><strong>4b. Refinement by search</strong> (later). Use 4a's prediction as the start of a derivative-free search
+(CMA-ES/hill climbing) in JS: render, compare features with the target, adjust. Fixes 4a's errors where
+parameters are ambiguous. The feature distance is the loss, so no differentiable synth is needed.</li>
+<li>Differentiable synth (DDSP-style) is out of scope for the first version; revisit if 4b is too slow.</li>
+</ul>
+<h3 id="parameter-space"><a class="anchor" href="#parameter-space" aria-hidden="true">#</a>Parameter space</h3>
+<p>Write a <strong>spec</strong> per synth, <code>nn/synths/&lt;name&gt;.json</code> (as built: <code>stkpatch.json</code>): parameter name, range, scale (linear/log), type
+(continuous/choice/bool). Continuous ones are normalised to 0..1 (log where appropriate); choices become
+softmax heads. The spec travels in the <code>.nnw</code> meta, so the JS side denormalises and applies it.
+As built, 18 parameters: saw/square mix, a detuned second saw (level, cents), sub level, noise level, a filter type
+(choice: low-pass, band-pass, high-pass), cutoff and resonance, filter envelope amount and decay, amplitude A/D/S/R,
+echo time and mix, reverb time and mix. No LFO yet. Switch-like parameters are sampled as exactly zero a share of the
+time, so the model learns "absent".</p>
+<h3 id="data-generation"><a class="anchor" href="#data-generation" aria-hidden="true">#</a>Data generation</h3>
+<p><code>tools/render-dataset.js</code> (qjsm, offline): sample parameters from the spec (uniform in normalised space, zeros for
+the switch-like ones), render a fixed protocol - as built: one note, 1.2 s, gate 0.6 s, 22.05 kHz, MIDI 36 to 84 chosen
+at random - and write the features and the labels (not the audio). Example i has its own seed, so a shard can be
+regenerated alone. As built 50 000 examples; 100k-500k is the next step if the model is data-limited. The pitch is an
+extra input so patches transfer between pitches.
+Augment the target side with small noise, level changes, short reverb so real recordings are not out of
+distribution. Identical parameters rendering identical audio: a test checks determinism and seeds.</p>
+<h3 id="features-1"><a class="anchor" href="#features-1" aria-hidden="true">#</a>Features</h3>
+<p>As built: log-mel spectrogram, 48 mels, 1024-point FFT, hop 512, 22.05 kHz, 1.2 s -&gt; 50 frames x 48, absolute levels
+(not normalised per clip) and the MIDI pitch. A global feature vector (MFCC means, spectral centroid, flatness, attack
+time, RMS envelope) is not built; the time-flattened conv output already carries the envelope. The mel front end is <strong>JS code shared
+between training dump and inference</strong> (common groundwork item 2).</p>
+<h3 id="model-2"><a class="anchor" href="#model-2" aria-hidden="true">#</a>Model</h3>
+<p>As built: Conv1d stack over time (48 -&gt; 64 stride 1, 64 -&gt; 96 stride 2, 96 -&gt; 64 stride 2, kernel 5, ReLU),
+<strong>flattened in time order</strong> (not pooled, because pooling would lose the envelope) and joined with the pitch -&gt; two
+MLP layers of 256 -&gt; one head: sigmoid outputs for the float parameters (L1 loss) and a softmax block for the choice
+parameter (cross-entropy). 360 k parameters; about 2.3 M MAC per inference, which is seconds in pure JS (speed budget
+above) and milliseconds on <code>ort.so</code>.
+Better loss than raw parameter error: <strong>audio-feature loss</strong> - render the predicted parameters in the training
+loop is too slow, so use parameter loss for training and the feature distance only for evaluation and 4b.</p>
+<h3 id="evaluation-3"><a class="anchor" href="#evaluation-3" aria-hidden="true">#</a>Evaluation</h3>
+<ul>
+<li>Parameter error per parameter (some parameters are inaudible or redundant, so it is only a diagnostic).</li>
+<li><strong>Spectral distance</strong> between target and the rendering of the predicted parameters (multi-resolution STFT
+and mel-MFCC distance) - the real metric. Baselines: random parameters, nearest neighbour in the training
+set (should be beaten by a wide margin).</li>
+<li><strong>Result (2026-11-27, 300 test notes, <code>tools/eval-synth.js</code>)</strong>, log-mel L1 distance in dB, mean / median:
+truth 0.000 / 0.000 (the patch is deterministic), model 2.88 / 2.62, nearest neighbour 5.69 / 5.62, random
+21.65 / 21.30. The model is about half as far from the target as the baseline. The nearest neighbour searches one
+6000-example shard on every 4th frame, so it is a weak baseline; a search over all 48 000 examples is not done.
+The metric is the single-resolution log-mel distance, not yet the multi-resolution STFT/MFCC one.</li>
+<li>Human check: 20 held-out synthetic targets plus 10 real samples, listen A/B.</li>
+<li>Out-of-domain: render targets from a <em>different</em> patch family and see graceful failure (confidence).</li>
+</ul>
+<h3 id="milestones-3"><a class="anchor" href="#milestones-3" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li>Done: <code>nn/synths/stkpatch.json</code> and the renderer; determinism checked by hand, a test file is still to write.</li>
+<li>Done: mel front end in JS (<code>tests/nn-features-test.js</code>), a Python loader (<code>nn/nnw.py</code>); 50 000 examples rendering.</li>
+<li>Done: <code>train/synth-params.py</code> trained on the full set (60 epochs, the conv model directly, no MLP-only baseline).</li>
+<li>Done: export and the JS model checked (<code>tests/synth-params-test.js</code>), `tools/match-synth.js target.wav -&gt; params.json
+<ul>
+<li>match.wav` written; tried on a synthetic target only (real recordings are the open test).</li>
+</ul></li>
+<li>Done: <code>tools/eval-synth.js</code>, spectral distance against the nearest-neighbour and random baselines; the median
+is below the baseline (2.62 against 5.62 dB).</li>
+<li>Done: the 4b refinement loop (<code>nn/synths/refine.js</code>, <code>match-synth.js --refine N</code>). Open: the second synth/effect, then effects chains.</li>
+</ol>
+<h3 id="risks-3"><a class="anchor" href="#risks-3" aria-hidden="true">#</a>Risks</h3>
+<p>Parameter ambiguity (several settings give the same sound): regression averages them into a wrong middle</p>
+<ul>
+<li>mitigate with 4b refinement, or a mixture-density output / predict a few candidates; synthetic-to-real gap</li>
+</ul>
+<p>(augment, evaluate on real samples early); synth non-determinism (seeds, no wall-clock in the patch).</p>
+<hr>
+<h2 id="case-5-vector-graphics-icons-and-glyphs-as-svg-paths"><a class="anchor" href="#case-5-vector-graphics-icons-and-glyphs-as-svg-paths" aria-hidden="true">#</a>Case 5: vector graphics (icons and glyphs as SVG paths)</h2>
+<p>Not an audio case: a graphics one, added 2026-11-26. It is the case where <code>ort.so</code> earns its place, because the
+model is a transformer that pure-JS inference cannot run at a usable speed (see Model).</p>
+<h3 id="goal-4"><a class="anchor" href="#goal-4" aria-hidden="true">#</a>Goal</h3>
+<p>Generate and clean up <strong>flat vector graphics in one style</strong>: icons and glyphs made of filled Bézier paths on a
+fixed grid. "Perfect artistic vector graphics" is not a measurable target, so the first target is: at least 80 %
+of the outputs parse, have closed paths, render to something recognisable, and have a sensible node count; the
+artistic quality is judged by the author through a rating loop (below). Full-colour illustration, gradients and
+open-ended text-to-SVG at scale are out of scope (they need a pretrained vision-language model, far beyond a 8 GB GPU).</p>
+<h3 id="sub-modes-1"><a class="anchor" href="#sub-modes-1" aria-hidden="true">#</a>Sub-modes</h3>
+<ul>
+<li><strong>5a. Generation.</strong> Class- or text-conditioned: <code>icon of a key</code> -&gt; SVG. Autoregressive over path tokens.</li>
+<li><strong>5b. Vectorizer.</strong> A 64x64 or 128x128 bitmap -&gt; clean SVG with few nodes. A learned replacement for potrace,
+and the better-defined task: the bitmap is the ground truth, so the render loss is exact.</li>
+<li><strong>5c. Style transfer</strong> between icon sets, only if 5a works: the style is a prefix token or a small embedding.</li>
+</ul>
+<h3 id="data-2"><a class="anchor" href="#data-2" aria-hidden="true">#</a>Data</h3>
+<ul>
+<li><strong>Fonts first.</strong> OFL-licensed fonts (Google Fonts) give hundreds of thousands of clean glyph outlines with
+consistent winding, few nodes, and a class label (the character). Read with <code>fontTools</code> in Python (TrueType
+quadratics are converted to cubics). This is the free, exactly-labelled dataset, the same role synthetic
+rendering plays in Case 4.</li>
+<li><strong>Icon sets</strong> with permissive licences (Material Icons, Tabler, Lucide, Font Awesome Free; check each licence
+and record it in the dataset manifest) for real iconography, plus the author's own SVGs for the target style.</li>
+<li>Normalise every shape: viewBox 0..1, subpaths flattened to <code>M L C Z</code> only (arcs and quadratics to cubics),
+winding made consistent, start point and subpath order canonical (top-left first), transforms baked in, nodes
+merged within a tolerance. Drop shapes with more than 40 segments or self-intersections.</li>
+<li>Pairs for 5b are free: render each normalised SVG to a bitmap (random stroke-free fill, small blur and noise,
+slight affine jitter) and keep the SVG as the label.</li>
+<li>Split by <strong>source file or font family</strong>, never by glyph, or validation leaks style.</li>
+</ul>
+<h3 id="representation-1"><a class="anchor" href="#representation-1" aria-hidden="true">#</a>Representation</h3>
+<p>Tokens, one vocabulary of about 100 ids: commands <code>M L C Z</code>, <code>FILL_EVEN</code>, <code>FILL_NONZERO</code>, <code>BOS</code>, <code>EOS</code>, <code>SEP</code>
+(next subpath), and <strong>64 coordinate bins</strong> per axis (a 6-bit grid of the 1x1 box). A cubic is <code>C</code> plus six
+coordinate tokens, alternating x and y, so a role embedding (x or y, control or end point) is added. A sequence is
+capped at 256 tokens (about 35 cubic segments). Colour is a palette index token (16 colours) only if 5c needs it.
+Quantisation makes curves slightly jagged: a later refinement head predicts a sub-bin offset per coordinate
+(<code>+-0.5 bin</code>, regression), so the output is not limited to the grid.</p>
+<h3 id="model-3"><a class="anchor" href="#model-3" aria-hidden="true">#</a>Model</h3>
+<ul>
+<li><strong>5a:</strong> decoder-only transformer, 6 layers, width 256, 4 heads, learned positions, about 5 M parameters, a
+conditioning prefix of one class or text-embedding token. Trained with next-token cross-entropy, Adam with
+warm-up and cosine decay, dropout 0.1, on the RTX 2070 (a few hours for fonts plus icons).</li>
+<li><strong>5b:</strong> a small Conv encoder (4 stride-2 blocks) on the bitmap, cross-attention into the same decoder.</li>
+<li><strong>Inference runs on <code>ort.so</code></strong>, not in <code>nn.js</code>: one token step of this model is about 4.7 M MAC, which at the
+measured speed of this <code>qjsm</code> (a few M MAC/s) is seconds per token, minutes per icon. ONNX Runtime does it in
+milliseconds. Export with a KV cache (decoder with past-key-values inputs and outputs), which is also what
+<code>session.run</code> needs to be called once per token with the cache fed back, the loop of <code>examples/gru/gru-loop.js</code>.
+A tiny variant (3 layers, width 128, about 1.2 M MAC per token) is worth trying in pure JS after the measurement of
+TODO item 6, and would need a multi-head attention layer added to <code>nn/nn.js</code>.</li>
+</ul>
+<h3 id="losses-and-the-render-feedback"><a class="anchor" href="#losses-and-the-render-feedback" aria-hidden="true">#</a>Losses and the render feedback</h3>
+<ul>
+<li>Stage 1: cross-entropy (plus the offset regression). This teaches syntax and shapes.</li>
+<li>Stage 2: a <strong>render loss</strong>. A differentiable rasteriser turns the (relaxed) predicted paths into a bitmap that
+is compared with the target (5b: L2 and an IoU loss; 5a: a loss against a class-conditional CNN or CLIP
+embedding, later a preference reward). Options, in order: <code>pydiffvg</code> if it builds in the Python 3.12 venv, else
+a small soft rasteriser written in PyTorch (flatten each cubic to 16 points, signed-distance coverage with a
+sigmoid edge, winding number by summation). Sampling discrete tokens is not differentiable, so for 5a stage 2 is
+policy-gradient or best-of-n fine-tuning (sample 8, keep the best by reward, train on it), while 5b can use a
+straight-through relaxation or train an offset head by the render loss only.</li>
+<li>Regularisers a designer cares about: node count, curvature smoothness, no self-intersection, closed subpaths.</li>
+</ul>
+<h3 id="rendering-and-checks-in-js"><a class="anchor" href="#rendering-and-checks-in-js" aria-hidden="true">#</a>Rendering and checks in JS</h3>
+<p>One exact reference renderer in JS, <code>tools/svg-render.js</code> (scanline fill with non-zero and even-odd winding,
+anti-aliased with 4x4 supersampling), used for the 5b dataset dump, for previews, and for evaluation; <code>qjs-nanovg</code>
+or <code>qjs-opencv</code> can show and save the result. The soft rasteriser of stage 2 must agree with it: a fixture test
+renders 50 shapes with both and requires IoU above 0.98 (the same "one definition, checked" rule as the features
+of Case 4).</p>
+<h3 id="evaluation-4"><a class="anchor" href="#evaluation-4" aria-hidden="true">#</a>Evaluation</h3>
+<ul>
+<li><strong>Validity rate</strong>: parses, closed, within the grid, no NaN.</li>
+<li><strong>5b</strong>: re-render IoU against the input, chamfer distance of the outlines, node count against potrace on the
+same bitmaps (the model must be at least as accurate with fewer nodes to be worth it).</li>
+<li><strong>5a</strong>: class accuracy of a small CNN trained on the real rendered icons (does it look like a key?), node count
+and curvature distributions against the training set, novelty (nearest-neighbour distance to the training set,
+to catch memorisation), and diversity at a fixed temperature.</li>
+<li><strong>Artistic quality</strong>: a small HTML page (<code>tools/rate-icons.html</code>) showing a grid of 100 outputs with a rating
+per cell, saved as JSON. The ratings become the evaluation set, and later a preference reward for stage 2.</li>
+</ul>
+<h3 id="milestones-4"><a class="anchor" href="#milestones-4" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li>Dataset builder: fonts and icon sets to normalised paths, token files, manifest with licences; a roundtrip
+test (tokens -&gt; SVG -&gt; tokens is lossless on the grid).</li>
+<li><code>tools/svg-render.js</code> and a viewer page; fixture against a second renderer (Python, <code>cairosvg</code> or the soft one).</li>
+<li>Train 5b on the font pairs with cross-entropy only, measure IoU and node count, compare with potrace.</li>
+<li>Add the render loss and the offset head, show the gain on IoU.</li>
+<li>Train 5a on fonts plus icons, validity rate and class accuracy, a first rating round.</li>
+<li>ONNX export with KV cache, a JS sampler loop on <code>ort.so</code> (<code>tools/generate-icon.js "key"</code> -&gt; SVG), latency per icon.</li>
+<li>Stage 2 for 5a: best-of-n or policy-gradient with the rating-trained reward.</li>
+<li>5c style prefix, only if the first rating rounds are good.</li>
+</ol>
+<h3 id="risks-4"><a class="anchor" href="#risks-4" aria-hidden="true">#</a>Risks</h3>
+<p>Sequence length (detailed shapes blow the 256-token cap: split into subpath-level generation, or raise the cap
+and the cost); quantisation jaggedness (the offset head); self-intersections and winding errors (the regularisers
+and a post-process that fixes winding); mode collapse into blobs at low temperature; scraped SVGs with thousands of
+nodes polluting the data (the filter above); licences of icon sets (record, and train the shipped model only on
+what is allowed); KV-cache ONNX export quirks; 8 GB of GPU memory for the longer sequences (gradient
+checkpointing, smaller batch). "Perfect" stays a direction, not a milestone.</p>
+<hr>
+<h2 id="case-6-schematic-image-to-netlist-from-book-scans-and-photos"><a class="anchor" href="#case-6-schematic-image-to-netlist-from-book-scans-and-photos" aria-hidden="true">#</a>Case 6: schematic image to netlist (from book scans and photos)</h2>
+<p>A second graphics case, added 2026-11-26 and revised the same day: the target images are <strong>figures in books, as
+scans and as photos of pages</strong>. That is a harder domain than a clean CAD export, and it changes the plan: the real
+images (not synthetic ones) decide the result, a capture and rectification stage comes first, and the author's
+own book figures become the labelled test set. The model is not one network but a <strong>pipeline of small models and
+exact algorithms</strong>: the networks see (figure, symbols, text, wires) and plain JS code builds the netlist, because
+connectivity is a graph problem with a right answer, not something to learn end to end.</p>
+<h3 id="goal-5"><a class="anchor" href="#goal-5" aria-hidden="true">#</a>Goal</h3>
+<p>Take a picture of a book page or figure and produce a <strong>netlist</strong>: the components with their type, reference
+designator and value, and the nets with the (component, pin) pairs on each. From the netlist emit what the author
+needs: SPICE, a KiCad or EAGLE netlist, and an EAGLE <code>.scr</code> through the <code>eagle-circuit</code> skill, so a figure from a
+book turns into an editable design. A book figure is often <strong>incomplete by design</strong> (values stated in the text, a
+part named only by its symbol, an arrow for "to the next stage"), so the output allows unknowns and marks them.
+"Perfect" is a direction: the target is a good rate of correct netlists on clean scans and a fast way to correct
+the rest (a review page), never silent trust.</p>
+<h3 id="the-pipeline"><a class="anchor" href="#the-pipeline" aria-hidden="true">#</a>The pipeline</h3>
+<p>Each stage is trained or written, tested and measured alone; the output of one is the input of the next.</p>
+<ul>
+<li><strong>6-0. Capture and rectification</strong> (new, mostly classical, in <code>qjs-opencv</code>). Find the figure on the page (a
+small classifier says "schematic, other drawing, graph, photo, text") and cut it out; for a photo find the page
+corners and undo the perspective; flatten the lighting (divide by a blurred background), remove halftone dots and
+paper texture, deskew by the dominant line angle, normalise the scale by the estimated symbol size, and keep a
+grayscale image (binarisation destroys thin lines and is only used for the wire stage). A curved page near the
+spine is out of scope at first (it would need a learned dewarper); the capture page asks for a flat page.</li>
+<li><strong>6a. Symbol detector.</strong> Finds every component and says what it is and how it is turned (box, class, rotation 0,
+90, 180, 270, mirror). The class list follows the <strong>era and field of the books</strong> (open question): resistors (zig-zag
+and box), capacitors (plain, polarised, variable), inductors and transformers (with core lines), diodes, LED, Zener,
+bipolar and field-effect transistors, op-amps, switches, relays, lamps, meters, batteries and cells, loudspeaker
+and microphone, crystals, fuses, ground and supply symbols, ICs as boxes, logic gates, and for older books the
+<strong>vacuum tubes</strong> (diode, triode, pentode).</li>
+<li><strong>6b. Text reader.</strong> Reads designators (<code>R1</code>, <code>C₂</code> with a subscript), values (<code>10 kΩ</code>, <code>0,1 µF</code>, <code>4u7</code>, <code>2K2</code>),
+supply rails (<code>+9 V</code>, <code>V_CC</code>), node names (<code>A</code>, <code>OUT</code>) and, in books, also the <strong>numbers that point to the
+text</strong> (<code>(a)</code>, <code>Fig. 3.4</code>, a boxed letter). It attaches each text to the nearest symbol or wire.</li>
+<li><strong>6c. Wire and junction extractor.</strong> A small segmentation net gives a wire mask and a junction heat map with the
+symbols and text masked out, then classical code thins the mask and vectorizes it into straight segments. A scan
+breaks lines (gaps) and smudges them; the stage bridges small collinear gaps. A crossing is a connection only
+when there is a dot, or according to the book's convention (see Risks).</li>
+<li><strong>6d. Pin locator.</strong> Fixed pin points per symbol class in its canonical frame, moved by rotation and mirror
+(<code>symbols/&lt;class&gt;.json</code>); for an IC box the pin stubs and their numbers or names are detected.</li>
+<li><strong>6e. Connectivity.</strong> Pure JS, no learning: union-find over wire segments that touch at junctions or end on a
+pin, net labels and power symbols merge nets of the same name.</li>
+<li><strong>6f. Netlist and checks.</strong> Emit the netlist, run electrical rule checks (floating pins, two outputs on one net,
+supply shorted to ground, missing values), attach a confidence to every decision, and mark the doubtful spots for
+the review page.</li>
+</ul>
+<h3 id="data-3"><a class="anchor" href="#data-3" aria-hidden="true">#</a>Data</h3>
+<p>The labels of a real book figure do not exist, so the data plan has three layers, in this order of importance:</p>
+<ol>
+<li><strong>Real figures from the author's books, labelled with the review page</strong> (below). This is the test set and the
+fine-tuning set. Start with 50 figures to measure the difficulty, aim for 300, stratified by book, by scan
+against photo, and by era. Everything is split <strong>by book</strong>, never by page or figure, or the same drawing style
+is in train and test. The corrected netlist and the symbol/wire positions from the review page are the labels.</li>
+<li><strong>Synthetic book-style images</strong> for pre-training, so the networks arrive at the real data already knowing symbols,
+text and wires. Sources: the author's ~295 EAGLE <code>.sch</code> files (exact labels for every stage) and open KiCad
+designs, drawn by a JS renderer (<code>tools/render-eagle.js</code>, sharing the drawing core of Case 5's <code>svg-render.js</code>),
+plus a random circuit generator for rare classes. The renderer has a <strong>book style</strong>: symbol sets of the era
+(zig-zag resistors, tube symbols, open terminals), line weight variation with a slight wobble, <strong>typeset fonts</strong>
+(a serif face, italic designators, subscripts, <code>Ω</code> and <code>µ</code>), and figure captions and arrows near the drawing.</li>
+<li><strong>A degradation pipeline</strong> applied on top, which is what makes synthetic look like a book: halftone and ink
+spread, paper texture and yellowing, show-through of the other page side, scan noise and lines, small rotation,
+perspective and lens blur for photos, shadows and uneven light, JPEG at several qualities, resolution from 100
+to 600 dpi, cropping. It is checked <strong>against real scans by eye with the author</strong> (a contact sheet of 50 real
+and 50 synthetic crops) and by a classifier trained to tell them apart, which should not do better than
+chance before pre-training is trusted.</li>
+</ol>
+<ul>
+<li>A hand-drawn circuit dataset (CGHD is one that exists, check its licence and labels) adds line-style variety.</li>
+<li><strong>Copyright</strong>: the book scans stay local. <code>data/schematics/</code> is git-ignored, the dataset manifest records the
+book and page only, and neither the scans nor weights trained on them are published without checking the books'
+rights. (This is a note to check, not legal advice.)</li>
+<li><strong>The labelling loop</strong> keeps the effort small: the synthetic-trained model proposes a netlist for a real figure,
+the author corrects it in the review page, the correction becomes a label, the model is fine-tuned, repeat. The
+first 50 figures are slow, later ones get faster as the model learns the books' style.</li>
+</ul>
+<h3 id="models"><a class="anchor" href="#models" aria-hidden="true">#</a>Models</h3>
+<ul>
+<li><strong>6a:</strong> a CenterNet- or RetinaNet-style detector with a <strong>pretrained ImageNet backbone</strong> (ResNet-18 sized, about 5
+to 10 M parameters; a pretrained backbone is more robust to scan and photo variation than one trained from scratch)
+and a rotation/mirror head, written with <code>torchvision</code> (YOLO-family <code>ultralytics</code> code is AGPL, avoid it). The figure
+is resized so a resistor body is at least 24 px; large figures are tiled with 25 % overlap and merged by NMS; the
+scale is estimated first (a quick pass, then the real one at the right scale), and test-time augmentation at two
+scales helps small symbols.</li>
+<li><strong>6b:</strong> a CRNN with CTC on text crops, about 1 to 2 M parameters, trained on rendered text in many typeset fonts
+(free labels) and on the real crops of the labelled figures, with a character set including <code>Ω µ k M u n p</code> and
+subscript handling; Tesseract is the baseline to beat. Decimal commas and the locale of the book matter
+(the language of the books is an open question).</li>
+<li><strong>6c:</strong> a small U-Net (about 2 M parameters), wire mask and junction map, trained with the degradation pipeline so
+gaps and smudges are in the data; Dice plus BCE on thin lines, focal loss on junctions.</li>
+<li><strong>Inference runs on <code>ort.so</code></strong> with <code>qjs-opencv</code> for the image work (the <code>u2netp-poc.js</code> pattern of this
+repository): convolutional nets on images are far too slow for pure JS. Everything from 6d on, the graph and the
+rules, is plain JS and runs in the same engines on Bun, Node and Deno.</li>
+</ul>
+<h3 id="losses-and-training"><a class="anchor" href="#losses-and-training" aria-hidden="true">#</a>Losses and training</h3>
+<ul>
+<li>6a: focal loss for the heat map, L1 for box size, CE for rotation and class; class balancing (resistors outnumber
+tubes 50 to 1) and copy-paste of rare symbols into other figures.</li>
+<li>6b: CTC loss. 6c: Dice plus BCE, focal for junctions.</li>
+<li><strong>Staged training</strong>: pre-train on synthetic with the full degradation, then fine-tune on the real labelled
+figures with a small learning rate and the same augmentation (real data is scarce, so it is oversampled and
+mixed with synthetic in each batch to avoid forgetting).</li>
+<li><strong>Consistency fine-tune</strong> on the end metric: cases where a wrong crossing or pin decision changes the netlist are
+over-sampled (hard negatives: crossings without dots, T-junctions at pins, parallel close wires).</li>
+</ul>
+<h3 id="evaluation-5"><a class="anchor" href="#evaluation-5" aria-hidden="true">#</a>Evaluation</h3>
+<ul>
+<li>The <strong>test set is real book figures</strong> held out by book, with scans and photos reported separately. Synthetic
+validation is only a sanity check, never the headline number.</li>
+<li>Stage metrics: 6a mAP at IoU 0.5 and rotation accuracy; 6b character and whole-string accuracy by class (designator,
+value, label); 6c wire IoU and junction F1; 6d pin position error in px.</li>
+<li><strong>Netlist metrics (the ones that matter)</strong>: match predicted to true components by class and position, then compare
+the set of (component, pin, net) triples as net-equivalence classes (a net may be named differently, so compare
+the partitions): pin-connection precision and recall, component F1, value accuracy, and the <strong>exact-netlist rate</strong>.</li>
+<li>Targets written down before training, to be revised after the first 50 real figures: on clean scans pin-connection
+F1 above 0.90 and fewer than five corrections per figure; on photos pin-connection F1 above 0.80. The first
+honest number is the baseline of the synthetic-only model on real figures, and the whole project is measured
+against how far the real fine-tuning moves it.</li>
+<li>An error report that attributes each wrong net to its stage (rectification, missed symbol, wrong rotation, broken
+wire, false junction, misread label), so work goes where the losses are.</li>
+</ul>
+<h3 id="review-page"><a class="anchor" href="#review-page" aria-hidden="true">#</a>Review page</h3>
+<p><code>tools/review-netlist.html</code>: the figure with the detections and the nets overlaid in colour, doubtful spots flagged,
+click to change a class, rotate a symbol, join or cut a wire, correct a value, mark a part as "value in the text".
+Save writes the corrected netlist and the positions, which are the labels for the real set, and the
+emit step exports SPICE/KiCad/EAGLE from it. This page is where the labelled real data comes from, so it is built
+before the networks (milestone 2).</p>
+<h3 id="milestones-5"><a class="anchor" href="#milestones-5" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li><strong>Corpus survey</strong>: list the books, count figures, scans against photos, eras and languages; pick 20 figures and
+label them by hand with the review page prototype to calibrate how hard the domain is.</li>
+<li><code>tools/review-netlist.html</code> (view, correct, save) and <code>tools/render-eagle.js</code>/<code>render-kicad.js</code> (sharing the
+drawing core with Case 5), with the label dumper per stage and a test that a rendered file's netlist matches the
+<code>.sch</code>'s own nets.</li>
+<li><strong>6e/6f on ground-truth inputs</strong> (true symbols, wires, text) must reproduce the netlist exactly: any failure is a
+code bug found before a network exists. Includes the dot/crossing conventions as a per-figure setting.</li>
+<li><strong>The degradation pipeline</strong> and the real-vs-synthetic contact sheet and classifier check; adjust until it
+passes.</li>
+<li>6-0 capture and rectification (figure finder, perspective, lighting, deskew, scale) on the real scans and
+photos, judged by eye and by the downstream metric.</li>
+<li>6c wire/junction extractor and the vectorization with gap bridging; 6a detector with rotation and scale
+estimation; 6d pin tables; 6b text reader. Pre-train on synthetic, record the baseline on real figures.</li>
+<li>The whole chain on <code>ort.so</code> and <code>qjs-opencv</code>: <code>tools/schematic-to-netlist.js page.jpg out.net</code>, the netlist
+metrics, the error report, latency per figure.</li>
+<li>The labelling loop to 300 real figures, fine-tuning rounds, the photo set.</li>
+<li>Emitters: SPICE, KiCad netlist, EAGLE <code>.scr</code> (round trip: figure, netlist, <code>.scr</code>, loaded in EAGLE).</li>
+</ol>
+<h3 id="risks-5"><a class="anchor" href="#risks-5" aria-hidden="true">#</a>Risks</h3>
+<p><strong>Domain gap</strong>: synthetic never fully matches a book (the contact sheet and the classifier check it, and real
+fine-tuning is the real fix, so the plan counts on labelling work). Print and capture: halftone and moire,
+show-through, thin lines lost in a bad scan, shadows and curvature in photos (curved pages near the spine are out of
+scope). Drawing conventions: a dot means connected in one book, a hop-over or no dot means not connected in an old
+one (a per-figure setting, ideally detected); buses and labels as the only link between parts; text touching wires;
+dashed lines for boxes; <strong>vintage symbol sets and tubes</strong> that no modern library has (add classes as the corpus
+demands); non-schematic figures in the same book (the figure classifier must reject graphs and block diagrams, or
+accept block diagrams as a different, easier output); multi-unit ICs and pin numbers that exist only in a datasheet;
+values in odd notation or only in the surrounding text; text in a language the OCR was not trained on; netlists
+that look plausible but are wrong (hence confidences, rule checks and the review page, never silent output);
+copyright of the scans. Out of scope at first: multi-sheet hierarchy, simulation of the circuit's behaviour, curved
+pages, whole pages with several figures handled automatically (the figure is cut out by hand or the finder).</p>
+<hr>
+<h2 id="case-7-composite-instruments-bred-by-a-ga-controlled-through-a-dnn-idea-recorded-2026-11-27"><a class="anchor" href="#case-7-composite-instruments-bred-by-a-ga-controlled-through-a-dnn-idea-recorded-2026-11-27" aria-hidden="true">#</a>Case 7: composite instruments bred by a GA, controlled through a DNN (idea, recorded 2026-11-27)</h2>
+<p>Idea only, nothing is built. It joins Case 4 (parameters from audio) with a search over instrument structure, and
+takes the control-surface idea from <code>qjs-sound/examples/morph-instrument.js</code>, which is a hand-made composite
+(two voices -&gt; PVA -&gt; PVMorph -&gt; PVTransp -&gt; PVBlur -&gt; PVS -&gt; echo) with 25 MIDI controllers.</p>
+<h3 id="building-blocks-that-exist-read-from-sourcesquickjsqjs-sounddocnative"><a class="anchor" href="#building-blocks-that-exist-read-from-sourcesquickjsqjs-sounddocnative" aria-hidden="true">#</a>Building blocks that exist (read from <code>~/Sources/quickjs/qjs-sound/doc/native/</code>)</h3>
+<ul>
+<li><strong><code>sndobj</code></strong> (<code>sndobj.md</code>): a pull graph. Every node is built with its input and optional modulator inputs
+(<code>Oscili(table, freq, amp, freqMod, ampMod)</code>, <code>Reson(freq, bw, input, freqMod, bwMod)</code>, `VDelay(..., timeMod,
+fdbMod, fwdMod, dirMod)<code>, </code>PVMorph(freq, amp, in1, in2, freqMod, ampMod)<code>), and the caller runs </code>.process()` on
+each node once per block <strong>in dependency order</strong>. Generators: <code>HarmTable</code>, <code>Oscili</code>, <code>Buzz</code>, <code>Randi</code>; effects:
+<code>ADSR</code>, <code>Reson</code>, <code>Comb</code>, <code>Allpass</code>, <code>VDelay</code>, <code>Gain</code>, <code>Mixer</code>; spectral: `PVA PVS PVMorph PVMix PVBlur PVTransp
+PVFilter PVMask`. A modulator input is an edge like any other, so FM, AM and filter modulation are wiring, not
+special cases. Not bound: <code>Pan</code>, the sinusoidal-analysis family.</li>
+<li><strong><code>stk</code></strong> (<code>stk.md</code>): sample-by-sample <code>tick()</code>. Generators (<code>SineWave Blit* Noise ADSR Granulate ...</code>), filters
+(<code>BiQuad Delay* Fir Iir ...</code>), effects (<code>Chorus Echo JCRev NRev PRCRev PitShift ...</code>), physical-model instruments
+(<code>Clarinet Flute Bowed Plucked ModalBar Mesh2D ...</code>) and the FM family (<code>Rhodey Wurley TubeBell ...</code>, operator
+ratios and gains by index). Known traps: <code>Guitar</code> gives NaN, <code>BandedWG</code> is nearly silent, <code>BlowBotl</code> can go NaN,
+<code>Sitar</code>/<code>Flute</code>/<code>Recorder</code> are silent without <code>noteOn</code>, <code>FreeVerb</code> is nondeterministic, <code>JCRev</code> must be ticked per
+sample on a mono buffer (see <a href="nn.html"><code>nn.md</code></a> "Quirks found").</li>
+<li><strong><code>labsound</code></strong>: a Web Audio graph (`OscillatorNode GainNode BiquadFilterNode DelayNode ConvolverNode
+WaveShaperNode DynamicsCompressorNode StereoPannerNode ConstantSourceNode AnalyserNode IIRFilterNode
+AudioBufferSourceNode<code>, </code>AudioParam<code>automation). **No page for it exists in</code>qjs-sound/doc/native/`** (only the
+binding source <code>quickjs-labsound.cpp</code>), so this list comes from the class names there; a doc page is a prerequisite
+before relying on it. Offline rendering has had bugs (the <code>labsound-functionnode-offline-silent</code> vendor test).</li>
+<li>The three libraries are independent graphs, but <code>morph-instrument.js</code> already mixes STK voices into SndObj through
+<code>SndObj.pushIn</code>, so a composite across two of them works at block level.</li>
+</ul>
+<h3 id="the-two-halves"><a class="anchor" href="#the-two-halves" aria-hidden="true">#</a>The two halves</h3>
+<ul>
+<li><strong>Breeding (GA).</strong> A genome is a patch graph: nodes <code>{type, params}</code> from a typed catalogue and edges `{from, to,
+slot}<code>where the slot is</code>input<code> or a named modulator (</code>freqMod<code>, </code>ampMod<code>, </code>bwMod`, ...). One neutral JSON form
+(like <code>stkpatch.json</code> for Case 4) is compiled by a backend into live objects and a block-order schedule
+(topological sort; a cycle is rejected). Operators: mutate a parameter, add/remove/rewire a node, swap a node for
+one of the same type class, crossover of sub-graphs with NEAT-style innovation numbers so that parents align.
+Constraints keep it valid: edge types (audio vs control), one output node, a cap on nodes, a catalogue that leaves
+out the broken classes above.</li>
+<li><strong>Control room (DNN).</strong> The evolved instrument has dozens of parameters; a model maps something playable onto them:
+<ol>
+<li><em>inverse model</em> (Case 4 generalised): target audio + pitch -&gt; parameters of this topology;</li>
+<li><em>macro decoder</em>: a small latent <code>z</code> (4 to 8 knobs, or CC lanes) -&gt; the full parameter vector, trained as the
+decoder of an autoencoder over rendered parameter sets, so each knob moves along a perceptual axis instead of
+one raw parameter (the morph instrument's "space macro" CC 1 is this by hand);</li>
+<li><em>conditioned control</em>: (pitch, velocity, CC, a style token) -&gt; parameters, so timbre follows the playing.</li>
+</ol>
+<p>Training needs a <strong>fixed topology</strong>: the DNN is trained per genome (or per genome family with switchable modules
+whose level 0 means off, as <code>stkpatch</code> does), after the GA has settled it. Data is free, as in Case 4.</p></li>
+</ul>
+<h3 id="fitness-what-the-ga-scores"><a class="anchor" href="#fitness-what-the-ga-scores" aria-hidden="true">#</a>Fitness (what the GA scores)</h3>
+<ul>
+<li><strong>Target match</strong>: the log-mel distance of <code>tools/eval-synth.js</code> against a target clip (Case 4's metric, 2.88 dB for
+the trained model, 5.69 for nearest neighbour, 21.65 for random, so the scale is known).</li>
+<li><strong>Novelty / quality-diversity</strong> (MAP-Elites or novelty search) over descriptors: spectral centroid, flatness,
+attack time, decay time, pitch stability. Breeds a varied bank instead of one optimum.</li>
+<li><strong>Interactive</strong>: the author rates or picks parents by ear; a few ratings per generation.</li>
+<li><strong>Sanity gate</strong> (always on): finite output, not silent, bounded level, no DC; a failed gate scores worst. The
+javascriptmusic probe does the same (peak, RMS, dominant frequency, centroid, or SILENT).</li>
+<li><strong>Cost</strong>: a patch render is about 0.1 s here (Case 4), so 100 genomes x 50 generations is about 10 min on one core
+and 1.5 min on eight; a <em>surrogate</em> (a net predicting the features from the parameters, run on <code>ort.so</code>) can screen
+genomes of one topology 100x faster than rendering, and the GA can search the macro decoder's latent space instead
+of the raw parameters. Case 4b (CMA-ES refinement from the model's guess) is the one-genome case of the same loop.</li>
+</ul>
+<h3 id="what-javascriptmusic-does-with-an-llm-read-2026-11-27-in-sourcesjavascriptmusic"><a class="anchor" href="#what-javascriptmusic-does-with-an-llm-read-2026-11-27-in-sourcesjavascriptmusic" aria-hidden="true">#</a>What javascriptmusic does with an LLM (read 2026-11-27 in <code>~/Sources/javascriptmusic</code>)</h3>
+<p>Studio agent, <code>tools/studio-agent/</code> and <code>wasmaudioworklet/studio-agent/</code>. Two providers share one prompt
+(<code>prompt.js</code>) and one tool list (<code>tools-def.js</code>):</p>
+<ul>
+<li><strong>Local Agent SDK</strong> (<code>server.mjs</code>, <code>@anthropic-ai/claude-agent-sdk</code>): Claude through the user's Claude Code
+subscription login (no API key). Model: unset means the Claude Code default; <code>STUDIO_AGENT_MODEL=sonnet|opus</code>
+overrides; <code>STUDIO_AGENT_SPECIALIST_MODEL</code> sets the instrument specialist's model separately (its README suggests a
+cheaper one as the first experiment).</li>
+<li><strong>NEAR AI serverless</strong> (<code>nearai-core.js</code>, OpenAI-compatible chat API, in-browser loop): default
+<code>deepseek-ai/DeepSeek-V4.1-Flash-1017</code>, chosen by a bench (comment in the file; passed of runs, cost per run of
+four tasks): Kimi K3 4/4 (1 run, 1.84), DeepSeek V4.1 Flash 6/8 (0.10), GLM-5.3-Flash 6/8 (0.06), Qwen3.6-35B-A3B
+2/8 (0.34, the previous default). The file warns that dated snapshots retire and the default once 400'd.</li>
+<li><strong>Producer + specialist</strong>: the producer holds the conversation, the song and <code>synth.ts</code> wiring, never writes
+instrument code, and delegates every sound to <code>design_instrument</code>, a fresh-context <strong>instrument specialist</strong> that
+writes a <strong>Faust</strong> <code>.dsp</code> (<code>write_faust</code>), which is transpiled to AssemblyScript (<code>faust2as</code>) and compiled to wasm.
+The <code>asc</code>/wasm path is the app's own synth, so the LLM writes DSP <strong>source text</strong>, not a parameter vector.</li>
+<li><strong>Measurement closes the loop</strong>: <code>probe_instrument</code> plays notes through the compiled wasm offline and returns peak,
+RMS, dominant frequency, centroid per note or SILENT; <code>compare.mjs</code> compares two instruments (level, YIN pitch,
+centroid, decay); <code>probe_mix</code> measures LUFS, true peak and bands; the first line the producer sees is a measured
+OK/FAILED, never the specialist's claim. A bench (<code>bench/run.mjs</code>, tasks with checks over MIDI events and probes)
+runs the real agents headless to compare models and prompt versions.</li>
+<li>It does <strong>not</strong> train or fine-tune anything: the LLM is used as is, with a long prompt, example instruments in the
+repo (<code>Read/Glob/Grep</code>) and the measurement tools.</li>
+</ul>
+<h3 id="how-the-llm-idea-fits-here"><a class="anchor" href="#how-the-llm-idea-fits-here" aria-hidden="true">#</a>How the LLM idea fits here</h3>
+<p>The LLM is a <em>mutation/crossover operator with taste</em>: given a text brief ("detuned warm bass, slow filter sweep"),
+it writes a patch-graph JSON from the catalogue, and the GA refines numerically; the sanity gate and the log-mel
+fitness are the probe. That seeds the population far better than random graphs. Pieces that port directly: tool
+verdicts that are measured, a task bench with checks, and a specialist with a narrow context. Local models can be a
+cheaper operator (the <code>ollama-repl</code> route in the tool-registry skill); not tried. The javascriptmusic instruments
+are Faust (a different engine), so nothing there runs in qjs; the idea is the architecture, not the code.</p>
+<h3 id="milestones-6"><a class="anchor" href="#milestones-6" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li>Doc page for the labsound binding, then the neutral patch-graph JSON, its schema and the catalogue per backend
+(sndobj first: the pull graph maps to a schedule most directly), with a render function and the sanity gate.</li>
+<li>A GA with parameter mutation only on one topology, fitness = log-mel distance to a target rendered from the same
+topology (the answer is known, so convergence is testable), then structural mutation and crossover.</li>
+<li>Quality-diversity bank: descriptors, MAP-Elites archive, listening page (the Case 6 review-page style).</li>
+<li>Macro decoder on the best genome (autoencoder over renders), exported to <code>.nnw</code>, CC lanes into it.</li>
+<li>LLM seeding from text briefs, measured the way the javascriptmusic bench does.</li>
+</ol>
+<h3 id="risks-and-open-questions"><a class="anchor" href="#risks-and-open-questions" aria-hidden="true">#</a>Risks and open questions</h3>
+<p>Nondeterministic or NaN nodes poison fitness (catalogue filter plus the gate); evaluation noise from noise sources
+(seed every <code>Noise</code>); structural crossover of unaligned graphs is mostly destructive without innovation numbers;
+the DNN only exists for a frozen topology, so the GA and the DNN are two stages, not one loop; a latent knob can be
+perceptually dead or non-monotonic, so check each axis by ear; parameter ambiguity (Case 4 risks) is worse in
+composites. Open: which backend first (sndobj or stk), the catalogue size, whether to use the Faust route of
+javascriptmusic for a richer node set, and how many human ratings the author will give per generation.</p>
+<hr>
+<h2 id="priority-and-dependencies"><a class="anchor" href="#priority-and-dependencies" aria-hidden="true">#</a>Priority and dependencies</h2>
+<ol>
+<li>Common groundwork items 1-3, and the speed measurement (TODO item 6).</li>
+<li><strong>Case 4</strong> (free data, full pipeline, immediate useful result) - in progress, see its status.</li>
+<li><strong>Case 2</strong> (reuses 4's rendering and feature tooling; produces tokens for Case 1).</li>
+<li><strong>Case 1</strong> (needs data from 2 for audio-derived material, or MIDI directly - can start in parallel once the
+event tokeniser exists, it does not depend on audio).</li>
+<li><strong>Case 3</strong> (measurement layer is independent and can be built any time; the model needs the fault-injection
+dataset and real labels, which take longest).</li>
+<li><strong>Case 5</strong> (independent of the audio cases; start with the 5b vectorizer on font pairs once Case 4 has proven
+the train/export/verify loop, and plan the ONNX KV-cache export because the model needs <code>ort.so</code>).</li>
+<li><strong>Case 6</strong> (schematic to netlist; shares the renderer core with Case 5, and its 6e/6f connectivity code needs no
+model, so it can start with milestones 1 to 3 at any time; the real figures and the review page come first, the
+networks only need the existing <code>u2netp</code>-style ORT plus <code>qjs-opencv</code> inference pattern, so they do not wait for
+Case 5).</li>
+<li><strong>Case 7</strong> (composite instruments, GA + DNN control room; idea only): needs Case 4's renderer and metric, a
+labsound doc page, and the neutral patch-graph JSON first.</li>
+</ol>
+<p>Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;
+which instruments the transcription of Case 2 should cover first; which DAW/plugin chain the Case 3 advice
+should be expressed for; which icon style or sets Case 5 targets and which licences the shipped model may use; for Case 6: which books (era, field: tube
+or transistor or digital), the language of their text, how many figures are available as scans against photos, whether
+the author wants to label real figures with the review page (the real labels decide the result), whether the
+<code>.sch</code> files may all be used as training data, and the symbol standard of the books (zig-zag or box resistors).</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/AM-DNN-CASES.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#common-groundwork-all-cases">Common groundwork (all cases)</a></li><li class="lvl2"><a href="#case-1-compose--jam--improvise-melody-or-accompaniment">Case 1: compose / jam / improvise (melody or accompaniment)</a></li><li class="lvl3"><a href="#goal">Goal</a></li><li class="lvl3"><a href="#sub-modes">Sub-modes</a></li><li class="lvl3"><a href="#data">Data</a></li><li class="lvl3"><a href="#representation">Representation</a></li><li class="lvl3"><a href="#model">Model</a></li><li class="lvl3"><a href="#inference-in-js">Inference in JS</a></li><li class="lvl3"><a href="#evaluation">Evaluation</a></li><li class="lvl3"><a href="#milestones">Milestones</a></li><li class="lvl3"><a href="#risks">Risks</a></li><li class="lvl2"><a href="#case-2-notes-into-arrangements-from-aubio-data">Case 2: notes into arrangements from aubio data</a></li><li class="lvl3"><a href="#goal-1">Goal</a></li><li class="lvl3"><a href="#stages-each-a-separate-small-model-so-each-can-be-tested-alone">Stages (each a separate small model so each can be tested alone)</a></li><li class="lvl3"><a href="#data-1">Data</a></li><li class="lvl3"><a href="#features-per-frame-hop-256-or-512-at-441-khz-same-in-training-and-inference">Features (per frame, hop 256 or 512 at 44.1 kHz, same in training and inference)</a></li><li class="lvl3"><a href="#model-2a">Model (2a)</a></li><li class="lvl3"><a href="#decoding-in-js">Decoding in JS</a></li><li class="lvl3"><a href="#evaluation-1">Evaluation</a></li><li class="lvl3"><a href="#milestones-1">Milestones</a></li><li class="lvl3"><a href="#risks-1">Risks</a></li><li class="lvl2"><a href="#case-3-mix-analysis-mud-phase-errors-dynamics-with-advice">Case 3: mix analysis (mud, phase errors, dynamics) with advice</a></li><li class="lvl3"><a href="#goal-2">Goal</a></li><li class="lvl3"><a href="#approach-measurement-first-model-second">Approach: measurement first, model second</a></li><li class="lvl3"><a href="#data-the-hard-part">Data (the hard part)</a></li><li class="lvl3"><a href="#features">Features</a></li><li class="lvl3"><a href="#model-1">Model</a></li><li class="lvl3"><a href="#advice-generation-js-rules-on-top-of-the-model">Advice generation (JS, rules on top of the model)</a></li><li class="lvl3"><a href="#evaluation-2">Evaluation</a></li><li class="lvl3"><a href="#milestones-2">Milestones</a></li><li class="lvl3"><a href="#risks-2">Risks</a></li><li class="lvl2"><a href="#case-4-learn-which-syntheffect-parameters-give-a-target-sound">Case 4: learn which synth/effect parameters give a target sound</a></li><li class="lvl3"><a href="#goal-3">Goal</a></li><li class="lvl3"><a href="#status-2026-11-27">Status (2026-11-27)</a></li><li class="lvl3"><a href="#why-this-comes-first">Why this comes first</a></li><li class="lvl3"><a href="#approach">Approach</a></li><li class="lvl3"><a href="#parameter-space">Parameter space</a></li><li class="lvl3"><a href="#data-generation">Data generation</a></li><li class="lvl3"><a href="#features-1">Features</a></li><li class="lvl3"><a href="#model-2">Model</a></li><li class="lvl3"><a href="#evaluation-3">Evaluation</a></li><li class="lvl3"><a href="#milestones-3">Milestones</a></li><li class="lvl3"><a href="#risks-3">Risks</a></li><li class="lvl2"><a href="#case-5-vector-graphics-icons-and-glyphs-as-svg-paths">Case 5: vector graphics (icons and glyphs as SVG paths)</a></li><li class="lvl3"><a href="#goal-4">Goal</a></li><li class="lvl3"><a href="#sub-modes-1">Sub-modes</a></li><li class="lvl3"><a href="#data-2">Data</a></li><li class="lvl3"><a href="#representation-1">Representation</a></li><li class="lvl3"><a href="#model-3">Model</a></li><li class="lvl3"><a href="#losses-and-the-render-feedback">Losses and the render feedback</a></li><li class="lvl3"><a href="#rendering-and-checks-in-js">Rendering and checks in JS</a></li><li class="lvl3"><a href="#evaluation-4">Evaluation</a></li><li class="lvl3"><a href="#milestones-4">Milestones</a></li><li class="lvl3"><a href="#risks-4">Risks</a></li><li class="lvl2"><a href="#case-6-schematic-image-to-netlist-from-book-scans-and-photos">Case 6: schematic image to netlist (from book scans and photos)</a></li><li class="lvl3"><a href="#goal-5">Goal</a></li><li class="lvl3"><a href="#the-pipeline">The pipeline</a></li><li class="lvl3"><a href="#data-3">Data</a></li><li class="lvl3"><a href="#models">Models</a></li><li class="lvl3"><a href="#losses-and-training">Losses and training</a></li><li class="lvl3"><a href="#evaluation-5">Evaluation</a></li><li class="lvl3"><a href="#review-page">Review page</a></li><li class="lvl3"><a href="#milestones-5">Milestones</a></li><li class="lvl3"><a href="#risks-5">Risks</a></li><li class="lvl2"><a href="#case-7-composite-instruments-bred-by-a-ga-controlled-through-a-dnn-idea-recorded-2026-11-27">Case 7: composite instruments bred by a GA, controlled through a DNN (idea, recorded 2026-11-27)</a></li><li class="lvl3"><a href="#building-blocks-that-exist-read-from-sourcesquickjsqjs-sounddocnative">Building blocks that exist (read from ~/Sources/quickjs/qjs-sound/doc/native/)</a></li><li class="lvl3"><a href="#the-two-halves">The two halves</a></li><li class="lvl3"><a href="#fitness-what-the-ga-scores">Fitness (what the GA scores)</a></li><li class="lvl3"><a href="#what-javascriptmusic-does-with-an-llm-read-2026-11-27-in-sourcesjavascriptmusic">What javascriptmusic does with an LLM (read 2026-11-27 in ~/Sources/javascriptmusic)</a></li><li class="lvl3"><a href="#how-the-llm-idea-fits-here">How the LLM idea fits here</a></li><li class="lvl3"><a href="#milestones-6">Milestones</a></li><li class="lvl3"><a href="#risks-and-open-questions">Risks and open questions</a></li><li class="lvl2"><a href="#priority-and-dependencies">Priority and dependencies</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

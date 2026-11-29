@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>lab: a playground for ONNX models — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="../guide.html">Guide</a>
+    <a href="../docs/lab.html">Lab</a>
+    <a href="../docs/ort.html">API</a>
+    <a href="../examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html" class="here">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html">Train in PyTorch, run in JS</a></li><li><a href="cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="lab-a-playground-for-onnx-models"><a class="anchor" href="#lab-a-playground-for-onnx-models" aria-hidden="true">#</a>lab: a playground for ONNX models</h1>
+<p>New to this? <a href="../guide.html"><code>GUIDE.md</code></a> walks through it step by step; this page is the reference.</p>
+<p>Search the Hugging Face Hub, download a model, inspect it, run it on an image or a sound and look at the result,
+from the REPL or from a script. Quickjs only (OpenCV, sndfile, samplerate, ort).</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">qjsm</span> <span class="t-op">-i</span> <span class="t-id">lab</span>/<span class="t-id">lab.js</span>            <span class="t-cm"># REPL, helpers are globals, help() lists them</span>
+<span class="t-id">qjsm</span> <span class="t-id">lab</span>/<span class="t-id">lab.js</span> <span class="t-id">script.js</span>     <span class="t-cm"># a script with the same globals</span>
+<span class="t-id">qjsm</span> <span class="t-id">tools</span>/<span class="t-id">hf-search.js</span> <span class="t-op">--help</span>
+<span class="t-id">qjsm</span> <span class="t-id">lab</span>/<span class="t-id">ort-shell.js</span>        <span class="t-cm"># search shell with .directives, .help inside</span></code></pre></div>
+<p><code>QUICKJS_MODULE_PATH</code> must hold the build directory, the <code>.so</code> directory and <code>/usr/local/lib/quickjs</code> (it holds
+<code>fetch.js</code>; setting the variable replaces the default path).</p>
+<h2 id="a-session"><a class="anchor" href="#a-session" aria-hidden="true">#</a>A session</h2>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">await</span> <span class="t-fn">find</span>(<span class="t-str">'classifier'</span>, { <span class="t-id">task</span><span class="t-op">:</span> <span class="t-str">'image-classification'</span>, <span class="t-id">fp32</span><span class="t-op">:</span> <span class="t-atom">true</span>, <span class="t-id">maxMb</span><span class="t-op">:</span> <span class="t-num">50</span> })
+<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-kw">await</span> <span class="t-fn">fetchModel</span>(<span class="t-str">'docling-project/DocumentFigureClassifier-v2.5'</span>)   <span class="t-cm">// models/&lt;owner&gt;--&lt;name&gt;/</span>
+<span class="t-fn">info</span>(<span class="t-id">m</span>)                      <span class="t-cm">// inputs, outputs, labels from config.json</span>
+<span class="t-fn">probe</span>(<span class="t-id">m</span>)                     <span class="t-cm">// zero input run, timing, output statistics</span>
+<span class="t-id">tasks</span>.<span class="t-fn">classify</span>(<span class="t-id">m</span>, <span class="t-str">'a.jpg'</span>)   <span class="t-cm">// [{ label, index, p }]</span>
+<span class="t-id">r</span> <span class="t-op">=</span> <span class="t-id">tasks</span>.<span class="t-fn">segment</span>(<span class="t-id">u2netp</span>, <span class="t-str">'a.jpg'</span>); <span class="t-id">image</span>.<span class="t-fn">show</span>(<span class="t-id">r</span>.<span class="t-prop">overlay</span>)</code></pre></div>
+<h2 id="modules-lab"><a class="anchor" href="#modules-lab" aria-hidden="true">#</a>Modules (<code>lab/</code>)</h2>
+<div class="tablewrap"><table><thead><tr><th>File</th><th>Content</th></tr></thead><tbody><tr><td><code>ort-shell.js</code></td><td><code>search(o)</code>, <code>files(id)</code>, <code>describe(id)</code>, <code>download(id, o)</code>; data only, no printing. <code>o.audio</code> and <code>o.music</code> search the audio tasks. <code>download</code> also fetches <code>config.json</code>, <code>preprocessor_config.json</code> and <code>&lt;file&gt;_data</code>.</td></tr><tr><td><code>image.js</code></td><td><code>load</code>, <code>save</code>, <code>show</code> (PNG into <code>$LAB_OUT</code>, default <code>out/lab</code>, opened with <code>$LAB_VIEWER</code>, default <code>xdg-open</code>), <code>toBlob(img, { size, mean, std, scale, rgb, layout })</code>, <code>plane</code>, <code>overlay</code>.</td></tr><tr><td><code>audio.js</code></td><td><code>loadMono(file, rate)</code>, <code>saveWav(file, data, rate)</code>, <code>info(file)</code> (container, sample format, channels, rate, length), <code>convert(in, out, { rate, mono, from, seconds, float })</code> (output format from the extension: wav, flac, ogg, opus, aiff, w64, caf). sndfile and samplerate from qjs-sound.</td></tr><tr><td><code>model.js</code></td><td><code>Model</code>: <code>inputs</code>, <code>outputs</code>, <code>labels</code>, <code>describe()</code>, <code>fakeInputs(o)</code>, <code>run(feed, repeat)</code>, <code>summarize(outputs)</code>; <code>stats</code>, <code>topK</code>, <code>softmax</code>.</td></tr><tr><td><code>trace.js</code></td><td><code>trace(mask, w, h, o)</code>: outlines of a probability map (threshold) or a label map (<code>labels: true</code>, one colour per label) as SVG paths: <code>findContours</code>, <code>approxPolyDP</code>, optional Bézier smoothing, holes as sub paths with <code>fill-rule: evenodd</code>, half-pixel correction so the outline sits at the pixel edge. <code>{ size: [W, H] }</code> resizes a probability map to the image first. Returns <code>{ paths: [{ d, area, label, polygons }], svg({ fill, opacity, href, stroke }) }</code>; <code>saveSvg(file, svg)</code>.</td></tr><tr><td><code>tasks.js</code></td><td><code>classify</code>, <code>segment</code>, <code>classifyAudio</code>, <code>vectorize</code> (segment, then trace at the image's size). Layout and size come from the model's input, mean and std from <code>preprocessor_config.json</code>, else ImageNet; any of them can be passed in the options.</td></tr></tbody></table></div>
+<p>Float16 models cannot be fed yet (no float16 tensor), <code>--fp32</code> and <code>{ fp32: true }</code> leave them out.
+Tests: <code>tests/lab-test.js</code> (offline).</p>
+<h2 id="the-shell-ort-shelljs"><a class="anchor" href="#the-shell-ort-shelljs" aria-hidden="true">#</a>The shell (<code>ort-shell.js</code>)</h2>
+<p><code>qjsm lab/ort-shell.js</code> starts (installed: <code>ort-shell</code>) a line shell: <code>.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]</code>
+(text without a dot is a search too), <code>.list</code>, <code>.files ID|N</code>, <code>.describe ID|N</code>, <code>.download ID|N [FILE]</code>,
+<code>.sound FILE</code>, <code>.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]</code>, <code>.classify FILE [MODEL] [--offset S] [--seconds S]</code> (sound files through sndfile, loaded on first use; the model defaults to the last download), <code>.source FILE</code>, <code>.set NAME VALUE</code> (defaults such as fp32, limit, out), <code>.help [DIRECTIVE]</code>, <code>.quit</code>. Hits are numbered and a number
+stands for the id in later directives. Piped input works. Tab completes directive names, after <code>.source</code> the example
+scripts (the installed ones too) and paths relative to the current directory, after <code>.sound</code>, <code>.convert</code> and
+<code>.classify</code> paths; a second Tab lists the candidates.</p>
+<h2 id="audio"><a class="anchor" href="#audio" aria-hidden="true">#</a>Audio</h2>
+<p><code>tasks.classifyAudio(m, file, { offset, seconds, top })</code> was checked with <code>mispeech/ced-tiny</code> (AudioSet tagger, 527
+labels, 6 MB, waveform input at 16 kHz): two WAV tracks came out as Music (0.75, 0.91) and a login chime as
+Music / Electric piano. The scores are the model's sigmoid outputs (multi-label), not a distribution.</p>
+<h2 id="contours-and-vector-output"><a class="anchor" href="#contours-and-vector-output" aria-hidden="true">#</a>Contours and vector output</h2>
+<p>Models that give a mask or an edge map (<code>u2netp</code>, SAM variants, <code>opencv/edge_detection_dexined</code>, ...) plus <code>trace</code>
+is the vectorization route: `r = tasks.vectorize(m, 'a.jpg', { smooth: true, epsilon: 2, minArea: 100 });
+saveSvg('out/lab/a.svg', r.traced.svg({ fill: '#e33', opacity: 0.6, href: 'file:///path/a.jpg' }))`.
+An edge map is thresholded like any probability map but gives thin outlines; thin them first (skeleton) if you want
+centre lines instead of filled shapes. <code>tests/trace-test.js</code> checks area, holes, scaling and labels on synthetic masks.</p>
+<h2 id="scripts-for-the-shell"><a class="anchor" href="#scripts-for-the-shell" aria-hidden="true">#</a>Scripts for the shell</h2>
+<p><code>.source NAME</code> runs the directives of a file, one per line, <code>#</code> starts a comment, it stops at the first error and the
+lines are echoed. A bare NAME is looked up in <code>lab/hf-scripts/</code> (with or without <code>.hf</code>). <code>qjsm lab/ort-shell.js source NAME</code>
+runs one without the interactive shell (exit status 1 after an error). Examples in <code>lab/hf-scripts/</code>:</p>
+<div class="tablewrap"><table><thead><tr><th>Script</th><th>What it does</th></tr></thead><tbody><tr><td><code>music.hf</code></td><td>models tagged music, text-to-audio and audio-to-audio, fp32 only, up to 200 MB</td></tr><tr><td><code>audio-taggers.hf</code></td><td>small audio classifiers and AudioSet taggers</td></tr><tr><td><code>edge-detection.hf</code></td><td>edge, line art, mask and salient-object models for <code>lab/trace.js</code></td></tr><tr><td><code>image-models.hf</code></td><td>small image classification, segmentation, depth and detection models</td></tr><tr><td><code>try-ced-tiny.hf</code></td><td>sound directives and the Hub together: <code>.sound</code>, <code>.convert</code> to a 16 kHz excerpt, <code>.download mispeech/ced-tiny</code>, <code>.classify</code></td></tr></tbody></table></div>
+<h2 id="your-own-models-labminejs-labminejson"><a class="anchor" href="#your-own-models-labminejs-labminejson" aria-hidden="true">#</a>Your own models (<code>lab/mine.js</code>, <code>lab/mine.json</code>)</h2>
+<p>The registry <code>lab/mine.json</code> lists the models you train yourself: the weights file and the steps that make and use
+it. A step is a shell command run from the project root, <code>{args}</code> is replaced by what you type after the step
+name; <code>"background": true</code> steps (dataset, train, eval) run detached, log to <code>out/lab/jobs/&lt;name&gt;.&lt;step&gt;.log</code>
+and can be followed and stopped. <code>synth-params</code> (Case 4) is registered; adding another is <code>.register</code>.</p>
+<div class="tablewrap"><table><thead><tr><th>Directive</th><th>Does</th></tr></thead><tbody><tr><td><code>.mine</code></td><td>the registered models: weights, size, age, steps, running jobs</td></tr><tr><td><code>.train NAME [args]</code></td><td>the train step in the background</td></tr><tr><td><code>.run NAME STEP [args]</code></td><td>any step; <code>.use NAME [args]</code> is the use step in front</td></tr><tr><td><code>.jobs</code>, <code>.log NAME STEP [N]</code>, <code>.stop NAME STEP</code></td><td>follow and end background steps</td></tr><tr><td><code>.inspect NAME</code></td><td>tensors and meta of an <code>.nnw</code>, inputs and outputs of an <code>.onnx</code> (an <code>.onnx</code> also becomes the model of <code>.classify</code>)</td></tr><tr><td><code>.register NAME weights=PATH description="..." train+="CMD" use="CMD"</code></td><td>add or change an entry (<code>STEP=CMD</code> in front, <code>STEP+=CMD</code> in the background); <code>.forget NAME</code> removes it</td></tr></tbody></table></div>
+<div class="codeblock"><pre><code>.mine
+.train synth-params --epochs 5
+.log synth-params train
+.use synth-params cello.wav --refine 200</code></pre></div></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/lab.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#a-session">A session</a></li><li class="lvl2"><a href="#modules-lab">Modules (lab/)</a></li><li class="lvl2"><a href="#the-shell-ort-shelljs">The shell (ort-shell.js)</a></li><li class="lvl2"><a href="#audio">Audio</a></li><li class="lvl2"><a href="#contours-and-vector-output">Contours and vector output</a></li><li class="lvl2"><a href="#scripts-for-the-shell">Scripts for the shell</a></li><li class="lvl2"><a href="#your-own-models-labminejs-labminejson">Your own models (lab/mine.js, lab/mine.json)</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

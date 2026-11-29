@@ -1,0 +1,124 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>nn/ - models trained in PyTorch, run in JS — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="../assets/base.css">
+<link rel="stylesheet" href="../assets/theme.css">
+<link rel="icon" href="../assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="../">
+<header class="topbar">
+  <a class="brand" href="../index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="../guide.html">Guide</a>
+    <a href="../docs/lab.html">Lab</a>
+    <a href="../docs/ort.html">API</a>
+    <a href="../examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="../getting-started.html">Getting started</a></li><li><a href="../guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="nn.html" class="here">Train in PyTorch, run in JS</a></li><li><a href="cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="../examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="nn---models-trained-in-pytorch-run-in-js"><a class="anchor" href="#nn---models-trained-in-pytorch-run-in-js" aria-hidden="true">#</a>nn/ - models trained in PyTorch, run in JS</h1>
+<p>The plan and the use cases are in <a href="cases.html"><code>AM-DNN-CASES.md</code></a>. The rule: <strong>train in PyTorch, export one
+file, run it with no native code</strong> (<code>nn/nn.js</code>, qjsm, Node, Bun, Deno) when the model is small, and with
+<a href="ort.html"><code>ort.so</code></a> when it is not.</p>
+<h2 id="layout"><a class="anchor" href="#layout" aria-hidden="true">#</a>Layout</h2>
+<div class="tablewrap"><table><thead><tr><th>Path</th><th>What</th></tr></thead><tbody><tr><td><code>nn/nn.js</code></td><td>The layers (below), the <code>.nnw</code> loader, <code>sample</code>, <code>argmax</code>. Pure JS, no runtime imports.</td></tr><tr><td><code>nn/export.py</code></td><td><code>write_nnw(path, state_dict, meta)</code>. Needs numpy only (torch tensors are accepted).</td></tr><tr><td><code>nn/nnw.py</code></td><td><code>read_nnw(path)</code>: <code>(meta, {name: ndarray})</code>, memory-mapped.</td></tr><tr><td><code>nn/features.js</code></td><td>Log-mel front end (radix-2 FFT, real FFT in one half-size transform, mel filterbank). The one definition used for training and inference, never ported to Python.</td></tr><tr><td><code>nn/synths/stkpatch.js</code>, <code>stkpatch.json</code></td><td>The STK patch of Case 4 (<code>render(values, midi, spec)</code>) and its parameter spec. qjsm only (needs the <code>stk</code> module).</td></tr><tr><td><code>nn/synths/params.js</code></td><td><code>denormalize</code>, <code>normalize</code>, seeded <code>rng</code>, <code>sampleLabels</code> for a spec.</td></tr><tr><td><code>nn/models/synth-params.js</code></td><td><code>SynthParams.load(buffer).predict(mel, midi)</code>: JS inference of the Case 4 model.</td></tr><tr><td><code>tools/render-dataset.js</code></td><td>Renders random patches and writes features, labels and pitch as <code>.nnw</code>.</td></tr><tr><td><code>train/synth-params.py</code></td><td>The PyTorch trainer of Case 4 (conv + MLP), writes the model and a <code>.check.nnw</code>.</td></tr><tr><td><code>tools/eval-synth.js</code></td><td>Renders truth, model, nearest-neighbour and random labels for the test notes and prints the log-mel L1 distance to the target.</td></tr><tr><td><code>tools/match-synth.js</code></td><td><code>target.wav</code> -&gt; note, features, parameters, rendering (<code>match.wav</code>) and the distance; <code>--midi</code>, <code>--gain</code>, <code>--peak</code>.</td></tr><tr><td><code>nn/synths/refine.js</code></td><td>Case 4b: separable CMA-ES around a parameter guess, <code>refine({ spec, start, evaluate, evals })</code>; the renderer comes in through <code>evaluate</code>.</td></tr><tr><td><code>tests/refine-test.js</code></td><td>The search on toy targets (distance falls, right choice, box, budget, determinism, exact zero).</td></tr><tr><td><code>tests/nn-test.js</code></td><td>Every layer against numpy references (<code>tests/nn/make-fixtures.py</code> writes <code>tests/nn/nn-test.nnw</code>).</td></tr><tr><td><code>tests/nn-features-test.js</code></td><td>FFT against a DFT, the mel band of a sine, the label roundtrip.</td></tr><tr><td><code>tests/synth-params-test.js</code></td><td>JS inference against the PyTorch outputs stored next to the model.</td></tr></tbody></table></div>
+<h2 id="the-nnw-file"><a class="anchor" href="#the-nnw-file" aria-hidden="true">#</a>The <code>.nnw</code> file</h2>
+<p>All integers little endian. <code>"NNW1"</code>, <code>uint32</code> header length, a JSON header padded with spaces to a multiple of 4,
+then float32 data with every tensor on a 4-byte boundary. The header is
+<code>{ "meta": {...}, "tensors": { name: { "shape": [...], "offset": bytes } } }</code>, offsets from the start of the blob.
+<code>meta</code> carries everything the JS side must not hard-code: the feature config, the parameter spec, normalisation
+(means and stds are tensors), vocabularies. Datasets use the same format (<code>features</code>, <code>labels</code>, <code>midi</code>).</p>
+<div class="codeblock" data-lang="python"><pre><code class="language-python">from export import write_nnw
+write_nnw('model.nnw', model.state_dict(), meta={'hidden': 64})</code></pre></div>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">nn</span> <span class="t-kw">from</span> <span class="t-str">'./nn/nn.js'</span>;
+<span class="t-kw">const</span> <span class="t-id">w</span> <span class="t-op">=</span> <span class="t-id">nn</span>.<span class="t-fn">loadWeights</span>(<span class="t-id">buffer</span>);                    <span class="t-cm">// buffer: ArrayBuffer of the file</span>
+<span class="t-kw">const</span> <span class="t-id">gru</span> <span class="t-op">=</span> <span class="t-id">nn</span>.<span class="t-type">Recurrent</span>.<span class="t-kw">from</span>(<span class="t-id">w</span>, <span class="t-str">'rnn'</span>, <span class="t-str">'gru'</span>, { <span class="t-id">bidirectional</span><span class="t-op">:</span> <span class="t-atom">true</span> });
+<span class="t-kw">const</span> { <span class="t-id">y</span>, <span class="t-id">state</span> } <span class="t-op">=</span> <span class="t-id">gru</span>.<span class="t-fn">forward</span>(<span class="t-id">frames</span>);            <span class="t-cm">// frames: Float32Array [T * in]</span></code></pre></div>
+<h2 id="layers"><a class="anchor" href="#layers" aria-hidden="true">#</a>Layers</h2>
+<p>All take the PyTorch parameter layout, so a <code>state_dict</code> loads without reshaping; batch is always 1 and a
+sequence is <code>[T, features]</code> row-major.</p>
+<div class="tablewrap"><table><thead><tr><th>Layer</th><th>Notes</th></tr></thead><tbody><tr><td><code>Linear.from(w, prefix)</code></td><td><code>forward(x, rows)</code>, <code>weight</code> <code>[out, in]</code>.</td></tr><tr><td><code>Embedding.from</code></td><td><code>forward(ids)</code>, throws <code>RangeError</code> for an id out of range.</td></tr><tr><td><code>LayerNorm.from</code></td><td><code>eps</code> argument, default 1e-5.</td></tr><tr><td><code>Conv1d.from(w, prefix, {stride, padding, dilation})</code></td><td>input <code>[T, inCh]</code>, weight <code>[outCh, inCh, k]</code>.</td></tr><tr><td><code>Recurrent.from(w, prefix, 'gru' | 'lstm', {bidirectional})</code></td><td>torch gate order (r,z,n and i,f,g,o), several layers, <code>forward(x, state)</code> continues from <code>state</code> (<code>initialState()</code>), which is how a realtime loop steps frame by frame.</td></tr><tr><td><code>apply(x, 'relu' | 'tanh' | 'sigmoid' | 'silu' | 'gelu')</code>, <code>softmax(x, out, temperature)</code>, <code>sample(logits, {temperature, topK, rng})</code>, <code>argmax</code></td><td></td></tr></tbody></table></div>
+<p>Not there yet: attention. Case 5 needs it, and runs on <code>ort.so</code> instead.</p>
+<h2 id="speed-measured-2026-11-26"><a class="anchor" href="#speed-measured-2026-11-26" aria-hidden="true">#</a>Speed (measured 2026-11-26)</h2>
+<p>This <code>qjsm</code> runs about 7 M simple loop iterations per second, so a model costs roughly what its multiply-adds say
+at a few M per second: the 360 k-parameter conv model of Case 4 (about 2.3 M MAC) took 1.7 s per inference while the
+machine was busy rendering. Pure JS is fine for features, small MLPs and a single GRU step; a transformer or a conv net
+on images belongs on <code>ort.so</code>.</p>
+<h2 id="case-4-workflow"><a class="anchor" href="#case-4-workflow" aria-hidden="true">#</a>Case 4 workflow</h2>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-kw">export</span> <span class="t-id">QUICKJS_MODULE_PATH</span>=/<span class="t-id">usr</span>/<span class="t-kw">local</span>/<span class="t-id">lib</span>/<span class="t-id">x86_64-linux-gnu</span>/<span class="t-id">quickjs</span>
+<span class="t-kw">for</span> <span class="t-id">s</span> <span class="t-kw">in</span> <span class="t-num">1</span> <span class="t-num">2</span> <span class="t-num">3</span> <span class="t-num">4</span> <span class="t-num">5</span> <span class="t-num">6</span> <span class="t-num">7</span> <span class="t-num">8</span>; <span class="t-kw">do</span> <span class="t-id">qjsm</span> <span class="t-id">tools</span>/<span class="t-id">render-dataset.js</span> <span class="t-id">data</span>/<span class="t-id">synth</span>/<span class="t-id">train</span>-<span class="t-var">$s</span>.<span class="t-id">nnw</span> <span class="t-num">6000</span> <span class="t-var">$s</span> &amp; <span class="t-kw">done</span>   <span class="t-cm"># 6000 examples each</span>
+<span class="t-id">qjsm</span> <span class="t-id">tools</span>/<span class="t-id">render-dataset.js</span> <span class="t-id">data</span>/<span class="t-id">synth</span>/<span class="t-id">val.nnw</span> <span class="t-num">2000</span> <span class="t-num">100</span>
+<span class="t-id">qjsm</span> <span class="t-id">tools</span>/<span class="t-id">render-dataset.js</span> <span class="t-id">data</span>/<span class="t-id">synth</span>/<span class="t-id">test.nnw</span> <span class="t-num">300</span> <span class="t-num">101</span>
+~/.<span class="t-id">venvs</span>/<span class="t-id">audio-ml</span>/<span class="t-id">bin</span>/<span class="t-id">python</span> <span class="t-id">train</span>/<span class="t-id">synth-params.py</span> <span class="t-id">data</span>/<span class="t-id">synth</span> <span class="t-id">out</span>/<span class="t-id">synth-params.nnw</span> <span class="t-op">--epochs</span> <span class="t-num">60</span>
+<span class="t-id">qjsm</span> <span class="t-id">tests</span>/<span class="t-id">synth-params-test.js</span> <span class="t-id">out</span>/<span class="t-id">synth-params.nnw</span>
+<span class="t-id">qjsm</span> <span class="t-id">tools</span>/<span class="t-id">eval-synth.js</span> <span class="t-id">out</span>/<span class="t-id">synth-params.nnw</span> <span class="t-id">data</span>/<span class="t-id">synth</span>/<span class="t-id">test.nnw</span> <span class="t-num">300</span>   <span class="t-cm"># about 15 min, 10 notes take 30 s</span></code></pre></div>
+<p>Measured on the 300 test notes: model 2.88 dB, nearest neighbour 5.69, random 21.65 (truth 0.000), see
+<code>AM-DNN-CASES.md</code> Case 4.</p>
+<p>Matching a recording: <code>qjsm tools/match-synth.js take.wav --out match.wav --json params.json</code>. The pitch comes from aubio
+<code>yinfft</code> (the median of the confident frames in the first 0.6 s), <code>--midi N</code> overrides it. Levels are absolute in the
+features and the training peaks run from -28 to +1 dBFS, so a recording at another level matches worse: <code>--peak -9</code>
+scales it to the training median. <code>--random N</code> also prints the distances of N random patches and <code>--diff</code> shows where the
+rendering departs from the target (mean dB per time quarter and band quarter).</p>
+<p>First real test (2026-11-28, LabSound's <code>cello_pluck_*.wav</code>, 44.1 kHz stereo, notes 49 to 69): log-mel distance 3.9 to
+5.9 dB for the three higher notes (median of 60 random patches 25 to 27 dB, best of 60 about 8.5), but 9.9 and 11.0 dB
+for the two lowest, worse than the best random patch; the rendering is 12 to 20 dB too loud in the middle bands all
+along the note (a brighter sound than the cello). The names of those files are an octave below the pitch aubio reads.</p>
+<p>With <code>--refine 480</code> (473 renders, about 3 min per note, five in parallel) the same notes reach 2.92, 2.92, 2.42, 4.22
+and 4.66 dB (notes 69, 64, 59, 54, 49; from 4.45, 5.96, 3.89, 9.91, 11.04). So the patch can get close to a plucked
+cello and the weak part is the model's guess outside its training distribution, not the patch. The search works
+by CMA-ES in the 0..1 label space, clamped (so a module can switch off at an exact 0), with the filter type tried at
+every value first and again at the end. A render plus its features costs about 0.4 s here.</p>
+<p><code>data/</code> and <code>out/</code> are git-ignored. The venv <code>~/.venvs/audio-ml</code> has PyTorch with CUDA and numpy.</p>
+<h2 id="quirks-found"><a class="anchor" href="#quirks-found" aria-hidden="true">#</a>Quirks found</h2>
+<ul>
+<li><code>stk</code> reverbs: <code>FreeVerb</code> renders differently on every call (uninitialised state) and <code>JCRev.tick(frames)</code> on a mono
+<code>StkFrames</code> gives garbage (NaN, hundreds of dB). The patch ticks <code>JCRev</code> per sample (it returns <code>[left, right]</code>)
+and <code>render()</code> throws on a non-finite sample. Both are qjs-sound matters, not fixed here.</li>
+<li><code>qjsm</code>'s <code>os.seek(fd, 0, os.SEEK_END)</code> returned 0 here; the tests read files with <code>std.open</code>, <code>seek</code>, <code>tell</code>.</li>
+</ul></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/nn.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#layout">Layout</a></li><li class="lvl2"><a href="#the-nnw-file">The .nnw file</a></li><li class="lvl2"><a href="#layers">Layers</a></li><li class="lvl2"><a href="#speed-measured-2026-11-26">Speed (measured 2026-11-26)</a></li><li class="lvl2"><a href="#case-4-workflow">Case 4 workflow</a></li><li class="lvl2"><a href="#quirks-found">Quirks found</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

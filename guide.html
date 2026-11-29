@@ -1,0 +1,372 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>qjs-ort guide for newcomers — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="guide.html">Guide</a>
+    <a href="docs/lab.html">Lab</a>
+    <a href="docs/ort.html">API</a>
+    <a href="examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="guide.html" class="here">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="docs/lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="docs/ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="docs/nn.html">Train in PyTorch, run in JS</a></li><li><a href="docs/cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="examples.html">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="qjs-ort-guide-for-newcomers"><a class="anchor" href="#qjs-ort-guide-for-newcomers" aria-hidden="true">#</a>qjs-ort guide for newcomers</h1>
+<p>This guide takes you from "what is an ONNX model" to finding models on Hugging Face, running them on pictures and
+sound, turning masks into vector paths, and training models of your own. Every command here was run on this machine
+unless the text says <strong>not tried</strong>. The reference pages are <a href="docs/ort.html"><code>native/ort.md</code></a> (the API),
+<a href="docs/lab.html"><code>lab.md</code></a> (the playground) and <a href="docs/nn.html"><code>nn.md</code></a> (your own trained models); this guide is the walk-through
+that ties them together.</p>
+<p>Contents</p>
+<ol>
+<li><a href="#1-the-idea-in-five-minutes">The idea in five minutes</a></li>
+<li><a href="#2-set-it-up">Set it up</a></li>
+<li><a href="#3-your-first-model-by-hand">Your first model, by hand</a></li>
+<li><a href="#4-the-shell-find-download-run-look">The shell: find, download, run, look</a></li>
+<li><a href="#5-pictures">Pictures</a></li>
+<li><a href="#6-contours-and-vector-paths">Contours and vector paths</a></li>
+<li><a href="#7-sound-and-music">Sound and music</a></li>
+<li><a href="#8-composing-music-and-getting-midi">Composing music and getting MIDI</a></li>
+<li><a href="#9-train-your-own-models">Train your own models</a></li>
+<li><a href="#10-choosing-a-model">Choosing a model</a></li>
+<li><a href="#11-speed-threads-other-machines">Speed, threads, other machines</a></li>
+<li><a href="#12-when-something-goes-wrong">When something goes wrong</a></li>
+<li><a href="#13-glossary">Glossary</a></li>
+<li><a href="#14-where-to-go-next">Where to go next</a></li>
+</ol>
+<h2 id="1-the-idea-in-five-minutes"><a class="anchor" href="#1-the-idea-in-five-minutes" aria-hidden="true">#</a>1. The idea in five minutes</h2>
+<p>A <strong>neural network model</strong> is a recipe plus a pile of numbers (the <em>weights</em>) that someone found by training. You feed
+it numbers, it computes, numbers come out. What the numbers mean depends on the model: pixels in and "this is a
+cat" out, a sound in and a list of tags out, a picture in and a mask of the foreground out.</p>
+<ul>
+<li><strong>ONNX</strong> (<code>.onnx</code>) is a file format for such models. Training happens in PyTorch or similar tools; you export
+one <code>.onnx</code> file; anything that speaks ONNX can run it.</li>
+<li><strong>ONNX Runtime (ORT)</strong> is the engine that runs <code>.onnx</code> files, fast, on CPU or a GPU.</li>
+<li><strong>qjs-ort</strong> (this project) lets a QuickJS script use ORT: <code>import { Session, Tensor } from 'ort'</code>.</li>
+<li>A <strong>Tensor</strong> is a block of numbers with a shape, such as <code>[1, 3, 224, 224]</code> = 1 picture, 3 colour channels,
+224 x 224 pixels. In JavaScript it is a <code>Float32Array</code> plus its <code>dims</code>.</li>
+<li>A <strong>Session</strong> is a loaded model. <code>session.run({ inputName: tensor })</code> returns <code>{ outputName: tensor }</code>.</li>
+</ul>
+<p>What you do with it is almost always the same three steps:</p>
+<div class="codeblock"><pre><code>your data  --(1. preprocess)--&gt;  input tensor  --(2. session.run)--&gt;  output tensor  --(3. postprocess)--&gt;  result
+ picture, sound               resize, scale, reorder          the model                 labels, mask, notes</code></pre></div>
+<p>Steps 1 and 3 are where beginners get stuck, not step 2. Wrong scaling or channel order gives results that look
+random. The <code>lab/</code> helpers (section 4) do steps 1 and 3 for the common cases, and section 10 shows where to
+find the right settings for any model.</p>
+<p>Two more terms you will meet. <strong>Pre-trained</strong> models are downloaded (Hugging Face is the big library of them).
+<strong>Self-made</strong> models are the ones you train, as in your music and synth work (section 9). Both end up as files that
+run the same way.</p>
+<h2 id="2-set-it-up"><a class="anchor" href="#2-set-it-up" aria-hidden="true">#</a>2. Set it up</h2>
+<p>You need <code>qjsm</code> (QuickJS with the qjs-modules library) and a build of <code>ort.so</code>.</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">git</span> <span class="t-id">clone</span> <span class="t-id">https</span>://<span class="t-id">github.com</span>/<span class="t-id">rsenn</span>/<span class="t-id">qjs-ort</span> &amp;&amp; <span class="t-id">cd</span> <span class="t-id">qjs-ort</span>
+<span class="t-id">tools</span>/<span class="t-id">fetch-onnxruntime.sh</span>                                     <span class="t-cm"># downloads the ONNX Runtime library</span>
+<span class="t-id">cmake</span> <span class="t-op">-B</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span> <span class="t-op">-DCMAKE_BUILD_TYPE</span>=<span class="t-id">Debug</span>
+<span class="t-id">cmake</span> <span class="t-op">--build</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>
+<span class="t-id">cmake</span> <span class="t-op">--install</span> <span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span>                       <span class="t-cm"># ort.so, the lab and two commands</span></code></pre></div>
+<p>The install puts <code>ort.so</code> next to the other QuickJS modules, the lab scripts under <code>/usr/local/share/qjs-ort/</code>, and
+two commands in <code>/usr/local/bin</code>: <strong><code>ort-shell</code></strong> (section 4) and <strong><code>hf-search</code></strong> (a one-shot search).</p>
+<p>Check that it works:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">qjsm</span> <span class="t-op">-e</span> <span class="t-str">'import("ort").then(o =&gt; console.log(o.version, o.providers))'</span>
+<span class="t-cm"># 1.32.0 [ 'CPUExecutionProvider' ]</span></code></pre></div>
+<p><strong>The one setting to understand: <code>QUICKJS_MODULE_PATH</code>.</strong> It is the list of directories where <code>qjsm</code> looks for
+modules, separated by <code>;</code>. If you leave it unset, <code>qjsm</code> uses its defaults and everything installed is found. If you
+set it, <strong>your value replaces the defaults</strong>. That is why the project docs use a longer value when working from the
+source tree:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-kw">export</span> <span class="t-id">QUICKJS_MODULE_PATH</span>=<span class="t-str">"build/x86_64-linux-debug;/usr/local/lib/x86_64-linux-gnu/quickjs;/usr/local/lib/quickjs"</span>
+<span class="t-cm">#                            ^ your fresh build      ^ the .so modules (opencv, sndfile, ...)   ^ the .js modules (fetch, ...)</span></code></pre></div>
+<p>Leave out the last entry and <code>fetch</code> disappears; leave out the first and you run the installed <code>ort.so</code> instead of the
+one you just built. When an import fails mysteriously, look at this variable first.</p>
+<p>Never start <code>qjsm</code> with <code>-d</code> here: that opens an interactive shell. <code>qjsm --dump script.js &lt; /dev/null</code> prints
+memory counts if you want them.</p>
+<h2 id="3-your-first-model-by-hand"><a class="anchor" href="#3-your-first-model-by-hand" aria-hidden="true">#</a>3. Your first model, by hand</h2>
+<p>This is the smallest complete program: a 5 KB model that is in the repository (<code>examples/gru/</code>). Run it:</p>
+<div class="codeblock" data-lang="sh"><pre><code class="language-sh"><span class="t-id">QUICKJS_MODULE_PATH</span>=<span class="t-id">build</span>/<span class="t-id">x86_64-linux-debug</span> <span class="t-id">qjsm</span> <span class="t-id">examples</span>/<span class="t-id">gru</span>/<span class="t-id">gru-loop.js</span></code></pre></div>
+<p>Read the script next to this walk-through. The parts that matter:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-str">'examples/gru/gru-step.onnx'</span>);   <span class="t-cm">// load</span>
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">session</span>.<span class="t-prop">inputs</span>);    <span class="t-cm">// [{ name: 'x', type: 'float32', dims: [1, 1, 8] }, { name: 'h', ... }]</span>
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">session</span>.<span class="t-prop">outputs</span>);   <span class="t-cm">// what comes back</span>
+
+<span class="t-kw">const</span> <span class="t-id">x</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-num">8</span>), [<span class="t-num">1</span>, <span class="t-num">1</span>, <span class="t-num">8</span>]);   <span class="t-cm">// 8 numbers, shape [1, 1, 8]</span>
+<span class="t-kw">const</span> <span class="t-id">h</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-num">16</span>), [<span class="t-num">1</span>, <span class="t-num">1</span>, <span class="t-num">16</span>]);
+<span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ <span class="t-id">x</span>, <span class="t-id">h</span> });                                  <span class="t-cm">// feed by input name</span>
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-id">out</span>.<span class="t-prop">y</span>.<span class="t-prop">dims</span>, <span class="t-id">out</span>.<span class="t-prop">y</span>.<span class="t-prop">data</span>);                                <span class="t-cm">// Float32Array of results</span></code></pre></div>
+<p>Things worth knowing from the start:</p>
+<ul>
+<li><code>session.inputs</code> tells you what the model wants. <strong>Always print it first</strong> when you meet a new model. A <code>dims</code>
+entry of <code>-1</code> is a free dimension (usually the batch size or a length).</li>
+<li>The Tensor does <strong>not</strong> copy your array: change the array and you change the tensor.</li>
+<li>An output tensor's <code>data</code> is a view of memory ORT owns. Use <code>.slice()</code> to keep a copy past the next <code>run</code>.</li>
+<li><code>int64</code> tensors use <code>BigInt64Array</code> (<code>[1n, 2n]</code>), which surprises people once.</li>
+<li>Float16 (half precision) models cannot be fed yet: JavaScript has no half-float array. Pick another file of the
+same model (section 10).</li>
+<li>This GRU example feeds the new hidden state back in each step. That feedback loop is how a music model that
+plays "one step at a time" works (section 8).</li>
+</ul>
+<p>The next section does steps 1 and 3 for you, so you can look at results before writing code.</p>
+<h2 id="4-the-shell-find-download-run-look"><a class="anchor" href="#4-the-shell-find-download-run-look" aria-hidden="true">#</a>4. The shell: find, download, run, look</h2>
+<p><code>ort-shell</code> is an interactive prompt for working with models. Start it (the installed command, or from the source
+tree <code>qjsm lab/ort-shell.js</code>):</p>
+<div class="codeblock"><pre><code>$ ort-shell
+ort-shell: search the Hugging Face Hub for ONNX models, run them, train your own. .help lists the directives.
+ort&gt; .help</code></pre></div>
+<p>Directives start with a dot. Anything without a dot is a search. <strong>Tab completes</strong> directive names and file paths
+(and, after <code>.source</code>, the example scripts).</p>
+<h3 id="a-first-session"><a class="anchor" href="#a-first-session" aria-hidden="true">#</a>A first session</h3>
+<div class="codeblock"><pre><code>ort&gt; .set fp32 true                       # skip float16 and quantised files (see section 10)
+ort&gt; .set maxMb 60                        # skip big models
+ort&gt; .search --task image-classification  # the hits are numbered
+ort&gt; .files 1                             # which .onnx files does hit 1 have?
+ort&gt; .describe 1                          # first paragraph of its model card
+ort&gt; .download 1                          # into models/&lt;owner&gt;--&lt;name&gt;/ with its config files</code></pre></div>
+<p>Search tips:</p>
+<div class="tablewrap"><table><thead><tr><th>You want</th><th>Type</th></tr></thead><tbody><tr><td>a kind of task</td><td><code>.search --task audio-classification</code> (also <code>image-segmentation</code>, <code>depth-estimation</code>, <code>object-detection</code>, <code>text-to-audio</code>, <code>audio-to-audio</code>, ...)</td></tr><tr><td>words</td><td><code>.search edge detection</code></td></tr><tr><td>all audio tasks</td><td><code>.search --audio</code>; for music: <code>.search --music</code></td></tr><tr><td>most-liked first</td><td><code>.search --task image-classification --sort likes</code></td></tr><tr><td>a particular author</td><td><code>.search --author onnx-community</code></td></tr></tbody></table></div>
+<p>The Hub has no tag for every idea. "Contour tracing" and "vectorization" are not tasks, so you search by words
+and by neighbouring tasks (section 6).</p>
+<h3 id="ready-made-scripts"><a class="anchor" href="#ready-made-scripts" aria-hidden="true">#</a>Ready-made scripts</h3>
+<p><code>.source NAME</code> runs a file of directives, so a good search can be repeated. Examples that ship with the lab:</p>
+<div class="codeblock"><pre><code>ort&gt; .source music            # music-related models, fp32, up to 200 MB
+ort&gt; .source edge-detection   # models that feed contour tracing
+ort&gt; .source try-ced-tiny     # download a 6 MB audio tagger and run it on a sound file</code></pre></div>
+<p><code>.source try-ced-tiny</code> is the best first run: it uses <code>.sound</code>, <code>.convert</code>, <code>.download</code> and <code>.classify</code> in
+one go. The scripts live in <code>lab/hf-scripts/</code>; copy one and edit it to make your own. `qjsm lab/ort-shell.js
+source NAME` runs one without the prompt (exit status 1 after an error).</p>
+<h3 id="looking-at-a-model-in-the-lab-repl"><a class="anchor" href="#looking-at-a-model-in-the-lab-repl" aria-hidden="true">#</a>Looking at a model in the lab REPL</h3>
+<p>The shell finds models; the <strong>lab REPL</strong> works with them in JavaScript. Start it with
+<code>qjsm -i lab/lab.js</code> (the helpers are globals) and type <code>help()</code>:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-id">m</span> <span class="t-op">=</span> <span class="t-fn">openModel</span>(<span class="t-str">'models/docling-project--DocumentFigureClassifier-v2.5/model.onnx'</span>)
+<span class="t-fn">info</span>(<span class="t-id">m</span>)                 <span class="t-cm">// inputs, outputs, labels from config.json</span>
+<span class="t-fn">probe</span>(<span class="t-id">m</span>)                <span class="t-cm">// run once with zeros and print timing and output statistics</span>
+<span class="t-id">tasks</span>.<span class="t-fn">classify</span>(<span class="t-id">m</span>, <span class="t-str">'photo.jpg'</span>)           <span class="t-cm">// [{ label, index, p }, ...]</span></code></pre></div>
+<p><code>probe</code> is a good habit before anything else: it proves the model loads and runs, shows the output shape, and
+times it.</p>
+<h2 id="5-pictures"><a class="anchor" href="#5-pictures" aria-hidden="true">#</a>5. Pictures</h2>
+<p>All picture helpers are in <code>lab/image.js</code> and use OpenCV, so pictures are <code>cv.Mat</code> in BGR order (OpenCV's habit).</p>
+<h3 id="classify-a-picture"><a class="anchor" href="#classify-a-picture" aria-hidden="true">#</a>Classify a picture</h3>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-id">m</span> <span class="t-op">=</span> <span class="t-fn">openModel</span>(<span class="t-str">'models/docling-project--DocumentFigureClassifier-v2.5/model.onnx'</span>)
+<span class="t-id">tasks</span>.<span class="t-fn">classify</span>(<span class="t-id">m</span>, <span class="t-str">'/path/to/picture.jpg'</span>, { <span class="t-id">top</span><span class="t-op">:</span> <span class="t-num">3</span> })
+<span class="t-cm">// engineering_drawing 0.72, flow_chart 0.19, full_page_image 0.02    (a circuit sketch, checked here)</span></code></pre></div>
+<p><code>classify</code> reads the model's <code>preprocessor_config.json</code> for size, mean and std (falling back to the ImageNet
+values) and the layout from the model's input. If you suspect it guessed wrong, pass them:
+<code>tasks.classify(m, file, { size: 256, mean: [0.5, 0.5, 0.5], std: [0.5, 0.5, 0.5] })</code>.</p>
+<h3 id="cut-out-the-foreground-segmentation"><a class="anchor" href="#cut-out-the-foreground-segmentation" aria-hidden="true">#</a>Cut out the foreground (segmentation)</h3>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-id">u</span> <span class="t-op">=</span> <span class="t-fn">openModel</span>(<span class="t-str">'/path/to/u2netp.onnx'</span>)     <span class="t-cm">// or search --task image-segmentation, e.g. U-2-Netp</span>
+<span class="t-id">r</span> <span class="t-op">=</span> <span class="t-id">tasks</span>.<span class="t-fn">segment</span>(<span class="t-id">u</span>, <span class="t-str">'picture.jpg'</span>)
+<span class="t-id">image</span>.<span class="t-fn">show</span>(<span class="t-id">r</span>.<span class="t-prop">overlay</span>)                      <span class="t-cm">// the mask in colour over your picture</span>
+<span class="t-id">image</span>.<span class="t-fn">show</span>(<span class="t-id">r</span>.<span class="t-prop">plane</span>)                        <span class="t-cm">// the mask alone</span></code></pre></div>
+<p><code>image.show</code> writes a PNG to <code>out/lab/</code> and opens it with your desktop viewer (<code>$LAB_VIEWER</code> changes the program).
+The mask in <code>r.mask</code> is a <code>Float32Array</code> of <code>r.w * r.h</code> numbers, 0 to 1 for a probability, or class numbers when the
+model has several classes.</p>
+<h3 id="doing-the-conversion-yourself"><a class="anchor" href="#doing-the-conversion-yourself" aria-hidden="true">#</a>Doing the conversion yourself</h3>
+<p><code>image.toBlob(img, { size, mean, std, scale, rgb, layout })</code> returns <code>{ data, dims }</code>. Make the tensor with
+<code>new Tensor('float32', data, dims)</code>. The options are the preprocessing facts of section 10.</p>
+<h2 id="6-contours-and-vector-paths"><a class="anchor" href="#6-contours-and-vector-paths" aria-hidden="true">#</a>6. Contours and vector paths</h2>
+<p>You asked how to turn pictures into outlines and SVG. There is no ready-made "picture to SVG" model, so it is two
+steps, and you control both:</p>
+<div class="codeblock"><pre><code>picture --(a model)--&gt; mask or edge map --(classical tracing)--&gt; polygons --&gt; SVG paths
+          segmentation, edges           findContours, approxPolyDP         &lt;path d="M..."&gt;</code></pre></div>
+<h3 id="the-tracing-half-built"><a class="anchor" href="#the-tracing-half-built" aria-hidden="true">#</a>The tracing half (built)</h3>
+<p><code>lab/trace.js</code> takes a mask and returns paths:</p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-id">r</span> <span class="t-op">=</span> <span class="t-id">tasks</span>.<span class="t-fn">segment</span>(<span class="t-id">u</span>, <span class="t-str">'picture.jpg'</span>)
+<span class="t-id">t</span> <span class="t-op">=</span> <span class="t-fn">trace</span>(<span class="t-id">r</span>.<span class="t-prop">mask</span>, <span class="t-id">r</span>.<span class="t-prop">w</span>, <span class="t-id">r</span>.<span class="t-prop">h</span>, { <span class="t-id">size</span><span class="t-op">:</span> [<span class="t-id">r</span>.<span class="t-prop">overlay</span>.<span class="t-prop">cols</span>, <span class="t-id">r</span>.<span class="t-prop">overlay</span>.<span class="t-prop">rows</span>], <span class="t-id">smooth</span><span class="t-op">:</span> <span class="t-atom">true</span>, <span class="t-id">epsilon</span><span class="t-op">:</span> <span class="t-num">2</span>, <span class="t-id">minArea</span><span class="t-op">:</span> <span class="t-num">100</span> })
+<span class="t-id">t</span>.<span class="t-prop">paths</span>.<span class="t-prop">length</span>                                  <span class="t-cm">// how many shapes</span>
+<span class="t-fn">saveSvg</span>(<span class="t-str">'out/lab/shape.svg'</span>, <span class="t-id">t</span>.<span class="t-fn">svg</span>({ <span class="t-id">fill</span><span class="t-op">:</span> <span class="t-str">'#e33'</span>, <span class="t-id">opacity</span><span class="t-op">:</span> <span class="t-num">0.6</span> }))</code></pre></div>
+<p>Or in one call: <code>tasks.vectorize(u, 'picture.jpg', { smooth: true, epsilon: 2 })</code>, which gives <code>{ svg, traced }</code>.</p>
+<p>The options, in plain words:</p>
+<div class="tablewrap"><table><thead><tr><th>Option</th><th>Means</th><th>Try</th></tr></thead><tbody><tr><td><code>threshold</code></td><td>cut level: pixels at or above are "inside". Default: halfway between the lowest and highest value.</td><td>raise it for tighter shapes</td></tr><tr><td><code>size: [W, H]</code></td><td>the size of your picture; the mask is stretched to it first so paths come out in picture pixels.</td><td>always pass your picture's size</td></tr><tr><td><code>epsilon</code></td><td>how much the outline may be simplified, in pixels. Bigger = fewer points, rougher shape.</td><td>1 to 3</td></tr><tr><td><code>minArea</code></td><td>drop shapes smaller than this many pixels (kills speckle).</td><td>50 to 500</td></tr><tr><td><code>smooth</code></td><td>write curves (Bezier) instead of straight segments.</td><td><code>true</code></td></tr><tr><td><code>labels: true</code></td><td>the mask holds class numbers; trace each class on its own, one colour each.</td><td>for multi-class segmentation</td></tr></tbody></table></div>
+<p>Holes work: a ring is one path with two parts, drawn with <code>fill-rule: evenodd</code>.</p>
+<p>If you want the picture behind the shapes in the SVG, pass a <code>file://</code> address: <code>t.svg({ href: 'file:///path/pic.jpg' })</code>.
+(A bare path shows in a browser but not in every converter.)</p>
+<h3 id="the-model-half-what-to-try"><a class="anchor" href="#the-model-half-what-to-try" aria-hidden="true">#</a>The model half (what to try)</h3>
+<div class="tablewrap"><table><thead><tr><th>Model kind</th><th>What you get</th><th>Where to look</th></tr></thead><tbody><tr><td>Salient-object segmentation (U-2-Net)</td><td>one foreground mask</td><td>works, tried: <code>u2netp</code></td></tr><tr><td>Edge detection (DexiNed)</td><td>an edge map, thin lines</td><td><code>opencv/edge_detection_dexined</code> (45 MB) found, <strong>not tried</strong></td></tr><tr><td>SAM-style mask generators</td><td>masks for objects</td><td><code>Xenova/slimsam-*</code> found, <strong>not tried</strong>; they need two models (encoder and decoder) and a point or box prompt</td></tr><tr><td>Line-art vectorizers</td><td>vector output of clean line drawings</td><td><code>nopperl/marked-lineart-vectorizer</code> found, <strong>not tried</strong>; read its model card first</td></tr></tbody></table></div>
+<p><code>ort&gt; .source edge-detection</code> lists these. A caveat that matters: an edge map is thin lines, and tracing a thin line
+gives a thin filled sliver, not a centre line. If you want single centre lines (plotter work), thin the edges
+(skeletonise) before tracing. That step is <strong>not built yet</strong> (it is on the TODO list); the qjs-opencv docs mention a
+skeletonisation helper (<code>doc/algorithms.md</code> there) that would be the starting point.</p>
+<h2 id="7-sound-and-music"><a class="anchor" href="#7-sound-and-music" aria-hidden="true">#</a>7. Sound and music</h2>
+<p>Sound files go through <code>lab/audio.js</code> (qjs-sound's <code>sndfile</code> and <code>samplerate</code>). In the shell:</p>
+<div class="codeblock"><pre><code>ort&gt; .sound song.wav                                     # WAV PCM_16, 2 channels, 44100 Hz, 213 s
+ort&gt; .convert song.wav clip.flac --mono --rate 16000 --from 30 --seconds 10</code></pre></div>
+<p><code>.convert</code> reads any format sndfile knows and writes by the extension of the output (wav, flac, ogg, opus, aiff,
+w64, caf). Many audio models want <strong>mono at 16 kHz</strong>, which is why the line above exists.</p>
+<h3 id="tag-what-you-hear"><a class="anchor" href="#tag-what-you-hear" aria-hidden="true">#</a>Tag what you hear</h3>
+<div class="codeblock"><pre><code>ort&gt; .download mispeech/ced-tiny          # 6 MB, 527 AudioSet tags, takes a 16 kHz waveform
+ort&gt; .classify clip.flac --top 5
+0.709  Music
+0.264  New-age music
+0.229  Electric piano</code></pre></div>
+<p>Two things to understand about these numbers:</p>
+<ul>
+<li>AudioSet taggers are <strong>multi-label</strong>: a sound can be "Music" and "Piano" and "Electric piano" at once, so the
+scores do not add up to 1. Read each as "how sure the model is of this tag".</li>
+<li>The model reads a window (default 10 s). Use <code>--offset 40 --seconds 10</code> to look at another part of a long file.</li>
+</ul>
+<p>The same in code: <code>tasks.classifyAudio(m, 'clip.flac', { offset: 40, seconds: 10, top: 5 })</code>.</p>
+<h3 id="other-audio-ideas-and-their-status"><a class="anchor" href="#other-audio-ideas-and-their-status" aria-hidden="true">#</a>Other audio ideas, and their status</h3>
+<div class="tablewrap"><table><thead><tr><th>Idea</th><th>Status</th></tr></thead><tbody><tr><td>Tag audio (genre, instruments, events)</td><td>works (<code>ced-tiny</code>; try <code>.source audio-taggers</code> for others)</td></tr><tr><td>Transcribe audio to notes (MIDI)</td><td>models exist (<code>TuesdayCrowd/transkun-onnx</code>, Basic Pitch); <strong>not tried</strong>, and the note decoding is not built</td></tr><tr><td>Find the pitch and onsets of a monophonic sound</td><td><code>aubio</code> module works already (used in <code>tools/match-synth.js</code>)</td></tr><tr><td>Separate stems (vocals, drums)</td><td>models exist (<code>demucs</code> exports); <strong>not tried</strong></td></tr><tr><td>Generate audio from text (Stable Audio)</td><td>found, large and split into several <code>.onnx</code> files; <strong>not tried</strong>, expect work</td></tr></tbody></table></div>
+<h2 id="8-composing-music-and-getting-midi"><a class="anchor" href="#8-composing-music-and-getting-midi" aria-hidden="true">#</a>8. Composing music and getting MIDI</h2>
+<p>This section is the plan, not a feature: <strong>nothing here is built yet</strong>, apart from the GRU loop of section 3 and
+the cases in <code>AM-DNN-CASES.md</code>. It answers "how would a model that composes end up as a MIDI file".</p>
+<p><strong>A composing model usually outputs tokens</strong>, small integers that stand for musical events. A typical vocabulary:</p>
+<div class="codeblock"><pre><code>note_on 60   time_shift 120   note_off 60   velocity 80   ...      (event style)
+bar   position 4   pitch 62   velocity 80   duration 2    ...      (REMI style)</code></pre></div>
+<p>The model never "plays". It predicts a probability for each possible next token; you pick one (<code>sample()</code> in
+<code>nn/nn.js</code>), append it to the sequence and feed the sequence back. Repeat for as many steps as you want music.</p>
+<p>Turning tokens into MIDI is then bookkeeping, in three small pieces:</p>
+<ol>
+<li><strong>Detokenizer</strong>: walk the tokens with a clock. Time tokens advance the clock; a note event becomes a note
+<code>{ start, duration, pitch, velocity }</code>. Models make slightly invalid sequences (a note off with no note on): ignore
+those, and close notes still open at the end.</li>
+<li><strong>MIDI writer</strong>: a standard MIDI file is a header (<code>MThd</code>: format 1, e.g. 480 ticks per quarter note) and
+tracks (<code>MTrk</code>) of events with delta times. About 60 lines of JavaScript.</li>
+<li><strong>Playback</strong>: write the file, or use <code>portmidi.so</code> (already in your module directory) to play the notes live.</li>
+</ol>
+<p>Models that output <strong>audio</strong> (Stable Audio style) have no MIDI inside: you transcribe afterwards with a
+transcription model (section 7). Expect it to lose drums and fine dynamics.</p>
+<p><code>skytnt/midi-model-tv2o-medium</code> (a MIDI event transformer, 111 MB ONNX) turned up in the search. Its tokenizer is
+in Python in its own repository, so using it means porting that tokenizer to JavaScript exactly. That makes a good
+second project, after a small model of your own.</p>
+<p>The suggested order for building this, smallest first:</p>
+<ol>
+<li><code>lab/midi.js</code> with <code>writeMidi(notes, file)</code> and <code>readMidi(file)</code>; test by writing a scale and opening it in a player.</li>
+<li>Your own tiny token model (Case 1 in <code>AM-DNN-CASES.md</code>): train a GRU on a folder of MIDI files, run it with
+<code>nn/nn.js</code> or ORT, write the result with <code>writeMidi</code>.</li>
+<li>Only then a downloaded model with its foreign tokenizer.</li>
+</ol>
+<h2 id="9-train-your-own-models"><a class="anchor" href="#9-train-your-own-models" aria-hidden="true">#</a>9. Train your own models</h2>
+<p>The rule of this project: <strong>train in PyTorch, run in JavaScript</strong>. Training is the slow part and needs numpy and
+PyTorch; running needs only qjsm. Two file formats carry a model across:</p>
+<div class="tablewrap"><table><thead><tr><th>Format</th><th>Use it when</th><th>Runs with</th></tr></thead><tbody><tr><td><code>.nnw</code></td><td>the model is small (a few layers, up to a few MB)</td><td><code>nn/nn.js</code>, pure JavaScript, also in Node, Bun, Deno</td></tr><tr><td><code>.onnx</code></td><td>the model is larger or uses many layer types</td><td><code>ort.so</code> (qjs-ort)</td></tr></tbody></table></div>
+<h3 id="the-loop"><a class="anchor" href="#the-loop" aria-hidden="true">#</a>The loop</h3>
+<div class="codeblock"><pre><code>1. make data       render or collect examples            tools/render-dataset.js (synth case)
+2. train           PyTorch, on the GPU if you have one   train/synth-params.py
+3. export          write .nnw (or torch.onnx.export)     nn/export.py: write_nnw(path, state_dict, meta)
+4. check           same inputs, compare with PyTorch     tests/synth-params-test.js (differences about 1e-5)
+5. use             load in JS, predict, post-process     tools/match-synth.js</code></pre></div>
+<p>Step 4 is the one beginners skip and regret: run a few inputs through PyTorch and through your JavaScript path and
+compare. A model that "works" but disagrees at 1e-2 is usually a preprocessing difference.</p>
+<h3 id="the-worked-example-case-4-a-sound-to-synth-parameters"><a class="anchor" href="#the-worked-example-case-4-a-sound-to-synth-parameters" aria-hidden="true">#</a>The worked example: Case 4 (a sound to synth parameters)</h3>
+<p>You have this one already. A model looks at the log-mel spectrum of a note and guesses the 18 parameters of an STK
+synth patch; a search then refines the guess (<code>doc/nn.md</code>, <code>doc/AM-DNN-CASES.md</code>).</p>
+<div class="codeblock"><pre><code>ort&gt; .mine                                  # lists it, with weights, age and steps
+ort&gt; .train synth-params --epochs 5         # background job; ends when done
+ort&gt; .jobs
+ort&gt; .log synth-params train 20             # last 20 lines of the training log
+ort&gt; .use synth-params cello.wav --refine 200 --peak -9</code></pre></div>
+<p><code>.use</code> runs <code>tools/match-synth.js</code> on a recording: it finds the note, predicts a patch, optionally refines it with
+CMA-ES, renders the result to <code>match.wav</code> and prints how close it is in dB (lower is better).</p>
+<h3 id="registering-your-next-model"><a class="anchor" href="#registering-your-next-model" aria-hidden="true">#</a>Registering your next model</h3>
+<p><code>lab/mine.json</code> tells the shell what a model is and how to train and use it. Add an entry from the prompt:</p>
+<div class="codeblock"><pre><code>ort&gt; .register bassline weights=out/bassline.onnx description="next-note model" train+="python3 train/bassline.py {args}" use="qjsm tools/bassline.js {args}"</code></pre></div>
+<p><code>name=command</code> makes a step that runs in front, <code>name+=command</code> one that runs in the background with a log (training,
+dataset building). <code>{args}</code> is replaced by what you type after the step name. Then <code>.train bassline</code>,
+<code>.use bassline ...</code>, <code>.inspect bassline</code> work like for <code>synth-params</code>. An installed shell keeps its registry in
+<code>~/.config/qjs-ort/mine.json</code>.</p>
+<h3 id="what-to-build-in-the-order-that-pays"><a class="anchor" href="#what-to-build-in-the-order-that-pays" aria-hidden="true">#</a>What to build, in the order that pays</h3>
+<p>The use cases in <code>AM-DNN-CASES.md</code>, with status:</p>
+<div class="tablewrap"><table><thead><tr><th>Case</th><th>Goal</th><th>Status</th></tr></thead><tbody><tr><td>4</td><td>sound to synth parameters</td><td>trained, evaluated (2.88 dB against 5.69 for nearest neighbour); needs a listening check and real-note robustness</td></tr><tr><td>2</td><td>aubio frames to notes (a tagger over note events)</td><td>planned</td></tr><tr><td>1</td><td>compose, jam, improvise (GRU over MIDI event tokens)</td><td>planned, needs <code>lab/midi.js</code> first (section 8)</td></tr><tr><td>3</td><td>mix advice</td><td>measurements first, a model only where they fail</td></tr></tbody></table></div>
+<p>Tips: start with the smallest model that could work, always keep a baseline to beat (random, nearest neighbour,
+"repeat the last note"), and write the evaluation before the training.</p>
+<h2 id="10-choosing-a-model"><a class="anchor" href="#10-choosing-a-model" aria-hidden="true">#</a>10. Choosing a model</h2>
+<p>Before you download, read the hit with these questions. The shell shows most of the answers.</p>
+<div class="tablewrap"><table><thead><tr><th>Check</th><th>Why</th><th>Where</th></tr></thead><tbody><tr><td><strong>Size</strong></td><td>small models run fast on a Pi or phone. Under 100 MB is comfortable.</td><td><code>.files N</code>, <code>.set maxMb</code></td></tr><tr><td><strong>Precision</strong></td><td><code>fp32</code> runs. <code>fp16</code> does not (no half-float arrays in JavaScript). <code>int8</code>, <code>q4</code>, <code>bnb4</code> are quantised: smaller, slightly different results, and they need operators your ORT build may lack.</td><td>file name; <code>.set fp32 true</code> hides the rest</td></tr><tr><td><strong><code>+data</code></strong></td><td>the weights are in a second file, <code>model.onnx_data</code>, which must sit next to the <code>.onnx</code>. <code>.download</code> fetches both.</td><td><code>.files N</code></td></tr><tr><td><strong>License</strong></td><td>"other" or non-commercial matters if you share results</td><td>the model card (<code>.describe</code>, then the page link)</td></tr><tr><td><strong>Input</strong></td><td>name, type, shape, and what range and order the numbers must have</td><td><code>info(m)</code>, the model card, <code>preprocessor_config.json</code></td></tr><tr><td><strong>Labels</strong></td><td>class number to name</td><td><code>config.json</code> (<code>id2label</code>), loaded for you</td></tr><tr><td><strong>Downloads and likes</strong></td><td>a rough sign others got it to run</td><td><code>.search --sort downloads</code></td></tr></tbody></table></div>
+<h3 id="the-preprocessing-cheat-sheet"><a class="anchor" href="#the-preprocessing-cheat-sheet" aria-hidden="true">#</a>The preprocessing cheat sheet</h3>
+<p>Most "it runs but the answer is nonsense" problems are one of these, in order of frequency:</p>
+<ol>
+<li><strong>Scale</strong>: pixels 0 to 255 vs 0 to 1 (<code>scale: 1/255</code> does the second).</li>
+<li><strong>Mean and std</strong>: after scaling, subtract a mean and divide by a standard deviation per channel. ImageNet models use
+mean <code>[0.485, 0.456, 0.406]</code>, std <code>[0.229, 0.224, 0.225]</code>; many others use <code>0.5</code> and <code>0.5</code>. The model card or
+<code>preprocessor_config.json</code> says (<code>image_mean</code>, <code>image_std</code>, <code>rescale_factor</code>).</li>
+<li><strong>Channel order</strong>: RGB or BGR (OpenCV is BGR; the helper converts, pass <code>rgb: false</code> to keep BGR).</li>
+<li><strong>Layout</strong>: <code>nchw</code> ([1, 3, H, W]) or <code>nhwc</code> ([1, H, W, 3]). The helpers read it from the model's input.</li>
+<li><strong>Size</strong>: fixed models need exactly their size; <code>size: 224</code> resizes the picture to it. Aspect ratio is not kept.</li>
+<li><strong>Sound</strong>: sample rate (usually 16 000), mono, a window of the length the model was trained on.</li>
+</ol>
+<p>When unsure, find a picture or sound the model card shows as an example, run it, and compare with the card.</p>
+<h2 id="11-speed-threads-other-machines"><a class="anchor" href="#11-speed-threads-other-machines" aria-hidden="true">#</a>11. Speed, threads, other machines</h2>
+<ul>
+<li><strong>Time a model</strong>: <code>probe(m)</code> runs it three times and prints the best time. <code>u2netp</code> takes about 290 ms for one
+320 x 320 picture on this machine (the same as OpenCV's dnn), and about 2.3 s on a Raspberry Pi 4.</li>
+<li><strong>Threads and optimisation</strong>: <code>new Session(file, { intraOpThreads: 4, graphOptimization: 'all' })</code>. More threads
+speed up one big run; for many small runs (a realtime loop) try <code>intraOpThreads: 1</code>.</li>
+<li><strong>GPU and phone accelerators</strong>: <code>ort.providers</code> lists what your ORT build has; today only the CPU provider.
+<code>new Session(file, { providers: ['cuda', 'cpu'] })</code> throws when a provider is not in the build (no silent
+fallback). CUDA, XNNPACK and NNAPI are wired but need a different ONNX Runtime build.</li>
+<li><strong>Raspberry Pi and Termux</strong>: see the README sections on cross-building. The same <code>.onnx</code> file and the same
+scripts run there. The lab's picture and sound parts need qjs-opencv, qjs-sound and <code>xdg-open</code> (or <code>$LAB_VIEWER</code>),
+so on a phone use the plain <code>Session</code> API.</li>
+<li><strong>Realtime</strong>: <code>session.run</code> blocks. <code>session.runAsync</code> runs the model on a worker thread and gives a Promise.
+Never call back into JavaScript from ORT's threads (the binding does not).</li>
+</ul>
+<h2 id="12-when-something-goes-wrong"><a class="anchor" href="#12-when-something-goes-wrong" aria-hidden="true">#</a>12. When something goes wrong</h2>
+<div class="tablewrap"><table><thead><tr><th>What you see</th><th>Cause and fix</th></tr></thead><tbody><tr><td><code>libonnxruntime.so.1 =&gt; not found</code> or <code>ort</code> fails to import</td><td>an <code>ort.so</code> was installed before its library; run <code>cmake --install</code> again, or put the build directory first in <code>QUICKJS_MODULE_PATH</code></td></tr><tr><td><code>fetch is not defined</code>, or a module you installed is "not found"</td><td>your <code>QUICKJS_MODULE_PATH</code> replaced the defaults; add <code>/usr/local/lib/quickjs</code> and <code>/usr/local/lib/x86_64-linux-gnu/quickjs</code>, or unset it</td></tr><tr><td>a script that fetched something never exits</td><td>call <code>process.exit(0)</code> at the end (qjsm stays alive after a fetch); <code>ort-shell</code> does this itself</td></tr><tr><td><code>qjsm</code> waits on a prompt</td><td>you passed <code>-d</code>; do not</td></tr><tr><td><code>Cannot use 'reflect' mode to pad dimension with a value of 0</code></td><td>an empty input: the audio file is shorter than your <code>--offset</code>, or the window is empty. The lab moves the window back, but check the file with <code>.sound</code></td></tr><tr><td>the result is plausible but wrong, or random</td><td>preprocessing (section 10): scale, mean and std, channel order, size</td></tr><tr><td>a size or shape error from <code>session.run</code></td><td>print <code>session.inputs</code>; a <code>-1</code> dimension is free, others must match. <code>m.fakeInputs({ dims: { input: [1, 3, 224, 224] } })</code> makes valid inputs</td></tr><tr><td>an input's <code>type</code> is <code>undefined</code></td><td>float16 or a non-tensor (sequence, map); choose another file of the model</td></tr><tr><td><code>model.onnx_data</code> not found</td><td>the external weights are not next to the <code>.onnx</code>; <code>.download</code> fetches both, copying by hand needs both</td></tr><tr><td><code>.search</code> finds nothing</td><td>the Hub's <code>onnx</code> filter only covers repositories tagged that way; try other words, drop <code>--fp32</code> and <code>--max-mb</code>, or use the task of a neighbour idea</td></tr><tr><td>a black or flat overlay</td><td>the mask is constant (<code>plane</code> scales min to max); check <code>stats(r.mask)</code></td></tr><tr><td>a quantised or fp8 model fails to load</td><td>the ORT build lacks an operator; use the fp32 file</td></tr></tbody></table></div>
+<p>If it is none of these: run <code>probe(m)</code> on the model alone. If that works, your preprocessing is the problem; if it
+fails, the model or the ORT build is.</p>
+<h2 id="13-glossary"><a class="anchor" href="#13-glossary" aria-hidden="true">#</a>13. Glossary</h2>
+<div class="tablewrap"><table><thead><tr><th>Term</th><th>Meaning</th></tr></thead><tbody><tr><td>model</td><td>a recipe plus trained numbers</td></tr><tr><td>weights</td><td>the trained numbers inside a model</td></tr><tr><td>ONNX</td><td>the file format (<code>.onnx</code>) models are exchanged in</td></tr><tr><td>ONNX Runtime (ORT)</td><td>the engine that runs <code>.onnx</code> files</td></tr><tr><td>tensor</td><td>a block of numbers with a shape</td></tr><tr><td>shape, dims</td><td>the sizes of each axis, e.g. <code>[1, 3, 224, 224]</code></td></tr><tr><td>batch</td><td>how many examples at once; usually 1 for you</td></tr><tr><td>NCHW, NHWC</td><td>tensor layouts: batch, channels, height, width, or batch, height, width, channels</td></tr><tr><td>logits</td><td>raw output scores before turning them into probabilities</td></tr><tr><td>softmax</td><td>turns logits into probabilities that sum to 1 (one answer among many)</td></tr><tr><td>sigmoid</td><td>squashes each score to 0 to 1 on its own (many answers can be true: tags)</td></tr><tr><td>classification</td><td>one label (or a few) for a whole input</td></tr><tr><td>segmentation</td><td>a label per pixel: a mask</td></tr><tr><td>mask</td><td>a grid of numbers, 0 to 1 or class numbers, the same shape as a picture</td></tr><tr><td>threshold</td><td>the cut level that turns a 0 to 1 mask into inside and outside</td></tr><tr><td>contour</td><td>the outline of a shape, a list of points</td></tr><tr><td>epsilon</td><td>how much an outline may be simplified, in pixels</td></tr><tr><td>fp32, fp16, int8</td><td>number precision of the weights: 32 bit float, 16 bit float, 8 bit integer</td></tr><tr><td>quantised</td><td>stored with fewer bits: smaller and faster, slightly less exact</td></tr><tr><td>execution provider</td><td>the hardware path (CPU, CUDA, NNAPI) ORT runs on</td></tr><tr><td>mel spectrogram</td><td>a sound turned into a picture of loudness per pitch band over time</td></tr><tr><td>token</td><td>a small integer standing for a word, note event or other symbol</td></tr><tr><td>autoregressive</td><td>generating one token at a time, each from all the ones before</td></tr><tr><td><code>.nnw</code></td><td>this project's small weights format, read by <code>nn/nn.js</code></td></tr><tr><td>Hub</td><td>huggingface.co, the library of downloadable models</td></tr></tbody></table></div>
+<h2 id="14-where-to-go-next"><a class="anchor" href="#14-where-to-go-next" aria-hidden="true">#</a>14. Where to go next</h2>
+<p>Reading, in the order that helps:</p>
+<div class="tablewrap"><table><thead><tr><th>File</th><th>What it is</th></tr></thead><tbody><tr><td><a href="docs/lab.html"><code>lab.md</code></a></td><td>every shell directive and lab module on one page</td></tr><tr><td><a href="docs/ort.html"><code>native/ort.md</code></a></td><td>the <code>Tensor</code> and <code>Session</code> API, options, errors</td></tr><tr><td><a href="docs/nn.html"><code>nn.md</code></a></td><td>models you train, <code>.nnw</code>, the Case 4 workflow</td></tr><tr><td><a href="docs/cases.html"><code>AM-DNN-CASES.md</code></a></td><td>the music and audio use cases in depth, with milestones and risks</td></tr><tr><td><code>../examples/</code></td><td>the GRU loop and the u2netp cut-out</td></tr><tr><td><code>../tests/</code></td><td>small runnable checks, each a good first read of one feature</td></tr><tr><td><code>../TODO.md</code></td><td>what is planned next (<code>lab/</code> and <code>nn/</code> sections)</td></tr></tbody></table></div>
+<p>Ideas from this guide that are not built yet, as a list you can pick from:</p>
+<ul>
+<li><code>lab/midi.js</code>: write and read MIDI, then a detokenizer for a token model (section 8)</li>
+<li>skeleton thinning for edge maps, so tracing gives centre lines (section 6)</li>
+<li>more task presets: object-detection boxes, depth maps, text embeddings, audio in to audio out</li>
+<li>a stem-separation or transcription model tried end to end (section 7)</li>
+<li>one refreshed window for <code>image.show</code> instead of a viewer per call</li>
+</ul>
+<p>A good first week: run <code>.source try-ced-tiny</code>, then segment one of your own pictures and trace it to SVG
+(<code>tasks.vectorize</code>), then read <code>tools/match-synth.js</code> to see a complete model-plus-search tool, then register and
+train a small model of your own.</p></article>
+<p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/GUIDE.md">Edit this page on GitHub →</a></p>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#1-the-idea-in-five-minutes">1. The idea in five minutes</a></li><li class="lvl2"><a href="#2-set-it-up">2. Set it up</a></li><li class="lvl2"><a href="#3-your-first-model-by-hand">3. Your first model, by hand</a></li><li class="lvl2"><a href="#4-the-shell-find-download-run-look">4. The shell: find, download, run, look</a></li><li class="lvl3"><a href="#a-first-session">A first session</a></li><li class="lvl3"><a href="#ready-made-scripts">Ready-made scripts</a></li><li class="lvl3"><a href="#looking-at-a-model-in-the-lab-repl">Looking at a model in the lab REPL</a></li><li class="lvl2"><a href="#5-pictures">5. Pictures</a></li><li class="lvl3"><a href="#classify-a-picture">Classify a picture</a></li><li class="lvl3"><a href="#cut-out-the-foreground-segmentation">Cut out the foreground (segmentation)</a></li><li class="lvl3"><a href="#doing-the-conversion-yourself">Doing the conversion yourself</a></li><li class="lvl2"><a href="#6-contours-and-vector-paths">6. Contours and vector paths</a></li><li class="lvl3"><a href="#the-tracing-half-built">The tracing half (built)</a></li><li class="lvl3"><a href="#the-model-half-what-to-try">The model half (what to try)</a></li><li class="lvl2"><a href="#7-sound-and-music">7. Sound and music</a></li><li class="lvl3"><a href="#tag-what-you-hear">Tag what you hear</a></li><li class="lvl3"><a href="#other-audio-ideas-and-their-status">Other audio ideas, and their status</a></li><li class="lvl2"><a href="#8-composing-music-and-getting-midi">8. Composing music and getting MIDI</a></li><li class="lvl2"><a href="#9-train-your-own-models">9. Train your own models</a></li><li class="lvl3"><a href="#the-loop">The loop</a></li><li class="lvl3"><a href="#the-worked-example-case-4-a-sound-to-synth-parameters">The worked example: Case 4 (a sound to synth parameters)</a></li><li class="lvl3"><a href="#registering-your-next-model">Registering your next model</a></li><li class="lvl3"><a href="#what-to-build-in-the-order-that-pays">What to build, in the order that pays</a></li><li class="lvl2"><a href="#10-choosing-a-model">10. Choosing a model</a></li><li class="lvl3"><a href="#the-preprocessing-cheat-sheet">The preprocessing cheat sheet</a></li><li class="lvl2"><a href="#11-speed-threads-other-machines">11. Speed, threads, other machines</a></li><li class="lvl2"><a href="#12-when-something-goes-wrong">12. When something goes wrong</a></li><li class="lvl2"><a href="#13-glossary">13. Glossary</a></li><li class="lvl2"><a href="#14-where-to-go-next">14. Where to go next</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>

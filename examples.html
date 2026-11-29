@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Examples — qjs-ort</title>
+<meta name="description" content="qjs-ort — ONNX Runtime for QuickJS. Run ONNX neural network models from QuickJS scripts: Tensor and Session on the ONNX Runtime C API, plus a lab to find, download, run and trace models and to manage your own.">
+<link rel="stylesheet" href="assets/base.css">
+<link rel="stylesheet" href="assets/theme.css">
+<link rel="icon" href="assets/favicon.svg" type="image/svg+xml">
+<script>try{var t=localStorage.getItem('theme');if(t)document.documentElement.dataset.theme=t}catch(e){}</script>
+</head>
+<body class="has-sidebar" data-site="qjs-ort" data-root="">
+<header class="topbar">
+  <a class="brand" href="index.html"><span class="mark">∿</span> <span class="brand-name">qjs-ort</span></a>
+  <details class="siblings">
+    <summary>qjs-*</summary>
+    <ul>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+    </ul>
+  </details>
+  <nav class="topnav">
+    <a href="guide.html">Guide</a>
+    <a href="docs/lab.html">Lab</a>
+    <a href="docs/ort.html">API</a>
+    <a href="examples.html">Examples</a>
+    <a href="https://github.com/rsenn/qjs-ort" target="_blank" rel="noopener">GitHub</a>
+  </nav>
+  <button class="themetoggle" type="button" aria-label="Toggle colour scheme">◐</button>
+</header>
+<div class="layout">
+<aside class="sidebar"><div class="navgroup"><h3>Start here</h3><ul><li><a href="getting-started.html">Getting started</a></li><li><a href="guide.html">Guide for newcomers</a></li></ul></div><div class="navgroup"><h3>Tools</h3><ul><li><a href="docs/lab.html">Lab and ort-shell</a></li></ul></div><div class="navgroup"><h3>Reference</h3><ul><li><a href="docs/ort.html">Tensor and Session API</a></li></ul></div><div class="navgroup"><h3>Your own models</h3><ul><li><a href="docs/nn.html">Train in PyTorch, run in JS</a></li><li><a href="docs/cases.html">Music and audio use cases</a></li></ul></div><div class="navgroup"><h3>Examples</h3><ul><li><a href="examples.html" class="here">Examples</a></li></ul></div></aside>
+<main class="doc">
+<article><h1 id="examples"><a class="anchor" href="#examples" aria-hidden="true">#</a>Examples</h1>
+<p>Every file below lives in <a href="https://github.com/rsenn/qjs-ort/tree/main/examples/" target="_blank" rel="noopener"><code>examples/</code></a> and is shown here as it ships.</p>
+<h2 id="grugru-loopjs"><a class="anchor" href="#grugru-loopjs" aria-hidden="true">#</a>gru/gru-loop.js</h2>
+<p>gru-loop.js - runs a sequence model one time step at a time.</p>
+<p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/gru/gru-loop.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/*
+ * gru-loop.js - runs a sequence model one time step at a time.
+ *
+ * The model (see make-model.py) is a GRU cell: x [1, 1, 8] and the hidden
+ * state h [1, 1, 16] go in, y and the new hidden state hn come out. The
+ * script feeds hn back as h, the way a realtime loop runs a model block
+ * by block, and compares every y with what ONNX Runtime for Python gave.
+ *
+ * from the project root:
+ *   QUICKJS_MODULE_PATH=build/x86_64-linux-debug qjsm examples/gru/gru-loop.js
+ */</span>
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">std</span> <span class="t-kw">from</span> <span class="t-str">'std'</span>;
+<span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">modelPath</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>[<span class="t-num">1</span>] <span class="t-op">??</span> <span class="t-str">'examples/gru/gru-step.onnx'</span>;
+<span class="t-kw">const</span> <span class="t-id">expectedPath</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>[<span class="t-num">2</span>] <span class="t-op">??</span> <span class="t-str">'examples/gru/gru-expected.json'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">expected</span> <span class="t-op">=</span> <span class="t-type">JSON</span>.<span class="t-fn">parse</span>(<span class="t-id">std</span>.<span class="t-fn">loadFile</span>(<span class="t-id">expectedPath</span>));
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-id">modelPath</span>, { <span class="t-id">intraOpThreads</span><span class="t-op">:</span> <span class="t-num">1</span> });
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'inputs :'</span>, <span class="t-type">JSON</span>.<span class="t-fn">stringify</span>(<span class="t-id">session</span>.<span class="t-prop">inputs</span>));
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'outputs:'</span>, <span class="t-type">JSON</span>.<span class="t-fn">stringify</span>(<span class="t-id">session</span>.<span class="t-prop">outputs</span>));
+
+<span class="t-cm">/* the hidden state lives in one Float32Array; hn is copied back into it */</span>
+<span class="t-kw">const</span> <span class="t-id">hidden</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-id">expected</span>.<span class="t-prop">hidden</span>);
+<span class="t-kw">const</span> <span class="t-id">x</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Float32Array</span>(<span class="t-id">expected</span>.<span class="t-kw">in</span>);
+<span class="t-kw">const</span> <span class="t-id">xTensor</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-id">x</span>, [<span class="t-num">1</span>, <span class="t-num">1</span>, <span class="t-id">expected</span>.<span class="t-kw">in</span>]);
+<span class="t-kw">const</span> <span class="t-id">hTensor</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-id">hidden</span>, [<span class="t-num">1</span>, <span class="t-num">1</span>, <span class="t-id">expected</span>.<span class="t-prop">hidden</span>]);
+
+<span class="t-kw">let</span> <span class="t-id">maxDiff</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+<span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+
+<span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">step</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">step</span> <span class="t-op">&lt;</span> <span class="t-id">expected</span>.<span class="t-prop">steps</span>; <span class="t-id">step</span><span class="t-op">++</span>) {
+  <span class="t-id">x</span>.<span class="t-kw">set</span>(<span class="t-id">expected</span>.<span class="t-prop">x</span>[<span class="t-id">step</span>]);
+
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ <span class="t-id">x</span><span class="t-op">:</span> <span class="t-id">xTensor</span>, <span class="t-id">h</span><span class="t-op">:</span> <span class="t-id">hTensor</span> });
+  <span class="t-kw">const</span> <span class="t-id">y</span> <span class="t-op">=</span> <span class="t-id">out</span>.<span class="t-prop">y</span>.<span class="t-prop">data</span>;
+
+  <span class="t-cm">/* a view of the output stays valid, but the next run makes a new one: copy what must last */</span>
+  <span class="t-id">hidden</span>.<span class="t-kw">set</span>(<span class="t-id">out</span>.<span class="t-prop">hn</span>.<span class="t-prop">data</span>);
+
+  <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">y</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>)
+    <span class="t-id">maxDiff</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">max</span>(<span class="t-id">maxDiff</span>, <span class="t-type">Math</span>.<span class="t-fn">abs</span>(<span class="t-id">y</span>[<span class="t-id">i</span>] <span class="t-op">-</span> <span class="t-id">expected</span>.<span class="t-prop">y</span>[<span class="t-id">step</span>][<span class="t-id">i</span>]));
+
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`step ${step}: y[0..3] =`</span>, <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">y</span>.<span class="t-fn">subarray</span>(<span class="t-num">0</span>, <span class="t-num">4</span>), <span class="t-id">v</span> <span class="t-op">=&gt;</span> <span class="t-id">v</span>.<span class="t-fn">toFixed</span>(<span class="t-num">5</span>)).<span class="t-fn">join</span>(<span class="t-str">' '</span>));
+}
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${expected.steps} steps in ${Date.now() - t0} ms, max difference to Python ${maxDiff}`</span>);
+
+<span class="t-kw">if</span>(<span class="t-op">!</span>(<span class="t-id">maxDiff</span> <span class="t-op">&lt;</span> <span class="t-num">1e-5</span>)) {
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'FAIL'</span>);
+  <span class="t-id">std</span>.<span class="t-fn">exit</span>(<span class="t-num">1</span>);
+}
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'ok'</span>);</code></pre></div>
+<h2 id="u2netp-cutoutjs"><a class="anchor" href="#u2netp-cutoutjs" aria-hidden="true">#</a>u2netp-cutout.js</h2>
+<p>u2netp-cutout.js - cuts the salient object out of a picture.</p>
+<p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/u2netp-cutout.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/*
+ * u2netp-cutout.js - cuts the salient object out of a picture.
+ *
+ * u2netp gives a 320x320 probability map. The script scales it to the size
+ * of the picture and stores it as the alpha channel of a PNG, so that
+ * everything but the object turns transparent.
+ *
+ *   QUICKJS_MODULE_PATH="build/x86_64-linux-debug;/usr/local/lib/x86_64-linux-gnu/quickjs" \
+ *     qjsm examples/u2netp-cutout.js [picture] [output.png] [model.onnx]
+ *
+ * The model is not part of this repository, it is the one qjs-opencv
+ * uses (WB_MODELS_DIR names the directory that holds u2netp.onnx).
+ */</span>
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">std</span> <span class="t-kw">from</span> <span class="t-str">'std'</span>;
+<span class="t-kw">import</span> <span class="t-op">*</span> <span class="t-id">as</span> <span class="t-id">cv</span> <span class="t-kw">from</span> <span class="t-str">'opencv'</span>;
+<span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-type">SIZE</span> <span class="t-op">=</span> <span class="t-num">320</span>;
+
+<span class="t-kw">const</span> <span class="t-id">modelsDir</span> <span class="t-op">=</span> <span class="t-id">std</span>.<span class="t-fn">getenv</span>(<span class="t-str">'WB_MODELS_DIR'</span>) <span class="t-op">??</span> <span class="t-str">'/home/roman/Sources/quickjs/qjs-opencv/models'</span>;
+<span class="t-kw">const</span> <span class="t-id">picture</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>[<span class="t-num">1</span>] <span class="t-op">??</span> <span class="t-str">'/home/roman/Sources/quickjs/qjs-opencv/tests/test_linesegmentdetector.jpg'</span>;
+<span class="t-kw">const</span> <span class="t-id">output</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>[<span class="t-num">2</span>] <span class="t-op">??</span> <span class="t-str">'cutout.png'</span>;
+<span class="t-kw">const</span> <span class="t-id">modelPath</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>[<span class="t-num">3</span>] <span class="t-op">??</span> <span class="t-str">`${modelsDir}/u2netp.onnx`</span>;
+
+<span class="t-kw">const</span> <span class="t-id">img</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">imread</span>(<span class="t-id">picture</span>);
+
+<span class="t-kw">if</span>(<span class="t-id">img</span>.<span class="t-fn">empty</span>()) {
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`cannot read ${picture}`</span>);
+  <span class="t-id">std</span>.<span class="t-fn">exit</span>(<span class="t-num">1</span>);
+}
+
+<span class="t-cm">/* the same preprocessing as qjs-opencv's runSalient: scale, mean, swap R and B */</span>
+<span class="t-kw">const</span> <span class="t-id">blob</span> <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">blobFromImage</span>(<span class="t-id">img</span>, <span class="t-num">0.019</span>, <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Size</span>(<span class="t-type">SIZE</span>, <span class="t-type">SIZE</span>), <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Scalar</span>(<span class="t-num">123.6</span>, <span class="t-num">116.2</span>, <span class="t-num">103.5</span>), <span class="t-atom">true</span>, <span class="t-atom">false</span>);
+
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-id">modelPath</span>);
+<span class="t-kw">const</span> <span class="t-id">input</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'float32'</span>, <span class="t-id">blob</span>.<span class="t-prop">data32F</span>, [<span class="t-num">1</span>, <span class="t-num">3</span>, <span class="t-type">SIZE</span>, <span class="t-type">SIZE</span>]);
+<span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+<span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({ [<span class="t-id">session</span>.<span class="t-prop">inputNames</span>[<span class="t-num">0</span>]]<span class="t-op">:</span> <span class="t-id">input</span> });
+<span class="t-kw">const</span> <span class="t-id">prob</span> <span class="t-op">=</span> <span class="t-id">out</span>[<span class="t-id">session</span>.<span class="t-prop">outputNames</span>[<span class="t-num">0</span>]];
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${modelPath}: ${Date.now() - t0} ms, output ${prob.dims.join('x')}`</span>);
+
+<span class="t-cm">/* stretch the map to 0..1, then to 0..255 and to the size of the picture */</span>
+<span class="t-kw">const</span> <span class="t-id">map</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>(<span class="t-type">SIZE</span>, <span class="t-type">SIZE</span>, <span class="t-id">cv</span>.<span class="t-type">CV_32F</span>, <span class="t-id">prob</span>.<span class="t-prop">data</span>.<span class="t-fn">slice</span>().<span class="t-prop">buffer</span>);
+<span class="t-kw">const</span> { <span class="t-id">minVal</span>, <span class="t-id">maxVal</span> } <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">minMaxLoc</span>(<span class="t-id">map</span>);
+<span class="t-kw">const</span> <span class="t-id">range</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">max</span>(<span class="t-id">maxVal</span> <span class="t-op">-</span> <span class="t-id">minVal</span>, <span class="t-num">1e-6</span>);
+<span class="t-kw">const</span> <span class="t-id">stretched</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+<span class="t-kw">const</span> <span class="t-id">matte</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+<span class="t-kw">const</span> <span class="t-id">alpha</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+<span class="t-kw">const</span> <span class="t-id">bgra</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Mat</span>();
+
+<span class="t-id">map</span>.<span class="t-fn">convertTo</span>(<span class="t-id">stretched</span>, <span class="t-id">cv</span>.<span class="t-type">CV_32F</span>, <span class="t-num">1</span> <span class="t-op">/</span> <span class="t-id">range</span>, <span class="t-op">-</span><span class="t-id">minVal</span> <span class="t-op">/</span> <span class="t-id">range</span>);
+<span class="t-id">stretched</span>.<span class="t-fn">convertTo</span>(<span class="t-id">matte</span>, <span class="t-id">cv</span>.<span class="t-type">CV_8U</span>, <span class="t-num">255</span>);
+<span class="t-id">cv</span>.<span class="t-fn">resize</span>(<span class="t-id">matte</span>, <span class="t-id">alpha</span>, <span class="t-kw">new</span> <span class="t-id">cv</span>.<span class="t-fn">Size</span>(<span class="t-id">img</span>.<span class="t-prop">cols</span>, <span class="t-id">img</span>.<span class="t-prop">rows</span>), <span class="t-num">0</span>, <span class="t-num">0</span>, <span class="t-id">cv</span>.<span class="t-type">INTER_LINEAR</span>);
+
+<span class="t-kw">const</span> [<span class="t-id">b</span>, <span class="t-id">g</span>, <span class="t-id">r</span>] <span class="t-op">=</span> <span class="t-id">cv</span>.<span class="t-fn">split</span>(<span class="t-id">img</span>);
+
+<span class="t-id">cv</span>.<span class="t-fn">merge</span>([<span class="t-id">b</span>, <span class="t-id">g</span>, <span class="t-id">r</span>, <span class="t-id">alpha</span>], <span class="t-id">bgra</span>);
+
+<span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">cv</span>.<span class="t-fn">imwrite</span>(<span class="t-id">output</span>, <span class="t-id">bgra</span>)) {
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`cannot write ${output}`</span>);
+  <span class="t-id">std</span>.<span class="t-fn">exit</span>(<span class="t-num">1</span>);
+}
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${img.cols}x${img.rows} picture, cutout written to ${output}`</span>);</code></pre></div></article>
+</main>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#grugru-loopjs">gru/gru-loop.js</a></li><li class="lvl2"><a href="#u2netp-cutoutjs">u2netp-cutout.js</a></li></ul></nav>
+</div>
+<footer class="sitefoot">
+  <p>qjs-ort — MIT. Built from the repo's own markdown by
+     <a href="https://github.com/rsenn/rsenn/tree/main/tools/site">rsenn/rsenn tools/site</a>.</p>
+</footer>
+<script>
+document.addEventListener('click', function (e) {
+  document.querySelectorAll('details.siblings[open]').forEach(function (d) { if (!d.contains(e.target)) d.removeAttribute('open'); });
+});
+document.addEventListener('keydown', function (e) {
+  if (e.key === 'Escape') document.querySelectorAll('details.siblings[open]').forEach(function (d) { d.removeAttribute('open'); });
+});
+document.querySelector('.themetoggle').addEventListener('click', function () {
+  var d = document.documentElement;
+  var dark = d.dataset.theme ? d.dataset.theme === 'dark'
+    : matchMedia('(prefers-color-scheme: dark)').matches;
+  d.dataset.theme = dark ? 'light' : 'dark';
+  try { localStorage.setItem('theme', d.dataset.theme); } catch (e) {}
+});
+</script>
+</body>
+</html>
