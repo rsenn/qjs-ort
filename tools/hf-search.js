@@ -3,12 +3,12 @@
  *
  *   qjsm tools/hf-search.js [search words] [options]
  *
- * Run it with --help for the options. The work is done by lab/hf.js, the
+ * Run it with --help for the options. The work is done by lab/ort-shell.js, the
  * same functions the lab REPL uses.
  */
 import path from 'path';
 import process from 'process';
-import { search, download } from '../lab/hf.js';
+import { search, download } from '../lab/ort-shell.js';
 
 const usage = `usage: hf-search.js [search words] [options]
 

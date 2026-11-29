@@ -6,7 +6,7 @@
  *
  * Type help() in the REPL. Everything is also importable from lab/*.js.
  */
-import * as hf from './hf.js';
+import * as hf from './ort-shell.js';
 import * as image from './image.js';
 import * as audio from './audio.js';
 import * as tasks from './tasks.js';

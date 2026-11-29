@@ -16,7 +16,7 @@ Done so far, see the ChangeLog: CMake skeleton, `FindONNXRuntime.cmake`, `tools/
 `lab/` and `doc/lab.md` exist: hf, image, audio, model, tasks, REPL entry. Checked with a downloaded image
 classifier (`classify`) and `u2netp` (`segment`, overlay shown). Still open:
 
-- The REPLs (`qjsm -i lab/lab.js`, `qjsm lab/hf.js`) were only run through scripts or a pipe, not typed into.
+- The REPLs (`qjsm -i lab/lab.js`, `qjsm lab/ort-shell.js`) were only run through scripts or a pipe, not typed into.
 - More presets: object detection boxes, depth maps, text embeddings, audio to audio (wav in, wav out).
 - `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
 - `show()` opens one viewer process per call; a single refreshed window would be nicer.

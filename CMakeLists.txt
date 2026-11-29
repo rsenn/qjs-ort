@@ -69,3 +69,31 @@ foreach(_t qjs-ort qjs-ort-static)
     set_property(TARGET ${_t} APPEND PROPERTY BUILD_RPATH "${ORT_LIBRARY_DIR}")
   endif(TARGET ${_t})
 endforeach(_t)
+
+# The lab (lab/*.js) and its two command line tools. The scripts go to <prefix>/share/qjs-ort, bin/ort-shell and
+# bin/hf-search are small launchers that run them with qjsm; they are written at install time so that
+# `cmake --install --prefix DIR` and DESTDIR installs point at the place the files really went.
+option(INSTALL_LAB "Install lab/ and the ort-shell, hf-search commands" ON)
+
+if(INSTALL_LAB)
+  include(GNUInstallDirs)
+
+  set(LAB_SHARE_DIR "${CMAKE_INSTALL_DATADIR}/qjs-ort")
+
+  # mine.json is the registry of the author's own models and stays in the source tree
+  install(DIRECTORY lab/ DESTINATION "${LAB_SHARE_DIR}/lab" FILES_MATCHING PATTERN "*.js" PATTERN "*.hf")
+  install(FILES tools/hf-search.js DESTINATION "${LAB_SHARE_DIR}/tools")
+
+  foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js)
+    string(REPLACE ":" ";" _cmd "${_cmd}")
+    list(GET _cmd 0 _name)
+    list(GET _cmd 1 _script)
+
+    install(CODE "
+      set(_launcher \"${CMAKE_CURRENT_BINARY_DIR}/${_name}.launcher\")
+      file(WRITE \"\${_launcher}\" \"#!/bin/sh\\nexec qjsm '\${CMAKE_INSTALL_PREFIX}/${LAB_SHARE_DIR}/${_script}' \\\"\\$@\\\"\\n\")
+      file(INSTALL \"\${_launcher}\" DESTINATION \"\${CMAKE_INSTALL_PREFIX}/${CMAKE_INSTALL_BINDIR}\" RENAME \"${_name}\"
+           PERMISSIONS OWNER_READ OWNER_WRITE OWNER_EXECUTE GROUP_READ GROUP_EXECUTE WORLD_READ WORLD_EXECUTE)
+    ")
+  endforeach(_cmd)
+endif(INSTALL_LAB)

@@ -819,3 +819,32 @@
 	.mine .train .run .use .jobs .log .stop .inspect .register .forget.
 	synth-params (Case 4) is registered. The pid is written by the shell
 	because execSync returns no output on qjsm.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Rename lab/hf.js to lab/ort-shell.js, install the shell and hf-search.
+
+	* lab/ort-shell.js (was lab/hf.js), lab/lab.js, tools/hf-search.js,
+	doc/lab.md, TODO.md:
+	The file is the Hub library and the shell around it, and the shell
+	also runs your own models, so it gets the broader name. The prompt
+	is now `ort> `. Imports and docs follow.
+
+	* CMakeLists.txt:
+	INSTALL_LAB (default ON) installs lab/*.js, lab/hf-scripts/*.hf and
+	tools/hf-search.js under <prefix>/share/qjs-ort and writes the
+	launchers bin/ort-shell and bin/hf-search at install time, with the
+	prefix of the install itself (--prefix and DESTDIR work). mine.json
+	stays in the source tree.
+
+	* lab/mine.js:
+	An installed lab (no nn/ beside it) keeps its registry in
+	~/.config/qjs-ort/mine.json (LAB_REGISTRY overrides) and runs steps
+	from the current directory.
+
+	* lab/ort-shell.js, tests/shell-test.js, doc/lab.md:
+	complete() is the readline completer of the shell: directive names,
+	after .source the scripts in lab/hf-scripts/ (found next to the file,
+	so an installed copy offers its own) plus paths relative to the
+	current directory (~/ works), after .sound, .convert and .classify
+	paths. Checked in tmux on the installed ort-shell.

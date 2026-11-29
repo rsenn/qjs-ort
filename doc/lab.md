@@ -7,7 +7,7 @@ from the REPL or from a script. Quickjs only (OpenCV, sndfile, samplerate, ort).
 qjsm -i lab/lab.js            # REPL, helpers are globals, help() lists them
 qjsm lab/lab.js script.js     # a script with the same globals
 qjsm tools/hf-search.js --help
-qjsm lab/hf.js               # search shell with .directives, .help inside
+qjsm lab/ort-shell.js        # search shell with .directives, .help inside
 ```
 
 `QUICKJS_MODULE_PATH` must hold the build directory, the `.so` directory and `/usr/local/lib/quickjs` (it holds
@@ -28,7 +28,7 @@ r = tasks.segment(u2netp, 'a.jpg'); image.show(r.overlay)
 
 | File | Content |
 |---|---|
-| `hf.js` | `search(o)`, `files(id)`, `describe(id)`, `download(id, o)`; data only, no printing. `o.audio` and `o.music` search the audio tasks. `download` also fetches `config.json`, `preprocessor_config.json` and `<file>_data`. |
+| `ort-shell.js` | `search(o)`, `files(id)`, `describe(id)`, `download(id, o)`; data only, no printing. `o.audio` and `o.music` search the audio tasks. `download` also fetches `config.json`, `preprocessor_config.json` and `<file>_data`. |
 | `image.js` | `load`, `save`, `show` (PNG into `$LAB_OUT`, default `out/lab`, opened with `$LAB_VIEWER`, default `xdg-open`), `toBlob(img, { size, mean, std, scale, rgb, layout })`, `plane`, `overlay`. |
 | `audio.js` | `loadMono(file, rate)`, `saveWav(file, data, rate)`, `info(file)` (container, sample format, channels, rate, length), `convert(in, out, { rate, mono, from, seconds, float })` (output format from the extension: wav, flac, ogg, opus, aiff, w64, caf). sndfile and samplerate from qjs-sound. |
 | `model.js` | `Model`: `inputs`, `outputs`, `labels`, `describe()`, `fakeInputs(o)`, `run(feed, repeat)`, `summarize(outputs)`; `stats`, `topK`, `softmax`. |
@@ -38,12 +38,14 @@ r = tasks.segment(u2netp, 'a.jpg'); image.show(r.overlay)
 Float16 models cannot be fed yet (no float16 tensor), `--fp32` and `{ fp32: true }` leave them out.
 Tests: `tests/lab-test.js` (offline).
 
-## hf.js shell
+## The shell (`ort-shell.js`)
 
-`qjsm lab/hf.js` starts a line shell: `.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]`
+`qjsm lab/ort-shell.js` starts (installed: `ort-shell`) a line shell: `.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]`
 (text without a dot is a search too), `.list`, `.files ID|N`, `.describe ID|N`, `.download ID|N [FILE]`,
 `.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
-stands for the id in later directives. Piped input works.
+stands for the id in later directives. Piped input works. Tab completes directive names, after `.source` the example
+scripts (the installed ones too) and paths relative to the current directory, after `.sound`, `.convert` and
+`.classify` paths; a second Tab lists the candidates.
 
 ## Audio
 
@@ -59,10 +61,10 @@ saveSvg('out/lab/a.svg', r.traced.svg({ fill: '#e33', opacity: 0.6, href: 'file:
 An edge map is thresholded like any probability map but gives thin outlines; thin them first (skeleton) if you want
 centre lines instead of filled shapes. `tests/trace-test.js` checks area, holes, scaling and labels on synthetic masks.
 
-## Scripts for the hf.js shell
+## Scripts for the shell
 
 `.source NAME` runs the directives of a file, one per line, `#` starts a comment, it stops at the first error and the
-lines are echoed. A bare NAME is looked up in `lab/hf-scripts/` (with or without `.hf`). `qjsm lab/hf.js source NAME`
+lines are echoed. A bare NAME is looked up in `lab/hf-scripts/` (with or without `.hf`). `qjsm lab/ort-shell.js source NAME`
 runs one without the interactive shell (exit status 1 after an error). Examples in `lab/hf-scripts/`:
 
 | Script | What it does |

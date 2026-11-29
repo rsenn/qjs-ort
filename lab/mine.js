@@ -20,8 +20,12 @@ import path from 'path';
 import { execSync } from 'child_process';
 
 const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
-const root = path.resolve(here, '..');
-const registry = path.join(here, 'mine.json');
+/* in the source tree the registry is lab/mine.json and steps run from the project root; an installed lab
+ * (no nn/ next to it) keeps the registry in ~/.config/qjs-ort/mine.json and runs steps from the directory
+ * it was started in */
+const inTree = fs.existsSync(path.resolve(here, '../nn/nn.js'));
+const root = inTree ? path.resolve(here, '..') : process.cwd();
+const registry = process.env.LAB_REGISTRY || (inTree ? path.join(here, 'mine.json') : path.join(process.env.XDG_CONFIG_HOME || path.join(process.env.HOME || '.', '.config'), 'qjs-ort/mine.json'));
 const jobsDir = path.join(root, 'out/lab/jobs');
 
 const read = () => {
@@ -32,7 +36,10 @@ const read = () => {
   }
 };
 
-const write = r => fs.writeFileSync(registry, JSON.stringify(r, null, 2) + '\n');
+const write = r => {
+  fs.mkdirSync(path.dirname(registry), { recursive: true });
+  fs.writeFileSync(registry, JSON.stringify(r, null, 2) + '\n');
+};
 const quote = s => `'${String(s).replace(/'/g, "'\\''")}'`;
 const jobFile = (name, step, ext) => path.join(jobsDir, `${name}.${step}.${ext}`);
 

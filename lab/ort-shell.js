@@ -1,5 +1,5 @@
 /*
- * hf.js - search, describe and download models on the Hugging Face Hub.
+ * ort-shell.js - search, describe and download models on the Hugging Face Hub, and a shell around them.
  *
  * Plain functions that return data and print nothing, so a script, the
  * lab REPL and tools/hf-search.js share them. Needs a global fetch: on
@@ -174,7 +174,7 @@ export async function download(id, o = {}) {
   return { path: path.join(dir, pick.file), dir, files: written };
 }
 
-const usage = `usage: qjsm lab/hf.js [command [args]]
+const usage = `usage: qjsm lab/ort-shell.js [command [args]]
 
   (none), repl   interactive shell, type .help inside
   mine, train, use, jobs ...   your own models, see .help mine
@@ -186,7 +186,7 @@ const usage = `usage: qjsm lab/hf.js [command [args]]
   -h, --help     this text
 
 Sound directives need qjs-sound (sndfile, samplerate), .classify also ort.
-This file is a library: import { search, files, describe, download } from './hf.js'.
+This file is a library: import { search, files, describe, download } from './ort-shell.js'.
   search(o)          o: q, task, tag, author, sort, limit, maxMb, fp32, desc, audio, music
   files(id)          [{ file, size, fp32, data }]
   describe(id)       first paragraph of the model card
@@ -223,6 +223,74 @@ const replHelp = {
   help: '.help [DIRECTIVE]\n    this list, or the details of one directive',
   quit: '.quit\n    leave (also .exit and ^D)'
 };
+
+const shellDir = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
+const scriptsDir = `${shellDir}hf-scripts/`;
+
+/* names of the example scripts next to this file, without the .hf */
+function scriptNames() {
+  try {
+    return fs.readdirSync(scriptsDir).filter(f => f.endsWith('.hf')).map(f => f.slice(0, -3)).sort();
+  } catch(e) {
+    return [];
+  }
+}
+
+/* paths that start with the typed text, relative to the current directory; directories end in / */
+function pathMatches(typed) {
+  const slash = typed.lastIndexOf('/');
+  const dirPart = typed.slice(0, slash + 1);
+  const base = typed.slice(slash + 1);
+  const real = (dirPart.startsWith('~/') ? (process.env.HOME || '') + dirPart.slice(1) : dirPart) || '.';
+  let names;
+
+  try {
+    names = fs.readdirSync(real);
+  } catch(e) {
+    return [];
+  }
+
+  return names
+    .filter(n => n.startsWith(base) && (base.startsWith('.') || !n.startsWith('.')))
+    .sort()
+    .map(n => {
+      let dir = false;
+
+      try {
+        dir = fs.statSync(real == '.' ? n : `${real.replace(/\/$/, '')}/${n}`).isDirectory();
+      } catch(e) {}
+
+      return dirPart + n + (dir ? '/' : '');
+    });
+}
+
+/* directives whose arguments are sound files or paths */
+const takesPath = new Set(['.sound', '.convert', '.classify', '.source']);
+
+/**
+ * Tab completion for the shell, in the readline completer shape.
+ * @param {string} line  the text before the cursor
+ * @returns {[string[], string]}  the candidates and the part of the line they replace
+ *
+ * A directive name at the start of the line; after .source the example scripts that
+ * ship with the shell (installed ones included) and paths relative to the current
+ * directory; after .sound, .convert and .classify paths. */
+export function complete(line) {
+  const space = line.search(/\s/);
+
+  if(space < 0) return [Object.keys(replHelp).concat(['exit']).map(k => '.' + k).filter(k => k.startsWith(line)), line];
+
+  const directive = line.slice(0, space);
+  const typed = line.slice(line.search(/\S+$/) >= 0 ? line.search(/\S+$/) : line.length);
+
+  if(!takesPath.has(directive)) return [[], typed];
+
+  let hits = pathMatches(typed);
+
+  if(directive == '.source' && !typed.includes('/')) hits = [...new Set([...scriptNames().filter(n => n.startsWith(typed)), ...hits])];
+
+  return [hits, typed];
+}
 
 /* Interactive shell around search, files, describe and download. */
 async function repl(o = {}) {
@@ -395,8 +463,7 @@ async function repl(o = {}) {
     async source([name]) {
       if(!name) throw new Error('.source needs a file');
 
-      const here = import.meta.url.replace(/^file:\/\//, '').replace(/[^/]*$/, '');
-      const file = [name, `${here}hf-scripts/${name}`, `${here}hf-scripts/${name}.hf`].find(f => fs.existsSync(f) && fs.statSync(f).isFile());
+      const file = [name, `${scriptsDir}${name}`, `${scriptsDir}${name}.hf`].find(f => fs.existsSync(f) && fs.statSync(f).isFile());
 
       if(!file) throw new Error(`${name}: no such script (tried lab/hf-scripts/)`);
       if(depth >= 5) throw new Error('.source nested too deep');
@@ -409,7 +476,7 @@ async function repl(o = {}) {
 
           if(!text) continue;
 
-          console.log(`hf> ${text}`);
+          console.log(`ort> ${text}`);
 
           if(!(await runLine(text))) throw new Error(`stopped at: ${text}`);
         }
@@ -489,7 +556,7 @@ async function repl(o = {}) {
   directives.exit = directives.quit;
 
   /* a script run from the command line reads no input, so it needs no line editor */
-  const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'hf> ', completer: line => [Object.keys(directives).map(k => '.' + k).filter(k => k.startsWith(line)), line] });
+  const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'ort> ', completer: complete });
   let chain = Promise.resolve();
 
   /* one input line: a directive or a search; returns false after an error */
@@ -535,7 +602,7 @@ async function repl(o = {}) {
     return;
   }
 
-  console.log('hf: search the Hugging Face Hub for ONNX models. .help lists the directives.');
+  console.log('ort-shell: search the Hugging Face Hub for ONNX models, run them, train your own. .help lists the directives.');
   rl.prompt();
 }
 
