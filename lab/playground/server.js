@@ -34,6 +34,7 @@ import * as fsx from 'fs';
 import fs from 'fs';
 import path from 'path';
 import process from 'process';
+import { execSync } from 'child_process';
 import * as cv from 'opencv';
 import * as ort from 'ort';
 import { performance } from 'perf_hooks';
@@ -517,7 +518,30 @@ const server = Bun.serve({
   }
 });
 
-log(`ort-playground on http://${opt.host}:${server.port}/  (ONNX Runtime ${ort.version}, ${config.tasks.length} tasks)`);
+/* the URLs a browser can be pointed to: a wildcard address means every interface, so name this machine's addresses */
+function pageUrls(host, port) {
+  const url = h => `http://${h.includes(':') ? `[${h}]` : h}:${port}/`;
+
+  if(host != '0.0.0.0' && host != '::') return [url(host)];
+
+  const urls = [url('localhost')];
+
+  try {
+    /* execSync gives no output back on this qjsm: the shell writes it to a file */
+    const file = path.join(opt.tmp, 'addresses');
+
+    execSync(`hostname -I > '${file}' 2>/dev/null`);
+
+    for(const a of fs.readFileSync(file, 'utf8').split(/\s+/).filter(Boolean)) urls.push(url(a));
+
+    fs.unlinkSync(file);
+  } catch(e) {}
+
+  return urls;
+}
+
+log(`ort-playground (ONNX Runtime ${ort.version}, ${config.tasks.length} tasks)`);
+log(`open in a web browser: ${pageUrls(opt.host, server.port).join('   ')}`);
 
 /* the curated models are fetched now so the first visitor does not wait on the Hub; models added earlier come back from the index */
 for(const c of config.models) {

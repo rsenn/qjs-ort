@@ -1022,3 +1022,12 @@
 	defaults and exit before anything is loaded or started.
 	* doc/playground.md: mentions it.
 
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-playground prints the URL to open in a browser on startup.
+
+	* lab/playground/server.js (pageUrls): the start-up log says "open in
+	a web browser:" with the full http://HOST:PORT/ URL; for --host
+	0.0.0.0 or :: it gives localhost and each address of this machine
+	(hostname -I), an IPv6 host is put in brackets.
+
