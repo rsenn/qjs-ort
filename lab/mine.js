@@ -206,3 +206,37 @@ export async function inspect(name) {
 
   return `${w.path}: ${fs.statSync(w.path).size} bytes`;
 }
+
+/* the four use-case demos of doc/AM-DNN-CASES.md, lab/demos/case*.js; source tree only
+ * @param {string} [n]  1 to 4, none lists them
+ * @param {string} [args]  the demo's own options
+ * @returns {string}  what the demo printed */
+export function demo(n, args = '') {
+  const dir = path.join(root, 'lab/demos');
+  const names = inTree ? fs.readdirSync(dir).filter(f => /^case\d/.test(f)).sort() : [];
+
+  if(!names.length) throw new Error('the demos need the source tree (lab/demos/)');
+
+  if(!n) return names.map(f => `${f.slice(4, 5)}  ${f.slice(6, -3).padEnd(11)} qjsm lab/demos/${f}`).join('\n');
+
+  const file = names.find(f => f.startsWith(`case${n}-`));
+
+  if(!file) throw new Error(`no demo ${n}, there are ${names.map(f => f.slice(4, 5)).join(', ')}`);
+
+  fs.mkdirSync(path.join(root, 'out/demo'), { recursive: true });
+
+  const log = path.join(root, 'out/demo', `${file.slice(0, -3)}.log`);
+  let code = 0;
+
+  try {
+    execSync(`cd ${quote(root)} && qjsm lab/demos/${file} ${args} > ${quote(log)} 2>&1 < /dev/null`);
+  } catch(e) {
+    code = e.status ?? 1;
+  }
+
+  const out = fs.readFileSync(log, 'utf8').trimEnd();
+
+  if(code) throw new Error(out || `demo ${n} exited with ${code}`);
+
+  return out;
+}

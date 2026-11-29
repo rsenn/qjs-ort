@@ -212,6 +212,7 @@ const replHelp = {
   sound: '.sound FILE\n    header of a sound file read with sndfile: container, sample format, channels, rate, length',
   convert: '.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]\n    read IN and write OUT with sndfile; the format follows the extension of OUT (wav, flac, ogg, opus, aiff, w64, caf)',
   classify: '.classify FILE [MODEL.onnx] [--offset S] [--seconds S] [--top N]\n    run an audio tagger on a sound file; MODEL defaults to the one the last .download fetched',
+  demo: '.demo [1|2|3|4] [--option value ...]\n    one demo per use case of doc/AM-DNN-CASES.md: 1 jam (bigram baseline writes a .mid), 2 transcribe (aubio notes against a known melody), 3 mix (band, phase and dynamics advice on a mix with an injected fault), 4 synth (the trained synth-params model guesses a patch). No number lists them. Output goes to out/demo/; options are the demo\'s own, e.g.  .demo 3 --fault phase',
   mine: '.mine\n    your own models from lab/mine.json: weights file and whether it exists, size, age, the steps, running jobs',
   train: '.train NAME [args]\n    run the train step of a model in the background (log in out/lab/jobs/); follow it with .log, .jobs, stop it with .stop',
   run: '.run NAME STEP [args]\n    run any step of a model (dataset, train, test, eval, use, ...); background steps detach, the others print their output',
@@ -380,6 +381,11 @@ async function repl(o = {}) {
       lastModel = r.path;
       console.log(r.files.join('\n'));
       console.log(`\nin the lab:  m = openModel('${r.path}')`);
+    },
+    async demo([n, ...rest]) {
+      const { demo } = await import('./mine.js');
+
+      console.log(demo(n, rest.join(' ')));
     },
     async mine() {
       const { list } = await import('./mine.js');

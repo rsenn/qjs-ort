@@ -941,3 +941,22 @@
 	Asks loadMono for the window instead of decoding the file and cutting
 	afterwards; the same file now takes about 1.5 s per model.
 	* cmake/FindONNXRuntime.cmake: find_path/find_library with NO_CMAKE_FIND_ROOT_PATH, the NDK toolchain re-rooted the hints and the vendored third_party/ copy was not found (2026-11-29)
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell has a demo for each of the four music/sound cases.
+
+	* lab/demos/common.js: note list helpers, a MIDI file writer, an
+	additive voice, note F1, option parsing.
+	* lab/demos/case1-jam.js: bigram jam baseline of Case 1, writes .mid
+	and .wav, prints the checks of the case.
+	* lab/demos/case2-transcribe.js: aubio notes baseline of Case 2 on a
+	synthetic melody with known truth or a file; reports the constant
+	aubio lag and that -40 dB white noise already breaks it.
+	* lab/demos/case3-mix.js: measurement layer and threshold rules of
+	Case 3 with injected faults and advice text.
+	* lab/demos/case4-synth.js: the trained synth-params model on a random
+	patch, truth against guess.
+	* lab/mine.js (demo), lab/ort-shell.js (.demo): list and run them.
+	* doc/lab.md: section for the demos.
+

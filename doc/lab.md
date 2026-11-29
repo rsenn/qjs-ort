@@ -44,7 +44,7 @@ Tests: `tests/lab-test.js` (offline).
 
 `qjsm lab/ort-shell.js` starts (installed: `ort-shell`) a line shell: `.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]`
 (text without a dot is a search too), `.list`, `.files ID|N`, `.describe ID|N`, `.download ID|N [FILE]`,
-`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
+`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.demo [1-4]`, `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
 stands for the id in later directives. Piped input works. Tab completes directive names, after `.source` the example
 scripts (the installed ones too) and paths relative to the current directory, after `.sound`, `.convert` and
 `.classify` paths; a second Tab lists the candidates.
@@ -99,3 +99,16 @@ and can be followed and stopped. `synth-params` (Case 4) is registered; adding a
 .log synth-params train
 .use synth-params cello.wav --refine 200
 ```
+
+## Demos of the four music/sound cases (`.demo`)
+
+`.demo` lists them, `.demo N [options]` runs one (source tree only, files in `out/demo/`). Each is a script in
+`lab/demos/` that also runs alone: `qjsm lab/demos/case3-mix.js --fault phase`. Only Case 4 has a trained model; for
+Cases 1 to 3 the demo is the **baseline** that `AM-DNN-CASES.md` says the future model has to beat.
+
+| Demo | Shows | Options |
+|---|---|---|
+| `.demo 1` jam | bigram over (interval, length) tokens, primed with a played bar, continued in key; notes in key, range, repetition, copy rate; writes `case1-jam.mid/.wav` | `--seed --bars --temp --bpm` |
+| `.demo 2` transcribe | aubio `notes` on a rendered melody with known truth (or on `FILE.wav`): note F1 raw and with aubio's constant lag removed; writes `case2-notes.mid` | `--seed --noise DB --detune CENTS` |
+| `.demo 3` mix | per-second octave-band levels, L/R correlation, crest factor, clipping; threshold rules print advice with time range and band; a fault (`mud`, `harsh`, `phase`, `squash`, `none`) is injected between 4 s and 8 s | `--fault --seed` |
+| `.demo 4` synth | the `synth-params` model guesses a random STK patch from its sound: truth against guess, log-mel distance against random patches (about 20 s); writes target and match `.wav` | `--seed --midi --refine N` |
