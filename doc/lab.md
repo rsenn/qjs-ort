@@ -120,4 +120,5 @@ has the tokenizer, a MIDI file reader and writer and the fluidsynth call: `openM
 `notesToRows`, `model.generate(rows, opts)`, `detokenize`, `writeMidi`, `readMidi`, `renderWav`, `play`, and
 `compose(opts)` that does the whole job. `examples/midi-model.js` is the command line version, `.compose` the shell
 one (same options, `--fetch` downloads the 940 MB, `--play` plays). `tests/midi-model-test.js` checks tokenizer and files
-without the model. Needs `fluidsynth` and a General MIDI soundfont for the `.wav`.
+without the model. Needs `fluidsynth` and a General MIDI soundfont for the `.wav`. Details, the soundfont trap and
+ideas: [`midi-model.md`](midi-model.md).

@@ -146,3 +146,9 @@ Facts verified against this tree, so you do not have to rediscover them:
   (`qjs-api-wrap/napi-qjs-wrap.cpp`; the other adapters are `sm-`, `v8-`, `jsc-qjs-wrap.cpp` there). The quickjs
   repository wiring (`ORT:OFF` in `add_quickjs_modules_subdirs()`, `.gitmodules`) is done but uncommitted there.
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
+
+## midi-model (`lab/midi-model.js`, see `doc/midi-model.md`)
+
+- Live jam: notes from `portmidi` -> `notesToRows` -> `model.generate` -> play the answer (not tried; about 10
+  events per second should do for call and response).
+- Layering: `.compose --from` on its own output, one part at a time (not tried).

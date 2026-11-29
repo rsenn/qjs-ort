@@ -1005,3 +1005,12 @@
 	* doc/GUIDE.md, doc/lab.md: the composing section describes what is
 	built.
 
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Notes on the midi-model composing setup are written down.
+
+	* doc/midi-model.md: how it works, example and shell commands, the
+	soundfont trap, ideas for playing with it.
+	* doc/lab.md: links to it.
+	* TODO.md: the live jam and layering ideas.
+
