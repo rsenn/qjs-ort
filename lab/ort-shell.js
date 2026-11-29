@@ -110,15 +110,19 @@ export async function search(o = {}) {
 
   const list = [...seen.values()].sort((a, b) => (b[sort] > a[sort] ? 1 : b[sort] < a[sort] ? -1 : 0)).slice(0, queries.length > 1 ? limit * 2 : limit);
 
-  for(const m of list) {
-    let f = await files(m.id);
+  /* details and cards of all hits at once, the Hub answers them in parallel */
+  const rows = await Promise.all(
+    list.map(async m => {
+      let [f, description] = await Promise.all([files(m.id), desc ? describe(m.id) : '']);
 
-    if(fp32) f = f.filter(x => x.fp32);
-    if(maxMb) f = f.filter(x => x.size <= maxMb * 1048576);
-    if(!f.length) continue;
+      if(fp32) f = f.filter(x => x.fp32);
+      if(maxMb) f = f.filter(x => x.size <= maxMb * 1048576);
 
-    found.push({ id: m.id, url: `${API}/${m.id}`, task: m.pipeline_tag, downloads: m.downloads, likes: m.likes, description: desc ? await describe(m.id) : '', files: f });
-  }
+      return f.length ? { id: m.id, url: `${API}/${m.id}`, task: m.pipeline_tag, downloads: m.downloads, likes: m.likes, description, files: f } : null;
+    })
+  );
+
+  for(const r of rows) if(r) found.push(r);
 
   return found;
 }

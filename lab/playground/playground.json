@@ -1,0 +1,29 @@
+{
+  "tasks": [
+    { "key": "classify", "title": "Name what is in a picture", "accepts": "image", "search": "image-classification" },
+    { "key": "segment", "title": "Cut out the foreground", "accepts": "image", "search": "image-segmentation" },
+    { "key": "tag", "title": "Tag a sound", "accepts": "audio", "search": "audio-classification" }
+  ],
+  "models": [
+    { "repo": "onnx-community/mobilenet_v2_1.0_224", "file": "onnx/model.onnx", "about": "MobileNetV2, 1000 ImageNet classes" },
+    { "repo": "Xenova/resnet-18", "file": "onnx/model.onnx", "about": "ResNet-18, 1000 ImageNet classes" },
+    { "repo": "BritishWerewolf/U-2-Netp", "file": "onnx/model.onnx", "about": "U-2-Net (small), salient object mask" },
+    { "repo": "mispeech/ced-tiny", "file": "model.onnx", "about": "CED-tiny, 527 AudioSet tags" },
+    { "repo": "mispeech/ced-mini", "file": "model.onnx", "about": "CED-mini, 527 AudioSet tags" }
+  ],
+  "downloads": true,
+  "limits": {
+    "maxUploadMB": 8,
+    "maxQueue": 6,
+    "perMinute": 20,
+    "maxPixels": 25000000,
+    "longestSide": 1024,
+    "maxSweep": 4,
+    "maxModelMB": 100,
+    "cacheMB": 2000,
+    "loadedAdded": 3,
+    "searchesPerMinute": 12,
+    "downloadsPerHour": 8
+  },
+  "origins": ["https://rsenn.github.io", "https://ort.transistorisiert.ch"]
+}

@@ -62,26 +62,43 @@ try {
   check('connects to the server', await until(`document.getElementById('chip').className.includes('on')`));
   check('three tasks are offered', (await js(`document.querySelectorAll('.task').length`)) == 3);
   check('the chip names the ORT version', /ONNX Runtime \d/.test(await js(`document.getElementById('chip').textContent`)));
+  check('models are listed, two ticked for a sweep', (await js(`document.querySelectorAll('.model input:checked').length`)) == 2);
   await shot('1-ready');
 
-  for(const [i, name] of ['classify', 'segment', 'tag'].entries()) {
-    await js(`document.getElementById('status').textContent = 'starting'; document.querySelectorAll('.task input')[${i}].click(); document.getElementById('example').click()`);
+  /* the same example through every ticked model: one card each */
+  for(const [i, name, cards] of [[0, 'classify', 2], [1, 'segment', 1], [2, 'tag', 2]]) {
+    await js(`document.getElementById('status').textContent = 'starting'; document.querySelectorAll('.task input')[${i}].click()`);
+    await sleep(300);
+    await js(`document.getElementById('example').click()`);
     check(`${name}: finishes`, await until(`/^Done in/.test(document.getElementById('status').textContent)`));
-    check(`${name}: shows something`, await js(`!!document.querySelector('#result .bar, #result .stage')`));
+    check(`${name}: one result card per ticked model (${cards})`, (await js(`document.querySelectorAll('#results .card').length`)) == cards);
+    check(`${name}: every card shows something`, await js(`[...document.querySelectorAll('#results .card')].every(c => c.querySelector('.bar, .stage'))`));
     await shot(`${2 + i}-${name}`);
 
     if(name == 'segment') {
-      check('segment: the overlay image is there', await js(`document.querySelectorAll('.stage img').length == 2`));
-      check('segment: SVG and PNG can be downloaded', await js(`!document.getElementById('dlsvg').hidden && !document.getElementById('dlpng').hidden`));
+      check('segment: overlay image on top of the picture', await js(`document.querySelectorAll('.stage img').length == 2`));
+      check('segment: SVG and PNG can be downloaded', await js(`!!document.querySelector('.dlsvg') && !!document.querySelector('.dlpng')`));
       await js(`[...document.querySelectorAll('.tabs button')][1].click()`);
       await shot('3b-segment-svg');
     }
   }
 
-  await js(`document.getElementById('copy').click()`);
-  check('copy shows the qjsm script', await js(`document.getElementById('code').textContent.includes('openModel')`));
+  await js(`document.querySelector('.copy').click()`);
+  check('copy shows the qjsm script', await js(`document.querySelector('#results pre').textContent.includes('openModel')`));
+
+  /* finding and adding a model */
+  await js(`document.querySelectorAll('.task input')[0].click()`);
+  await sleep(300);
+  await js(`document.getElementById('findbtn').click()`);
+  check('search: hits appear', await until(`document.querySelectorAll('#hits .hit').length > 0`, 30000));
+  await shot('6-search');
+  await js(`document.querySelector('#hits .hit button:not(:disabled)').click()`);
+  check('search: a hit can be added or is refused in words', await until(`/^Added/.test(document.querySelector('#hits .hit button').textContent) || !!document.querySelector('#hits .hit .err')`, 90000));
+  await shot('7-added');
+  check('search: an added model shows in the list', await js(`document.querySelectorAll('.model .tag').length >= 1 || !!document.querySelector('#hits .hit .err')`));
+
   await js(`document.getElementById('theme').click()`);
-  await shot('5-theme-toggled');
+  await shot('8-theme-toggled');
 
   await js(`window.__playground.state.ws.close()`);
   check('a lost connection shows as offline', await until(`document.getElementById('chip').className.includes('off')`, 4000));

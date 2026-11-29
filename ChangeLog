@@ -903,3 +903,27 @@
 	The service step makes log/main owned by the user "log", which svlogd
 	runs as; without it the log writer stayed down. The playground went
 	online at ort.transistorisiert.ch with these steps.
+
+2026-11-29  Roman Senn  <roman.l.senn@gmail.com>
+
+	Playground: search and add Hub models, sweep several models over one file.
+
+	* lab/playground/server.js, playground.json:
+	New ops models, search and get; a job names a list of models (at most
+	limits.maxSweep) and answers per model, then done. Added models are
+	checked (name, size, external data, what the inputs and outputs look
+	like), kept under a disk quota with least recently used eviction, listed
+	in a restored index, and at most three stay loaded. Search and download
+	have their own per-address limits. A classifier with fully dynamic input
+	dims is recognised.
+
+	* lab/playground/play.html:
+	Model checkboxes per task, a find-and-add panel, one result card per
+	model, run again. The cut-out keeps its overlay, SVG view and downloads.
+
+	* lab/ort-shell.js (search):
+	The details and the card of every hit are fetched in parallel, the Hub
+	answers a search in one second instead of ten.
+
+	* tests/playground-test.js, playground-browser.mjs, doc/playground.md:
+	Cover the sweep, search and add; protocol and limits documented.

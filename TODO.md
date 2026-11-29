@@ -30,6 +30,7 @@ URLs, the Origin check, upload limits through nginx. `deploy/install.sh status` 
 - Commit and push this repo: the "How this works" link on the page goes to `doc/playground.md` on GitHub (404 until
   pushed). The rsenn site config (Playground page and link) is uncommitted there too.
 - Certificate renewal: acme.sh renews by itself; nginx must be reloaded to use the new file (see the sibling hosts).
+- Deployed: sweep, search and add are built and tested locally; see the deploy step in this session's log.
 - A job runs synchronously in the server's event loop (0.1 to 1.3 s): one visitor delays another. A worker process
   or `session.runAsync` would fix it if traffic grows.
 - The qjsm WebSocket client cannot send a message of 3 MB or more (BUGS).
