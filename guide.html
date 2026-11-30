@@ -16,13 +16,13 @@
   <details class="siblings">
     <summary>qjs-*</summary>
     <ul>
-      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
-      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
-      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
-      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
-      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
-      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
     </ul>
   </details>
   <nav class="topnav">
@@ -233,8 +233,8 @@ scores do not add up to 1. Read each as "how sure the model is of this tag".</li
 <h3 id="other-audio-ideas-and-their-status"><a class="anchor" href="#other-audio-ideas-and-their-status" aria-hidden="true">#</a>Other audio ideas, and their status</h3>
 <div class="tablewrap"><table><thead><tr><th>Idea</th><th>Status</th></tr></thead><tbody><tr><td>Tag audio (genre, instruments, events)</td><td>works (<code>ced-tiny</code>; try <code>.source audio-taggers</code> for others)</td></tr><tr><td>Transcribe audio to notes (MIDI)</td><td>models exist (<code>TuesdayCrowd/transkun-onnx</code>, Basic Pitch); <strong>not tried</strong>, and the note decoding is not built</td></tr><tr><td>Find the pitch and onsets of a monophonic sound</td><td><code>aubio</code> module works already (used in <code>tools/match-synth.js</code>)</td></tr><tr><td>Separate stems (vocals, drums)</td><td>models exist (<code>demucs</code> exports); <strong>not tried</strong></td></tr><tr><td>Generate audio from text (Stable Audio)</td><td>found, large and split into several <code>.onnx</code> files; <strong>not tried</strong>, expect work</td></tr></tbody></table></div>
 <h2 id="8-composing-music-and-getting-midi"><a class="anchor" href="#8-composing-music-and-getting-midi" aria-hidden="true">#</a>8. Composing music and getting MIDI</h2>
-<p>This section is the plan, not a feature: <strong>nothing here is built yet</strong>, apart from the GRU loop of section 3 and
-the cases in <code>AM-DNN-CASES.md</code>. It answers "how would a model that composes end up as a MIDI file".</p>
+<p>This section is mostly the plan: what is built is the GRU loop of section 3, the cases in <code>AM-DNN-CASES.md</code> and the
+downloaded model below. It answers "how would a model that composes end up as a MIDI file".</p>
 <p><strong>A composing model usually outputs tokens</strong>, small integers that stand for musical events. A typical vocabulary:</p>
 <div class="codeblock"><pre><code>note_on 60   time_shift 120   note_off 60   velocity 80   ...      (event style)
 bar   position 4   pitch 62   velocity 80   duration 2    ...      (REMI style)</code></pre></div>
@@ -251,15 +251,22 @@ tracks (<code>MTrk</code>) of events with delta times. About 60 lines of JavaScr
 </ol>
 <p>Models that output <strong>audio</strong> (Stable Audio style) have no MIDI inside: you transcribe afterwards with a
 transcription model (section 7). Expect it to lose drums and fine dynamics.</p>
-<p><code>skytnt/midi-model-tv2o-medium</code> (a MIDI event transformer, 111 MB ONNX) turned up in the search. Its tokenizer is
-in Python in its own repository, so using it means porting that tokenizer to JavaScript exactly. That makes a good
-second project, after a small model of your own.</p>
+<p><strong><code>skytnt/midi-model-tv2o-medium</code> is built</strong> (<code>lab/midi-model.js</code>, <code>examples/midi-model.js</code>, <code>.compose</code> in the shell): a
+MIDI event transformer of two ONNX networks (822 MB and 117 MB), its tokenizer ported to JavaScript, the key/value
+cache fed back between steps, and fluidsynth to render the result. It makes about 10 events per second on the CPU.</p>
+<div class="codeblock"><pre><code>ort&gt; .compose --fetch --patch 0,33,48 --drums --events 300 --seed 3 --play     # trio with drums, 940 MB the first time
+ort&gt; .compose --from song.mid --events 200 --temp 0.9                           # continue a MIDI file</code></pre></div>
+<p>An event is a note (start, length, pitch, velocity, channel), a program change, a controller or a tempo.
+<code>--events</code> counts new events, a few per beat for a trio. <code>--seed</code> repeats a piece, <code>--temp</code> and <code>--top-k</code> make it
+tamer or wilder. With <code>--from</code> the model keeps the instruments of the file. The result is <code>PATH.mid</code> and <code>PATH.wav</code>
+(default <code>out/midi-model/compose</code>); fluidsynth needs a General MIDI soundfont (<code>$SOUNDFONT</code>, or <code>.set soundfont FILE</code>).
+The model stays loaded between <code>.compose</code> calls, so only the first one pays the load time.</p>
 <p>The suggested order for building this, smallest first:</p>
 <ol>
 <li><code>lab/midi.js</code> with <code>writeMidi(notes, file)</code> and <code>readMidi(file)</code>; test by writing a scale and opening it in a player.</li>
 <li>Your own tiny token model (Case 1 in <code>AM-DNN-CASES.md</code>): train a GRU on a folder of MIDI files, run it with
 <code>nn/nn.js</code> or ORT, write the result with <code>writeMidi</code>.</li>
-<li>Only then a downloaded model with its foreign tokenizer.</li>
+<li>A downloaded model with a foreign tokenizer: done for <code>midi-model-tv2o-medium</code>, see above.</li>
 </ol>
 <h2 id="9-train-your-own-models"><a class="anchor" href="#9-train-your-own-models" aria-hidden="true">#</a>9. Train your own models</h2>
 <p>The rule of this project: <strong>train in PyTorch, run in JavaScript</strong>. Training is the slow part and needs numpy and

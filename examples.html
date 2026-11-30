@@ -16,13 +16,13 @@
   <details class="siblings">
     <summary>qjs-*</summary>
     <ul>
-      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
-      <li><a href="../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
-      <li><a href="../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
-      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
-      <li><a href="../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
-      <li><a href="../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
     </ul>
   </details>
   <nav class="topnav">
@@ -98,6 +98,62 @@
 }
 
 <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">'ok'</span>);</code></pre></div>
+<h2 id="midi-modeljs"><a class="anchor" href="#midi-modeljs" aria-hidden="true">#</a>midi-model.js</h2>
+<p>midi-model.js - make music with skytnt/midi-model-tv2o-medium on ort.so and render it with fluidsynth.</p>
+<p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/midi-model.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/*
+ * midi-model.js - make music with skytnt/midi-model-tv2o-medium on ort.so and render it with fluidsynth.
+ *
+ * The model is a MIDI event transformer (two ONNX networks, see lab/midi-model.js). Give it instruments and it
+ * writes a piece, or give it a .mid file and it continues it. The result is a .mid and a .wav.
+ *
+ * one time, 940 MB:   qjsm lab/ort-shell.js
+ *                       ort&gt; .download skytnt/midi-model-tv2o-medium onnx/model_token.onnx
+ *                       ort&gt; .download skytnt/midi-model-tv2o-medium onnx/model_base.onnx
+ *                     (or:  .compose --fetch  in the shell)
+ * from the project root:
+ *   qjsm examples/midi-model.js --patch 0,33,48 --drums --events 300 --seed 3
+ *   qjsm examples/midi-model.js --from out/demo/case1-jam.mid --events 200
+ *
+ * options (all optional):
+ *   --patch A,B,..  General MIDI programs (0 piano, 33 fingered bass, 48 strings, 80 square lead) for channels 0, 1, ..
+ *   --drums         add a drum kit on channel 9
+ *   --from FILE     continue this .mid instead of starting from the instruments
+ *   --bpm N         tempo, default 120
+ *   --events N      new events to make, default 256 (about 4 per beat for a trio)
+ *   --temp T --top-p P --top-k K --seed N   sampling, defaults 1, 0.98, 20, 0
+ *   --out PATH      output without extension, default out/midi-model/example
+ *   --model DIR     default models/skytnt--midi-model-tv2o-medium
+ *   --soundfont F   .sf2 for fluidsynth, default $SOUNDFONT or the system GM font
+ *   --no-render     only the .mid
+ *   --threads N     ONNX Runtime threads
+ *   --play          play the .wav when done (paplay, aplay or ffplay)
+ */</span>
+<span class="t-kw">import</span> <span class="t-id">process</span> <span class="t-kw">from</span> <span class="t-str">'process'</span>;
+<span class="t-kw">import</span> { <span class="t-id">compose</span>, <span class="t-id">parseComposeArgs</span>, <span class="t-id">play</span> } <span class="t-kw">from</span> <span class="t-str">'../lab/midi-model.js'</span>;
+
+<span class="t-kw">let</span> <span class="t-id">o</span>;
+
+<span class="t-kw">try</span> {
+  <span class="t-id">o</span> <span class="t-op">=</span> { <span class="t-id">out</span><span class="t-op">:</span> <span class="t-str">'out/midi-model/example'</span>, ...<span class="t-fn">parseComposeArgs</span>(<span class="t-id">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>)) };
+} <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${e.message}, see the top of this file`</span>);
+  <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">1</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+
+<span class="t-id">o</span>.<span class="t-prop">progress</span> <span class="t-op">=</span> (<span class="t-id">n</span>, <span class="t-id">total</span>) <span class="t-op">=&gt;</span> {
+  <span class="t-kw">if</span>(<span class="t-id">n</span> <span class="t-op">%</span> <span class="t-num">25</span> <span class="t-op">==</span> <span class="t-num">0</span>) <span class="t-id">process</span>.<span class="t-prop">stdout</span>.<span class="t-fn">write</span>(<span class="t-str">`\r${n}/${total} events, ${((Date.now() - t0) / 1000).toFixed(0)} s   `</span>);
+};
+
+<span class="t-kw">const</span> <span class="t-id">r</span> <span class="t-op">=</span> <span class="t-fn">compose</span>(<span class="t-id">o</span>);
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`\n${r.made} events after a prompt of ${r.prompt}, ${r.notes} notes, ${r.beats.toFixed(0)} beats, ${r.seconds.toFixed(1)} s to generate`</span>);
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`wrote ${r.mid}${r.wav ? `</span> <span class="t-id">and</span> ${<span class="t-id">r</span>.<span class="t-prop">wav</span>}<span class="t-str">` : ''}`</span>);
+<span class="t-kw">if</span>(<span class="t-id">o</span>.<span class="t-prop">play</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">r</span>.<span class="t-prop">wav</span>) <span class="t-fn">play</span>(<span class="t-id">r</span>.<span class="t-prop">wav</span>);
+
+<span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">0</span>);</code></pre></div>
 <h2 id="u2netp-cutoutjs"><a class="anchor" href="#u2netp-cutoutjs" aria-hidden="true">#</a>u2netp-cutout.js</h2>
 <p>u2netp-cutout.js - cuts the salient object out of a picture.</p>
 <p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/u2netp-cutout.js" target="_blank" rel="noopener">source on GitHub</a></p>
@@ -167,7 +223,7 @@
 
 <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${img.cols}x${img.rows} picture, cutout written to ${output}`</span>);</code></pre></div></article>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#grugru-loopjs">gru/gru-loop.js</a></li><li class="lvl2"><a href="#u2netp-cutoutjs">u2netp-cutout.js</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#grugru-loopjs">gru/gru-loop.js</a></li><li class="lvl2"><a href="#midi-modeljs">midi-model.js</a></li><li class="lvl2"><a href="#u2netp-cutoutjs">u2netp-cutout.js</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-ort — MIT. Built from the repo's own markdown by

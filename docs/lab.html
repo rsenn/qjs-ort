@@ -16,13 +16,13 @@
   <details class="siblings">
     <summary>qjs-*</summary>
     <ul>
-      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ffi</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
-      <li><a href="../../qjs-lws/index.html"><span class="sibmark">{ }</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
-      <li><a href="../../qjs-modules/index.html"><span class="sibmark">{ }</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
-      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">NanoVG</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
-      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">{ }</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-ffi/index.html"><span class="sibmark">ƛ</span> <b>qjs-ffi</b><small>Call any C library from QuickJS</small></a></li>
+      <li><a href="../../qjs-lws/index.html"><span class="sibmark">🗲</span> <b>qjs-lws</b><small>libwebsockets bindings for QuickJS</small></a></li>
+      <li><a href="../../qjs-modules/index.html"><span class="sibmark">∪</span> <b>qjs-modules</b><small>The standard library QuickJS deserves</small></a></li>
+      <li><a href="../../qjs-nanovg/index.html"><span class="sibmark">🖌</span> <b>qjs-nanovg</b><small>Canvas-style 2D vector graphics for QuickJS</small></a></li>
+      <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
-      <li><a href="../../qjs-sound/index.html"><span class="sibmark">♪</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
     </ul>
   </details>
   <nav class="topnav">
@@ -62,10 +62,10 @@ Tests: <code>tests/lab-test.js</code> (offline).</p>
 <h2 id="the-shell-ort-shelljs"><a class="anchor" href="#the-shell-ort-shelljs" aria-hidden="true">#</a>The shell (<code>ort-shell.js</code>)</h2>
 <p><code>qjsm lab/ort-shell.js</code> starts (installed: <code>ort-shell</code>) a line shell: <code>.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]</code>
 (text without a dot is a search too), <code>.list</code>, <code>.files ID|N</code>, <code>.describe ID|N</code>, <code>.download ID|N [FILE]</code>,
-<code>.sound FILE</code>, <code>.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]</code>, <code>.classify FILE [MODEL] [--offset S] [--seconds S]</code> (sound files through sndfile, loaded on first use; the model defaults to the last download), <code>.source FILE</code>, <code>.set NAME VALUE</code> (defaults such as fp32, limit, out), <code>.help [DIRECTIVE]</code>, <code>.quit</code>. Hits are numbered and a number
+<code>.sound FILE</code>, <code>.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]</code>, <code>.classify FILE [MODEL] [--offset S] [--seconds S]</code> (sound files through sndfile, loaded on first use; the model defaults to the last download), <code>.demo [1-4]</code>, <code>.compose [options]</code>, <code>.source FILE</code>, <code>.set NAME VALUE</code> (defaults such as fp32, limit, out), <code>.help [DIRECTIVE]</code>, <code>.quit</code>. Hits are numbered and a number
 stands for the id in later directives. Piped input works. Tab completes directive names, after <code>.source</code> the example
 scripts (the installed ones too) and paths relative to the current directory, after <code>.sound</code>, <code>.convert</code> and
-<code>.classify</code> paths; a second Tab lists the candidates.</p>
+<code>.classify</code> paths; a second Tab lists the candidates. The up and down arrows walk through the history of earlier lines, kept across sessions in <code>~/.local/state/ort-shell/history</code> (<code>$XDG_STATE_HOME</code>, or <code>$ORT_SHELL_HISTORY</code> for another file; the last 1000 lines, scripts and pipes are not recorded).</p>
 <h2 id="audio"><a class="anchor" href="#audio" aria-hidden="true">#</a>Audio</h2>
 <p><code>tasks.classifyAudio(m, file, { offset, seconds, top })</code> was checked with <code>mispeech/ced-tiny</code> (AudioSet tagger, 527
 labels, 6 MB, waveform input at 16 kHz): two WAV tracks came out as Music (0.75, 0.91) and a login chime as
@@ -90,10 +90,23 @@ and can be followed and stopped. <code>synth-params</code> (Case 4) is registere
 <div class="codeblock"><pre><code>.mine
 .train synth-params --epochs 5
 .log synth-params train
-.use synth-params cello.wav --refine 200</code></pre></div></article>
+.use synth-params cello.wav --refine 200</code></pre></div>
+<h2 id="demos-of-the-four-musicsound-cases-demo"><a class="anchor" href="#demos-of-the-four-musicsound-cases-demo" aria-hidden="true">#</a>Demos of the four music/sound cases (<code>.demo</code>)</h2>
+<p><code>.demo</code> lists them, <code>.demo N [options]</code> runs one (files in <code>out/demo/</code> of the current directory; an install carries the demos, <code>nn/</code> and the trained model). Each is a script in
+<code>lab/demos/</code> that also runs alone: <code>qjsm lab/demos/case3-mix.js --fault phase</code>. Only Case 4 has a trained model; for
+Cases 1 to 3 the demo is the <strong>baseline</strong> that <code>AM-DNN-CASES.md</code> says the future model has to beat.</p>
+<div class="tablewrap"><table><thead><tr><th>Demo</th><th>Shows</th><th>Options</th></tr></thead><tbody><tr><td><code>.demo 1</code> jam</td><td>bigram over (interval, length) tokens, primed with a played bar, continued in key; notes in key, range, repetition, copy rate; writes <code>case1-jam.mid/.wav</code></td><td><code>--seed --bars --temp --bpm</code></td></tr><tr><td><code>.demo 2</code> transcribe</td><td>aubio <code>notes</code> on a rendered melody with known truth (or on <code>FILE.wav</code>): note F1 raw and with aubio's constant lag removed; writes <code>case2-notes.mid</code></td><td><code>--seed --noise DB --detune CENTS</code></td></tr><tr><td><code>.demo 3</code> mix</td><td>per-second octave-band levels, L/R correlation, crest factor, clipping; threshold rules print advice with time range and band; a fault (<code>mud</code>, <code>harsh</code>, <code>phase</code>, <code>squash</code>, <code>none</code>) is injected between 4 s and 8 s</td><td><code>--fault --seed</code></td></tr><tr><td><code>.demo 4</code> synth</td><td>the <code>synth-params</code> model guesses a random STK patch from its sound: truth against guess, log-mel distance against random patches (about 20 s); writes target and match <code>.wav</code></td><td><code>--seed --midi --refine N</code></td></tr></tbody></table></div>
+<h2 id="composing-with-midi-model-tv2o-medium-midi-modeljs-compose"><a class="anchor" href="#composing-with-midi-model-tv2o-medium-midi-modeljs-compose" aria-hidden="true">#</a>Composing with midi-model-tv2o-medium (<code>midi-model.js</code>, <code>.compose</code>)</h2>
+<p><code>lab/midi-model.js</code> runs <code>skytnt/midi-model-tv2o-medium</code> (two ONNX networks, event tokens, key/value cache) and
+has the tokenizer, a MIDI file reader and writer and the fluidsynth call: <code>openMidiModel(dir)</code>, <code>promptRows</code>,
+<code>notesToRows</code>, <code>model.generate(rows, opts)</code>, <code>detokenize</code>, <code>writeMidi</code>, <code>readMidi</code>, <code>renderWav</code>, <code>play</code>, and
+<code>compose(opts)</code> that does the whole job. <code>examples/midi-model.js</code> is the command line version, <code>.compose</code> the shell
+one (same options, <code>--fetch</code> downloads the 940 MB, <code>--play</code> plays). <code>tests/midi-model-test.js</code> checks tokenizer and files
+without the model. Needs <code>fluidsynth</code> and a General MIDI soundfont for the <code>.wav</code>. Details, the soundfont trap and
+ideas: <a href="https://github.com/rsenn/qjs-ort/blob/main/doc/midi-model.md" target="_blank" rel="noopener"><code>midi-model.md</code></a>.</p></article>
 <p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/lab.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#a-session">A session</a></li><li class="lvl2"><a href="#modules-lab">Modules (lab/)</a></li><li class="lvl2"><a href="#the-shell-ort-shelljs">The shell (ort-shell.js)</a></li><li class="lvl2"><a href="#audio">Audio</a></li><li class="lvl2"><a href="#contours-and-vector-output">Contours and vector output</a></li><li class="lvl2"><a href="#scripts-for-the-shell">Scripts for the shell</a></li><li class="lvl2"><a href="#your-own-models-labminejs-labminejson">Your own models (lab/mine.js, lab/mine.json)</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#a-session">A session</a></li><li class="lvl2"><a href="#modules-lab">Modules (lab/)</a></li><li class="lvl2"><a href="#the-shell-ort-shelljs">The shell (ort-shell.js)</a></li><li class="lvl2"><a href="#audio">Audio</a></li><li class="lvl2"><a href="#contours-and-vector-output">Contours and vector output</a></li><li class="lvl2"><a href="#scripts-for-the-shell">Scripts for the shell</a></li><li class="lvl2"><a href="#your-own-models-labminejs-labminejson">Your own models (lab/mine.js, lab/mine.json)</a></li><li class="lvl2"><a href="#demos-of-the-four-musicsound-cases-demo">Demos of the four music/sound cases (.demo)</a></li><li class="lvl2"><a href="#composing-with-midi-model-tv2o-medium-midi-modeljs-compose">Composing with midi-model-tv2o-medium (midi-model.js, .compose)</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-ort — MIT. Built from the repo's own markdown by
