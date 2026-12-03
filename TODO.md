@@ -145,6 +145,23 @@ Facts verified against this tree, so you do not have to rediscover them:
   repository wiring (`ORT:OFF` in `add_quickjs_modules_subdirs()`, `.gitmodules`) is done but uncommitted there.
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
 
+## Browser: `onnxruntime-web` + pure JS shim (decided 2026-12-03)
+
+Decision of the user, relayed by the js-engines session that built the Emscripten flavour of `qjs-api-wrap`:
+in the browser qjs-ort uses the `onnxruntime-web` runtime and a pure JS shim that adapts it to the qjs-ort
+JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile the C binding through js-engines'
+`emscripten-qjs-wrap.cpp` and does not link ORT's wasm into a QuickJS module.
+
+- Goal: one script runs on native qjsm (C binding) and in the browser (shim) against one API.
+- The shim is a plain ES module: typed arrays in and out, no QuickJS C API layer.
+- API surface (decided 2026-12-03): start with the Session + Tensor core: create a session from URL/bytes,
+  `inputNames`/`outputNames`, `run()`, `Tensor` with typed-array data and shape; enough for the playground models.
+  Widen later as scripts need it.
+- `run()` (decided): async in the shim only, it returns a Promise. Scripts meant for both runtimes always
+  `await session.run()` (awaiting the native sync value is harmless).
+- Selection (decided): an import map maps `ort` to the shim file; the shim imports `onnxruntime-web` itself. No
+  package `exports` condition for now.
+
 ## midi-model (`lab/midi-model.js`, see `doc/midi-model.md`)
 
 - Live jam: notes from `portmidi` -> `notesToRows` -> `model.generate` -> play the answer (not tried; about 10
