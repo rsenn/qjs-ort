@@ -211,7 +211,10 @@ export class Session {
     else if(src instanceof ArrayBuffer) model = new Uint8Array(src);
     else if(typeof src !== 'string') throw new TypeError('model must be a URL string, an ArrayBuffer or a typed array');
 
-    return new Session(CREATE, await ortw.InferenceSession.create(model, sessionOptions(options)));
+    // a subclass gets its own instance, a detached call uses Session
+    const C = typeof this === 'function' && (this === Session || this.prototype instanceof Session) ? this : Session;
+
+    return new C(CREATE, await ortw.InferenceSession.create(model, sessionOptions(options)));
   }
 
   get inputNames() {

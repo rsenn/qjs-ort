@@ -56,6 +56,7 @@ const session = new Session('u2netp.onnx');
 | Member | |
 |---|---|
 | `new Session(pathOrBuffer, options?)` | Loads the model from a file path (string) or from an `ArrayBuffer` or typed array holding the model bytes (not copied, the array may change afterwards). Throws `Error` (with `.code`, see Errors) when the file is missing or the bytes are not a model, `TypeError` for any other first argument. |
+| `Session.create(pathOrBuffer, options?)` | Static. Same arguments and checks as the constructor, returns a `Promise` of the `Session`. The model loads synchronously and the `Promise` is settled at once; every failure the constructor throws is a rejection instead. Works detached (`const { create } = Session`) and on a subclass. It exists so one script can `await Session.create(...)` here and with the browser shim (`doc/web.md`). |
 | `session.inputNames` | `Array` of strings, in model order. |
 | `session.outputNames` | `Array` of strings, in model order. |
 | `session.inputs` | `Array` of objects `{ name, type, dims }` in model order, one per input. `name` is the input name string. `type` is the element type name from the known type table, or `undefined` when the element type has no row in the table (e.g. `float16`, ...) or the value is not a tensor (a sequence or a map). `dims` is an `Array` of numbers, a dynamic dimension is `-1` as ONNX Runtime reports it, a scalar is `[]`; `undefined` when the value is not a tensor. A new `Array` is returned each time the property is read. |

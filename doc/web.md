@@ -24,8 +24,8 @@ The shim also runs in node (`npm install` in `web/`), which is how `web/shim-tes
 
 | Native | Shim |
 |---|---|
-| `new Session(pathOrBuffer, options)` | `await Session.create(urlOrBytes, options)`; `new Session()` throws `TypeError`. A string is a URL the runtime fetches. |
-| `session.run()` returns the outputs | returns a `Promise` of them. Write `await session.run(...)` for both runtimes. |
+| `new Session(pathOrBuffer, options)` | `await Session.create(urlOrBytes, options)`; `new Session()` throws `TypeError`. A string is a URL the runtime fetches. The native module has `Session.create` too (a `Promise` of the `Session`), so a script written with it runs on both. |
+| `session.run()` returns the outputs | returns a `Promise` of them. Write `await session.run(...)` for both runtimes (awaiting the native value is harmless). |
 | `options.providers`: `cpu`, `cuda`, ... | `wasm`, `webgpu`, `webnn`; `cpu` means `wasm`, which is always the last fallback. Another name throws `Error`. |
 | `ort.providers` | `['wasm']`, plus `'webgpu'` when `navigator.gpu` exists. |
 | errors carry a numeric `code` | plain `Error` from onnxruntime-web, no `code`. |
@@ -39,6 +39,7 @@ dimension is `-1`), `release()` and the `Symbol.toStringTag` of both classes. Th
 
 ## Tests
 
+- `tests/session-create-test.js`: `Session.create` on native; the same file passes in node when its `'ort'` import is pointed at `web/ort-web.mjs`.
 - `node web/shim-test.mjs`: the API against a 85 byte Add model, run in node.
 - `web/browser-test.html`: the import map in a real page; serve `web/` over http and open it, the page prints
   `ok <version> <providers> a,b 2,4,6`.

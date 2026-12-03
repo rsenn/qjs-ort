@@ -1088,3 +1088,19 @@
 	The node test (all passed) and a page using the import map, tried in
 	headless Chrome.
 	* doc/web.md (new), TODO.md, .gitignore (web/node_modules/).
+
+2026-12-03  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the static Session.create(), a Promise of a Session, so one
+	script can await it on native qjsm and with the browser shim.
+
+	* quickjs-ort.c (js_ort_session_create): new. Calls the Session
+	constructor with the same arguments and settles a Promise with the
+	result or the error it threw. Works detached and on a subclass.
+	(js_ort_init): puts it on the Session constructor.
+	* web/ort-web.mjs (Session.create): a subclass gets its own
+	instance, a detached call uses Session, same as native.
+	* tests/session-create-test.js: new. Passes on qjsm, and in node
+	against the shim. 40 and 1000 rounds of create/release leave the
+	same object counts in qjsm --dump.
+	* doc/native/ort.md, doc/web.md, TODO.md.

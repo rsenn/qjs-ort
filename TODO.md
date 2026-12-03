@@ -155,8 +155,6 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 - Goal: one script runs on native qjsm (C binding) and in the browser (shim) against one API.
 - The shim is a plain ES module: typed arrays in and out, no QuickJS C API layer.
 - Done 2026-12-03: `web/ort-web.mjs`, see `doc/web.md`. Left to do:
-  - Native `Session.create(pathOrBuffer, options)` returning a Promise (or the session), so a script for both
-    runtimes can use one spelling; today it needs `Session.create ? await Session.create(..) : new Session(..)`.
   - Use it in the playground: a page that runs a model in the browser (the models in `nn/` and the curated ones).
   - Not covered by the shim yet: `float16` (same open question as native), `IoBinding`, `runAsync`.
 

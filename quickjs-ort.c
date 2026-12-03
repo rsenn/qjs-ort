@@ -1467,6 +1467,59 @@ static const JSCFunctionListEntry js_ort_session_proto_funcs[] = {
   JS_PROP_STRING_DEF("[Symbol.toStringTag]", "Session", JS_PROP_CONFIGURABLE),
 };
 
+/*
+ * Session.create(pathOrBuffer, options?): a Promise of a Session.
+ *
+ * the same arguments and checks as new Session(), the model loads
+ * synchronously and the Promise is settled at once. A failure is a
+ * rejection, not a throw, as in the browser shim (web/ort-web.mjs),
+ * so one script can await Session.create() on both. It also works
+ * detached from Session.
+ */
+static JSValue
+js_ort_session_create(JSContext* ctx, JSValueConst this_val, int argc, JSValueConst argv[]) {
+  JSValue funcs[2], proto, ctor, session, result, promise;
+
+  /* a detached call, const { create } = Session, uses Session itself */
+  if(JS_IsConstructor(ctx, this_val)) {
+    ctor = JS_DupValue(ctx, this_val);
+  } else {
+    proto = JS_GetClassProto(ctx, js_ort_session_class_id);
+    ctor = JS_GetPropertyStr(ctx, proto, "constructor");
+    JS_FreeValue(ctx, proto);
+  }
+
+  if(JS_IsException(ctor))
+    return ctor;
+
+  if(JS_IsException(promise = JS_NewPromiseCapability(ctx, funcs))) {
+    JS_FreeValue(ctx, ctor);
+    return promise;
+  }
+
+  session = JS_CallConstructor(ctx, ctor, argc, argv);
+  JS_FreeValue(ctx, ctor);
+
+  if(JS_IsException(session)) {
+    JSValue error = JS_GetException(ctx);
+
+    result = JS_Call(ctx, funcs[1], JS_UNDEFINED, 1, (JSValueConst*)&error);
+    JS_FreeValue(ctx, error);
+  } else {
+    result = JS_Call(ctx, funcs[0], JS_UNDEFINED, 1, (JSValueConst*)&session);
+    JS_FreeValue(ctx, session);
+  }
+
+  JS_FreeValue(ctx, result);
+  JS_FreeValue(ctx, funcs[0]);
+  JS_FreeValue(ctx, funcs[1]);
+  return promise;
+}
+
+static const JSCFunctionListEntry js_ort_session_static_funcs[] = {
+  JS_CFUNC_DEF("create", 1, js_ort_session_create),
+};
+
 static JSClassDef js_ort_session_class = {
   .class_name = "Session",
   .finalizer = js_ort_session_finalizer,
@@ -1533,6 +1586,8 @@ js_ort_init(JSContext* ctx, JSModuleDef* m) {
 
   if(JS_IsException(ctor = js_class_register(ctx, &js_ort_session_class_id, &js_ort_session_class, js_ort_session_ctor, 1, js_ort_session_proto_funcs, countof(js_ort_session_proto_funcs))))
     return -1;
+
+  JS_SetPropertyFunctionList(ctx, ctor, js_ort_session_static_funcs, countof(js_ort_session_static_funcs));
 
   if(JS_SetModuleExport(ctx, m, "Session", ctor) < 0)
     return -1;
