@@ -1,0 +1,8 @@
+{
+  "name": "qjs-ort-web",
+  "version": "0.0.0",
+  "private": true,
+  "type": "module",
+  "description": "Browser shim for qjs-ort on top of onnxruntime-web",
+  "devDependencies": { "onnxruntime-web": "^1.22.0" }
+}

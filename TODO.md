@@ -154,13 +154,11 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 
 - Goal: one script runs on native qjsm (C binding) and in the browser (shim) against one API.
 - The shim is a plain ES module: typed arrays in and out, no QuickJS C API layer.
-- API surface (decided 2026-12-03): start with the Session + Tensor core: create a session from URL/bytes,
-  `inputNames`/`outputNames`, `run()`, `Tensor` with typed-array data and shape; enough for the playground models.
-  Widen later as scripts need it.
-- `run()` (decided): async in the shim only, it returns a Promise. Scripts meant for both runtimes always
-  `await session.run()` (awaiting the native sync value is harmless).
-- Selection (decided): an import map maps `ort` to the shim file; the shim imports `onnxruntime-web` itself. No
-  package `exports` condition for now.
+- Done 2026-12-03: `web/ort-web.mjs`, see `doc/web.md`. Left to do:
+  - Native `Session.create(pathOrBuffer, options)` returning a Promise (or the session), so a script for both
+    runtimes can use one spelling; today it needs `Session.create ? await Session.create(..) : new Session(..)`.
+  - Use it in the playground: a page that runs a model in the browser (the models in `nn/` and the curated ones).
+  - Not covered by the shim yet: `float16` (same open question as native), `IoBinding`, `runAsync`.
 
 ## midi-model (`lab/midi-model.js`, see `doc/midi-model.md`)
 

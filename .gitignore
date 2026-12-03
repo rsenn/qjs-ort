@@ -8,3 +8,4 @@ auto.json
 data/
 out/
 models/
+web/node_modules/

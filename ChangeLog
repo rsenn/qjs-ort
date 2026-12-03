@@ -1075,3 +1075,16 @@
 	* doc/midi-model.md: pointer to the web task.
 	* TODO.md: dropped the done push/deploy items, added the OpenCV
 	permission check and the concurrent compose watch.
+
+2026-12-03  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the browser shim for the ort API on top of onnxruntime-web.
+
+	* web/ort-web.mjs (Tensor, Session, version, providers, env): new.
+	Same classes and checks as the native module, Session.create() and
+	run() are async, providers are the web backends. An import map
+	points the bare name ort at it.
+	* web/shim-test.mjs, web/browser-test.html, web/package.json: new.
+	The node test (all passed) and a page using the import map, tried in
+	headless Chrome.
+	* doc/web.md (new), TODO.md, .gitignore (web/node_modules/).

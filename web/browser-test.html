@@ -1,0 +1,28 @@
+<!doctype html>
+<meta charset="utf-8">
+<title>ort-web browser test</title>
+<script type="importmap">
+{ "imports": {
+  "ort": "./ort-web.mjs",
+  "onnxruntime-web": "./node_modules/onnxruntime-web/dist/ort.bundle.min.mjs"
+} }
+</script>
+<pre id="out">running</pre>
+<script type="module">
+import { Session, Tensor, version, providers } from 'ort';
+
+const b64 = 'CAg6TQoTCgFhCgFiEgFjGgNhZGQiA0FkZBIDEgFnWg8KAWESCgoICAESBAoCCANaDwoBYhIKCggIARIECgIIA2IPCgFjEgoKCAgBEgQKAggDQgIQDQ==';
+const model = Uint8Array.from(atob(b64), (c) => c.charCodeAt(0));
+let text;
+
+try {
+  const s = await Session.create(model);
+  const a = new Tensor('float32', new Float32Array([1, 2, 3]), [3]);
+  const out = await s.run({ a, b: a });
+  text = `ok ${version} ${providers} ${s.inputNames} ${[...out.c.data]}`;
+} catch(e) {
+  text = `FAIL ${e.stack || e}`;
+}
+
+document.getElementById('out').textContent = text;
+</script>
