@@ -148,8 +148,11 @@ Facts verified against this tree, so you do not have to rediscover them:
      (64 MB, fixed) fills after 197 to 338 renders; the page has a budget of 120 renders (`RENDER_LIMIT` in
      `web/inverse-synth.js`); raise it once qjs-sound allows memory growth (qjs-sound-2 told 2026-12-04). To compare on equal targets, feed the native
      render's samples to the page.
-  2. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (checksum 666.6 against 1019.8),
-     so train the organ model on one of them or compare both first.
+  2. **Decide the organ question (the user's call)**: measured 2026-12-04 (10.9): the same organ patch differs by 44.5 dB
+     in log-mel between labsound and Chrome (two different patches differ by 10.1 dB): labsound is far brighter and keeps
+     a residual after the note. Options: (a) train on Chrome renders, driving headless Chrome from the render tools (the
+     real instrument is the browser's); (b) make labsound match Chrome first (qjs-sound); (c) a browser-only organ model.
+     Recommended: (a). Training waits for the user anyway.
   3. Done 2026-12-04: qjs-sound-2 was told the wasm findings (fixed heap, `tick(frames)`, `.buffer` views).
 - Later: a refine step in a worker so the page does not block; a `StkFrames`-free wasm path if qjs-sound fixes the slowdown;
   record the glassloom commit again when the organ voice changes.

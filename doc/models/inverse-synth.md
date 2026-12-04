@@ -497,3 +497,21 @@ subtractive STK patch cannot make a Roland organ or vibraphone, which is what th
 clips stay local (never a fixture); `tests/pitch-test.js` has a synthetic low note with a strong second harmonic, which
 also passed with the old threshold, so it does not reproduce the clip failure.
 
+The organ on labsound against the browser's `OfflineAudioContext` (2026-12-04): 30 random patches of the spec (seeds 100
+to 129), the same labels and notes, log-mel as the model sees them (mean absolute difference over the 33 x 48 cells):
+
+| | distance |
+|---|---|
+| the same patch, labsound against Chrome | 44.5 dB mean (min 25.3, max 59.6) |
+| two different patches, both on labsound | 10.1 dB mean |
+| the same patch after removing the mean level of each | 18.1 dB |
+
+So the engine matters more than the patch. Where it comes from: during the note (frames 0 to 7) labsound has about 26 dB
+more energy than Chrome in most bins, the gap grows with frequency (7 dB in the lowest bin, 40 to 52 dB above bin 6), as if
+labsound's oscillators and shaper are not band-limited; after the note labsound keeps a residual (about -23 dB) while
+Chrome is silent (65% of its cells sit at the -80 dB floor, 2% on labsound). Peak amplitudes are close (median ratio 0.84),
+so a level fix does not help. The page runs the real glassloom voice, so the labsound-trained model would be tuned for a sound
+the instrument does not make in a browser. A decision for the user, see `TODO.md`: train the organ on Chrome renders (a
+headless Chrome behind the render tool, one `OfflineAudioContext` per note as in the page), keep labsound for the command
+line only if labsound is changed to match, or accept that the organ model is browser-only.
+

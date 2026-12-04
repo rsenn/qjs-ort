@@ -1313,3 +1313,14 @@
 	* tests/pitch-test.js: a low note with a strong second harmonic.
 	* doc/models/inverse-synth.md (10.9), TODO.md.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Measure how far labsound and the browser's OfflineAudioContext are
+	apart for the glassloom organ.
+
+	* doc/models/inverse-synth.md (10.9), TODO.md: 30 patches, same labels:
+	44.5 dB mean log-mel distance between the engines against 10.1 dB
+	between two different patches; labsound is brighter and keeps a
+	residual after the note. The decision (which engine to train on) is
+	left to the user.
+
