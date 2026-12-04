@@ -16,7 +16,7 @@
 import * as std from 'std';
 import { loadWeights } from '../nn/nn.js';
 import { SynthParams } from '../nn/models/synth-params.js';
-import { render } from '../nn/synths/stkpatch.js';
+import { loadRenderer } from '../nn/synths/synth.js';
 import { sampleLabels, denormalize, rng } from '../nn/synths/params.js';
 import { logMel, melFilterbank } from '../nn/features.js';
 
@@ -42,6 +42,7 @@ const train = loadWeights(load(trainPath));
 const { spec, features: cfg } = model;
 const fb = melFilterbank(cfg);
 const P = spec.params.length;
+const render = await loadRenderer(spec);
 const [, T, M] = test.tensors.features.shape;
 const count = Math.min(+countArg, test.tensors.features.shape[0]);
 const nTrain = train.tensors.features.shape[0];
@@ -89,7 +90,7 @@ for(let i = 0; i < count; i++) {
     random: sampleLabels(spec, rand)
   };
   for(const [k, lab] of Object.entries(cand)) {
-    const mel = logMel(render(denormalize(spec, lab), midi, spec), cfg, fb).data;
+    const mel = logMel(await render(denormalize(spec, lab), midi, spec), cfg, fb).data;
     dists[k].push(distance(target, mel));
   }
   for(const k of ['model', 'nn']) {

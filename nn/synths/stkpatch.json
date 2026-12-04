@@ -1,6 +1,8 @@
 {
   "name": "stkpatch",
   "description": "subtractive patch built from STK generators: saw/square crossfade, detuned second saw, sine sub, noise, BiQuad filter with envelope, ADSR amp, echo, JCRev",
+  "renderer": "stkpatch.js",
+  "off": { "osc2Level": 0.3, "subLevel": 0.4, "noiseLevel": 0.5, "echoMix": 0.5, "reverbMix": 0.5, "envAmount": 0.15 },
   "sampleRate": 22050,
   "protocol": { "duration": 1.2, "gate": 0.6, "velocity": 1.0, "midiMin": 36, "midiMax": 84 },
   "params": [

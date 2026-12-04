@@ -5,9 +5,8 @@ Decided 2026-11-26: models are trained in PyTorch (venv `~/.venvs/audio-ml`, CUD
 [`native/ort.md`](native/ort.md)) is the cross-check and the way to run models too big for pure JS: Cases 5 and 6
 need it.
 
-**Status (2026-11-26):** `nn/nn.js` and its tests are done; Case 4 is built up to training (patch, features, dataset
-renderer, trainer, JS model; the JS inference matches PyTorch to 6e-8 on a smoke-test model) and the dataset is
-rendering; Cases 1 to 3 are plans only; Cases 5 and 6 are plans only. `TODO.md` has the order. Audio and MIDI plumbing comes from the qjs-sound modules already installed:
+**Status (2026-11-26):** `nn/nn.js` and its tests are done; Case 4 is built, trained and evaluated
+([`models/inverse-synth.md`](models/inverse-synth.md)); Cases 1 to 3 are plans only; Cases 5 and 6 are plans only. `TODO.md` has the order. Audio and MIDI plumbing comes from the qjs-sound modules already installed:
 `aubio.so` (onset, pitch, tempo, notes, MFCC, filterbank), `sndfile.so` (read/write audio), `portmidi.so`
 (MIDI in/out), `portaudio.so` (realtime), `stk.so`, `sndobj.so`, `labsound.so` (synths/effects that can be
 rendered offline for dataset generation), `rubberband.so`/`samplerate.so` (augmentation).
@@ -225,97 +224,14 @@ auto-apply, report only).
 
 ## Case 4: learn which synth/effect parameters give a target sound
 
-### Goal
-Given a target audio clip (a sample, a recording), predict the parameters of a given synth or effect so that
-rendering with them sounds like the target. First target: one specific synth patch architecture (the one the
-author uses most; a `stk`/`labsound`/`sndobj` patch to begin with, since those render offline from qjsm).
+Given a target audio clip, predict the parameters of a given synth so that rendering them sounds like the target:
+regression from log-mel features (4a), then a CMA-ES search around the guess (4b). Data is free and exactly labelled
+(render the patch with random parameters), so it exercises the whole pipeline: render, features, train, export, JS
+inference. First target: one STK patch with 18 parameters.
 
-### Status (2026-11-27)
-Built: the STK patch (`nn/synths/stkpatch.js`, 18 parameters in `stkpatch.json`), the JS mel front end
-(`nn/features.js`), the dataset renderer (`tools/render-dataset.js`), the trainer (`train/synth-params.py`) and the JS
-model (`nn/models/synth-params.js`, checked against PyTorch to 6e-8 on a smoke-test model). Rendering: 8 x 6000 training
-examples, 2000 validation and 300 test, about 1.3 examples per second per process with ten processes on eight cores
-(a render takes about 0.1 s, the features about 0.3 s). The 60-epoch training is done (`run-train.sh`, log
-`out/train.log`): validation loss 0.1256, parameter L1 0.1208, flat after epoch 50; worst parameters `osc2Detune`
-(0.244), `osc2Level` (0.228), `wave` (0.185), best `cutoff` (0.040), `reverbMix` (0.042), `release` (0.049).
-`tools/eval-synth.js` is built and run (below), and `tools/match-synth.js` (wav -> parameters -> rendering) works. Real
-recordings (LabSound's cello plucks): the model alone gives 3.9 to 11.0 dB, bad below MIDI 55; with the 4b search
-(`nn/synths/refine.js`, `--refine`) 2.4 to 4.7 dB on all five notes, so the patch reaches a cello and the model's guess
-is what fails out of distribution. Not yet: augmentation, a darker or wider training range, a listening check.
-What building it taught is in [`nn.md`](nn.md) "Quirks found" (the reverb bug that corrupted the first dataset).
-
-### Why this comes first
-Data is free and exactly labelled: render the synth with random parameters, the parameters are the label.
-It exercises the whole pipeline (render, features, train, export, JS inference) with no external data.
-
-### Approach
-- **4a. Direct regression (inverse model).** audio features -> parameter vector. Fast, one-shot, one forward
-  pass, perfect for pure-JS inference.
-- **4b. Refinement by search** (later). Use 4a's prediction as the start of a derivative-free search
-  (CMA-ES/hill climbing) in JS: render, compare features with the target, adjust. Fixes 4a's errors where
-  parameters are ambiguous. The feature distance is the loss, so no differentiable synth is needed.
-- Differentiable synth (DDSP-style) is out of scope for the first version; revisit if 4b is too slow.
-
-### Parameter space
-Write a **spec** per synth, `nn/synths/<name>.json` (as built: `stkpatch.json`): parameter name, range, scale (linear/log), type
-(continuous/choice/bool). Continuous ones are normalised to 0..1 (log where appropriate); choices become
-softmax heads. The spec travels in the `.nnw` meta, so the JS side denormalises and applies it.
-As built, 18 parameters: saw/square mix, a detuned second saw (level, cents), sub level, noise level, a filter type
-(choice: low-pass, band-pass, high-pass), cutoff and resonance, filter envelope amount and decay, amplitude A/D/S/R,
-echo time and mix, reverb time and mix. No LFO yet. Switch-like parameters are sampled as exactly zero a share of the
-time, so the model learns "absent".
-
-### Data generation
-`tools/render-dataset.js` (qjsm, offline): sample parameters from the spec (uniform in normalised space, zeros for
-the switch-like ones), render a fixed protocol - as built: one note, 1.2 s, gate 0.6 s, 22.05 kHz, MIDI 36 to 84 chosen
-at random - and write the features and the labels (not the audio). Example i has its own seed, so a shard can be
-regenerated alone. As built 50 000 examples; 100k-500k is the next step if the model is data-limited. The pitch is an
-extra input so patches transfer between pitches.
-Augment the target side with small noise, level changes, short reverb so real recordings are not out of
-distribution. Identical parameters rendering identical audio: a test checks determinism and seeds.
-
-### Features
-As built: log-mel spectrogram, 48 mels, 1024-point FFT, hop 512, 22.05 kHz, 1.2 s -> 50 frames x 48, absolute levels
-(not normalised per clip) and the MIDI pitch. A global feature vector (MFCC means, spectral centroid, flatness, attack
-time, RMS envelope) is not built; the time-flattened conv output already carries the envelope. The mel front end is **JS code shared
-between training dump and inference** (common groundwork item 2).
-
-### Model
-As built: Conv1d stack over time (48 -> 64 stride 1, 64 -> 96 stride 2, 96 -> 64 stride 2, kernel 5, ReLU),
-**flattened in time order** (not pooled, because pooling would lose the envelope) and joined with the pitch -> two
-MLP layers of 256 -> one head: sigmoid outputs for the float parameters (L1 loss) and a softmax block for the choice
-parameter (cross-entropy). 360 k parameters; about 2.3 M MAC per inference, which is seconds in pure JS (speed budget
-above) and milliseconds on `ort.so`.
-Better loss than raw parameter error: **audio-feature loss** - render the predicted parameters in the training
-loop is too slow, so use parameter loss for training and the feature distance only for evaluation and 4b.
-
-### Evaluation
-- Parameter error per parameter (some parameters are inaudible or redundant, so it is only a diagnostic).
-- **Spectral distance** between target and the rendering of the predicted parameters (multi-resolution STFT
-  and mel-MFCC distance) - the real metric. Baselines: random parameters, nearest neighbour in the training
-  set (should be beaten by a wide margin).
-- **Result (2026-11-27, 300 test notes, `tools/eval-synth.js`)**, log-mel L1 distance in dB, mean / median:
-  truth 0.000 / 0.000 (the patch is deterministic), model 2.88 / 2.62, nearest neighbour 5.69 / 5.62, random
-  21.65 / 21.30. The model is about half as far from the target as the baseline. The nearest neighbour searches one
-  6000-example shard on every 4th frame, so it is a weak baseline; a search over all 48 000 examples is not done.
-  The metric is the single-resolution log-mel distance, not yet the multi-resolution STFT/MFCC one.
-- Human check: 20 held-out synthetic targets plus 10 real samples, listen A/B.
-- Out-of-domain: render targets from a *different* patch family and see graceful failure (confidence).
-
-### Milestones
-1. Done: `nn/synths/stkpatch.json` and the renderer; determinism checked by hand, a test file is still to write.
-2. Done: mel front end in JS (`tests/nn-features-test.js`), a Python loader (`nn/nnw.py`); 50 000 examples rendering.
-3. Done: `train/synth-params.py` trained on the full set (60 epochs, the conv model directly, no MLP-only baseline).
-4. Done: export and the JS model checked (`tests/synth-params-test.js`), `tools/match-synth.js target.wav -> params.json
-   + match.wav` written; tried on a synthetic target only (real recordings are the open test).
-5. Done: `tools/eval-synth.js`, spectral distance against the nearest-neighbour and random baselines; the median
-   is below the baseline (2.62 against 5.62 dB).
-6. Done: the 4b refinement loop (`nn/synths/refine.js`, `match-synth.js --refine N`). Open: the second synth/effect, then effects chains.
-
-### Risks
-Parameter ambiguity (several settings give the same sound): regression averages them into a wrong middle
-- mitigate with 4b refinement, or a mixture-density output / predict a few candidates; synthetic-to-real gap
-(augment, evaluate on real samples early); synth non-determinism (seeds, no wall-clock in the patch).
+**Built, trained and evaluated** (model 2.88 dB log-mel distance on 300 test notes against 5.69 for the nearest
+neighbour and 21.65 for random). Design, specification, implementation, results, risks and open work are in
+[`models/inverse-synth.md`](models/inverse-synth.md).
 
 ---
 

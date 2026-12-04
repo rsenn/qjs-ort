@@ -538,7 +538,8 @@ Reading, in the order that helps:
 |---|---|
 | [`lab.md`](lab.md) | every shell directive and lab module on one page |
 | [`native/ort.md`](native/ort.md) | the `Tensor` and `Session` API, options, errors |
-| [`nn.md`](nn.md) | models you train, `.nnw`, the Case 4 workflow |
+| [`nn.md`](nn.md) | models you train, `.nnw`, the layers |
+| [`models/inverse-synth.md`](models/inverse-synth.md) | the Case 4 model: design, spec, workflow, results |
 | [`AM-DNN-CASES.md`](AM-DNN-CASES.md) | the music and audio use cases in depth, with milestones and risks |
 | `../examples/` | the GRU loop and the u2netp cut-out |
 | `../tests/` | small runnable checks, each a good first read of one feature |

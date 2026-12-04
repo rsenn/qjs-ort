@@ -10,7 +10,7 @@
  * (see nn/synths/params.js), midi [N]. meta holds spec and feature config.
  */
 import * as std from 'std';
-import { render } from '../nn/synths/stkpatch.js';
+import { loadRenderer } from '../nn/synths/synth.js';
 import { sampleLabels, denormalize, rng } from '../nn/synths/params.js';
 import { logMel, melFilterbank, defaultConfig } from '../nn/features.js';
 
@@ -21,6 +21,7 @@ if(!out || !countArg) {
 }
 const count = +countArg, seed = +seedArg || 1;
 const spec = JSON.parse(std.loadFile(specPath));
+const render = await loadRenderer(spec);
 const cfg = { ...defaultConfig, sampleRate: spec.sampleRate };
 const fb = melFilterbank(cfg);
 const P = spec.params.length, { midiMin, midiMax } = spec.protocol;
@@ -32,7 +33,7 @@ for(let i = 0; i < count; i++) {
   const r = rng(seed * 1000003 + i);
   const lab = sampleLabels(spec, r);
   const midi = midiMin + Math.floor(r() * (midiMax - midiMin + 1));
-  const { data, frames } = logMel(render(denormalize(spec, lab), midi, spec), cfg, fb);
+  const { data, frames } = logMel(await render(denormalize(spec, lab), midi, spec), cfg, fb);
   if(!features) {
     T = frames;
     features = new Float32Array(count * T * cfg.nMels);

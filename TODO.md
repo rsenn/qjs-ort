@@ -48,8 +48,11 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
 
 ## In progress
 
-- **Case 4 (nn/)**: paused for the detour that is now done (ort surface and FindONNXRuntime, see ChangeLog).
-  Training, `tools/eval-synth.js` and `tools/match-synth.js` are done; 4b refinement is done too; next a listening check and the model on real notes, see the nn/ section.
+- **Case 4 (nn/)**: trained and evaluated; open items in `doc/models/inverse-synth.md` (section 8).
+- **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
+  and in the browser, IN PLANNING: plan and order in `doc/models/inverse-synth.md` section 10. Order: BeeThree first, then the
+  organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
+  async render and search) is done; next: the BeeThree spec, renderer and determinism test (step 2). Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -59,15 +62,9 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
 (multi-layer, bidirectional, carried state), activations, softmax, sampling; numpy-reference test
 `tests/nn-test.js`. Next, in this order:
 
-1. **Use case 4 (synth parameters from audio), IN PROGRESS, trained and evaluated** (STK patch `nn/synths/stkpatch.js`, 18 parameters).
-   Done: patch + spec (JCRev fix, see ChangeLog), JS mel front end, dataset renderer, trainer, JS model, venv
-   `~/.venvs/audio-ml` with PyTorch (CUDA works). Done: shards in `data/synth/` (8 x 6000 train,
-   val 2000, test 300), 60-epoch training (`out/train.log`). `tools/match-synth.js` is done; tried on
-   LabSound's cello plucks (see `doc/nn.md`): good for the higher notes, bad below MIDI 55 (rendering far too bright); the 4b search fixes it
-   (2.4 to 4.7 dB on all five notes). 4b is done (`nn/synths/refine.js`,
-   `--refine`). Still to write: a stkpatch determinism test, a listening check of the cello matches, augmentation and a
-   darker or wider training range so the model's guess holds up on real notes.
-   `tools/eval-synth.js` is done (model 2.88 dB vs nearest neighbour 5.69 vs random 21.65, 300 test notes).
+1. **Use case 4 (synth parameters from audio), trained and evaluated**: design, results and the open items (determinism
+   test, listening check, augmentation and a wider training range, a second synth) are in
+   `doc/models/inverse-synth.md`.
 2. Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
    installed in the system python), add the result to the fixtures.
 3. **Use case 2 (aubio frames to notes)**: BiGRU tagger, JS side feeds aubio output.

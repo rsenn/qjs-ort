@@ -24,6 +24,8 @@ webnn, cpu means wasm). The page maps the bare name `ort` to the shim.
 ### Build
 - [x] Write web/ort-web.mjs `#shim`
 - [x] Document it in doc/web.md, ChangeLog, TODO.md `#docs`
+- [x] Native Session.create() so one script awaits it on both runtimes `#native-create`
 ### Test
 - [x] Node test web/shim-test.mjs, 35 checks `#node-test`
 - [x] Headless Chrome page web/browser-test.html `#chrome-test`
+- [x] tests/session-create-test.js on qjsm and on node against the shim, leak diff equal `#create-test`

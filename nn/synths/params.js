@@ -38,12 +38,18 @@ export function rng(seed) {
   };
 }
 
+/* the shares of exact zeros of the first spec (stkpatch), for a model whose stored spec has no "off" table */
+const LEGACY_OFF = { osc2Level: 0.3, subLevel: 0.4, noiseLevel: 0.5, echoMix: 0.5, reverbMix: 0.5, envAmount: 0.15 };
+
 /*
  * random label vector. Switch-like parameters get a share of exact zeros
- * (level 0 means the module is off), so the model learns "absent".
+ * (level 0 means the module is off), so the model learns "absent". The
+ * shares are the spec's "off" table, { name: share }, {} for none; a spec
+ * without one gets the table of stkpatch.
  */
 export function sampleLabels(spec, r) {
-  const off = { osc2Level: 0.3, subLevel: 0.4, noiseLevel: 0.5, echoMix: 0.5, reverbMix: 0.5, envAmount: 0.15 };
+  const off = spec.off ?? LEGACY_OFF;
+
   return Float32Array.from(spec.params, p => {
     if(p.type == 'choice') return Math.floor(r() * p.choices.length);
     if(p.name in off && r() < off[p.name]) return 0;

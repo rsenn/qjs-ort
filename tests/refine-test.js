@@ -1,5 +1,5 @@
 // refine-test.js - the CMA-ES refinement of nn/synths/refine.js on toy targets
-import { refine } from '../nn/synths/refine.js';
+import { refine, refineAsync } from '../nn/synths/refine.js';
 import { rng } from '../nn/synths/params.js';
 
 let fails = 0;
@@ -40,6 +40,10 @@ const zt = Float32Array.from(target);
 zt[0] = 0;
 const z = refine({ spec, start, evaluate: l => l.reduce((a, v, i) => a + Math.abs(v - zt[i]), 0) / l.length, evals: 600, seed: 2 });
 ok('can land on an exact 0', z.labels[0] == 0, `f0 ${z.labels[0]}`);
+
+// an evaluate that returns a Promise gives the same search
+const viaAsync = await refineAsync({ spec, start, evaluate: async l => l1(l), evals: 600, seed: 1 });
+ok('async evaluate, same result', viaAsync.distance === res.distance && viaAsync.evals === res.evals && viaAsync.labels.every((v, i) => v === res.labels[i]));
 
 if(fails) throw new Error(`${fails} failed`);
 console.log('ok');

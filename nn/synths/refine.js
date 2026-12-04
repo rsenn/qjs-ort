@@ -2,6 +2,7 @@
  * refine.js - derivative-free refinement of a parameter guess (Case 4b).
  *
  *   const r = refine({ spec, start, evaluate, evals: 400, seed: 1 });
+ *   const r = await refineAsync({ spec, start, evaluate: async l => ..., evals: 400 });
  *   r.labels, r.distance, r.evals, r.history
  *
  * start is a label vector (nn/synths/params.js), evaluate(labels) returns
@@ -22,7 +23,12 @@ function gauss(r) {
   return Math.sqrt(-2 * Math.log(1 - r())) * Math.cos(2 * Math.PI * r());
 }
 
-export function refine({ spec, start, evaluate, evals = 400, seed = 1, sigma = 0.15, lambda = 0, onGeneration }) {
+/*
+ * the search as a generator: it yields each label vector to be scored and
+ * is resumed with its distance, so one algorithm serves a synchronous and
+ * an asynchronous evaluate (the two drivers below)
+ */
+function* search({ spec, start, evals = 400, seed = 1, sigma = 0.15, lambda = 0, onGeneration }) {
   const r = rng(seed), P = spec.params.length;
   const free = [], choices = [];
   spec.params.forEach((p, i) => (p.type == 'choice' ? choices : free).push(i));
@@ -31,15 +37,15 @@ export function refine({ spec, start, evaluate, evals = 400, seed = 1, sigma = 0
   const history = [];
   let best = Float32Array.from(start), bestD = Infinity;
 
-  const score = labels => {
-    const d = evaluate(labels);
+  function* score(labels) {
+    const d = yield labels;
     used++;
     if(d < bestD) {
       bestD = d;
       best = Float32Array.from(labels);
     }
     return d;
-  };
+  }
 
   /* choice parameters: every value, floats as given */
   const labels = Float32Array.from(start);
@@ -47,12 +53,12 @@ export function refine({ spec, start, evaluate, evals = 400, seed = 1, sigma = 0
     let bv = labels[c], bd = Infinity;
     for(let v = 0; v < spec.params[c].choices.length; v++) {
       labels[c] = v;
-      const d = score(labels);
+      const d = yield* score(labels);
       if(d < bd) [bd, bv] = [d, v];
     }
     labels[c] = bv;
   }
-  if(bestD == Infinity) score(labels);
+  if(bestD == Infinity) yield* score(labels);
 
   /* separable CMA-ES over the float parameters */
   const lam = lambda || Math.max(12, 4 + Math.floor(3 * Math.log(n)));
@@ -80,7 +86,7 @@ export function refine({ spec, start, evaluate, evals = 400, seed = 1, sigma = 0
 
       for(let i = 0; i < n; i++) x[i] = Math.min(1, Math.max(0, m[i] + sg * Math.sqrt(C[i]) * gauss(r)));
       for(let i = 0; i < n; i++) labels[free[i]] = x[i];
-      pop.push({ x, d: score(labels) });
+      pop.push({ x, d: yield* score(labels) });
     }
     pop.sort((a, b) => a.d - b.d);
 
@@ -122,8 +128,28 @@ export function refine({ spec, start, evaluate, evals = 400, seed = 1, sigma = 0
       if(v == cur) continue;
       const t = Float32Array.from(best);
       t[c] = v;
-      score(t);
+      yield* score(t);
     }
   }
   return { labels: best, distance: bestD, evals: used, history };
+}
+
+/* run the search with a synchronous evaluate(labels) -> distance */
+export function refine({ evaluate, ...o }) {
+  const g = search(o);
+  let st = g.next();
+
+  while(!st.done) st = g.next(evaluate(st.value));
+
+  return st.value;
+}
+
+/* the same with an evaluate that may return a Promise (a WebAudio renderer) */
+export async function refineAsync({ evaluate, ...o }) {
+  const g = search(o);
+  let st = g.next();
+
+  while(!st.done) st = g.next(await evaluate(st.value));
+
+  return st.value;
 }

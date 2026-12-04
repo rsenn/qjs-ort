@@ -9,7 +9,8 @@
 import { AubioPitch } from 'aubio';
 import { render } from './stkpatch.js';
 import { denormalize } from './params.js';
-import { refine as search } from './refine.js';
+import { refine as search, refineAsync as searchAsync } from './refine.js';
+import { loadRenderer } from './synth.js';
 import { logMel, melFilterbank } from '../features.js';
 
 /* Cut a recording at the first sound (a few ms before it) and trim or pad it to the protocol length.
@@ -97,6 +98,44 @@ export function matchNote(model, note, midi, o = {}) {
   }
 
   const audio = renderLabels(labels);
+
+  return { labels, values: denormalize(spec, labels), audio, distance: distance(logMel(audio, cfg, fb).data), guess };
+}
+
+/**
+ * matchNote for any renderer of the spec (spec.renderer, see synth.js), which may be asynchronous.
+ * @param {{refine?: number, render?: function}} [o]  render: replaces the renderer named by the spec
+ * @returns {Promise<{labels, values, audio, distance, guess}>} */
+export async function matchNoteAsync(model, note, midi, o = {}) {
+  const { spec, features: cfg } = model;
+  const render = o.render ?? (await loadRenderer(spec));
+  const fb = melFilterbank(cfg);
+  const targetMel = logMel(note, cfg, fb).data;
+  const distance = m => {
+    let d = 0;
+
+    for(let i = 0; i < m.length; i++) d += Math.abs(m[i] - targetMel[i]);
+
+    return d / m.length;
+  };
+  const renderLabels = async l => render(denormalize(spec, l), midi, spec);
+  let labels = model.predict(targetMel, midi);
+  const guess = distance(logMel(await renderLabels(labels), cfg, fb).data);
+
+  if(o.refine) {
+    /* a patch that blows up (non-finite sample) is simply a bad candidate */
+    const evaluate = async l => {
+      try {
+        return distance(logMel(await renderLabels(l), cfg, fb).data);
+      } catch(e) {
+        return 1e3;
+      }
+    };
+
+    labels = (await searchAsync({ spec, start: labels, evaluate, evals: o.refine, onGeneration: o.onGeneration })).labels;
+  }
+
+  const audio = await renderLabels(labels);
 
   return { labels, values: denormalize(spec, labels), audio, distance: distance(logMel(audio, cfg, fb).data), guess };
 }

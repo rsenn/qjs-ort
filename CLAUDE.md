@@ -54,6 +54,9 @@ CMake layout). Match the neighbours: `~/Sources/quickjs/qjs-nanovg` is the lean 
 
   A blank line between the description and the repro, and one after the repro before the next entry.
   Delete the entry when the bug is fixed (the ChangeLog records the fix).
+- **PROMPTS.md**: append every prompt that carries a requirement or decision (not "continue" or one-word answers) to
+  `PROMPTS.md`, newest last, at the start of the turn. Header `## YYYY-MM-DD HH:MM - <dev>`, then the prompt verbatim
+  as a `>` quote, secrets replaced by `[redacted]`. Same format as `~/Sources/one-time-pad/PROMPTS.md`.
 
 ## Conventions
 

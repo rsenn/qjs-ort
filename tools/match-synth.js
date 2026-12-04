@@ -31,9 +31,9 @@ import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from 's
 import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from 'samplerate';
 import { cutNote, detectMidi } from '../nn/synths/match.js';
 import { SynthParams } from '../nn/models/synth-params.js';
-import { render } from '../nn/synths/stkpatch.js';
+import { loadRenderer } from '../nn/synths/synth.js';
 import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
-import { refine } from '../nn/synths/refine.js';
+import { refineAsync } from '../nn/synths/refine.js';
 import { logMel, melFilterbank } from '../nn/features.js';
 
 const dir = new URL('..', import.meta.url).pathname;
@@ -94,6 +94,7 @@ function readMono(path, sr) {
 
 const model = SynthParams.load(loadFile(opt.model));
 const { spec, features: cfg } = model;
+const render = await loadRenderer(spec);
 const sr = spec.sampleRate, { duration, gate, midiMin, midiMax } = spec.protocol;
 const N = Math.round(duration * sr);
 const fb = melFilterbank(cfg);
@@ -126,23 +127,23 @@ const distance = m => {
   for(let i = 0; i < m.length; i++) d += Math.abs(m[i] - targetMel[i]);
   return d / m.length;
 };
-const renderLabels = l => render(denormalize(spec, l), midi, spec);
+const renderLabels = async l => render(denormalize(spec, l), midi, spec);
 let labels = model.predict(targetMel, midi);
-const guessDist = distance(logMel(renderLabels(labels), cfg, fb).data);
+const guessDist = distance(logMel(await renderLabels(labels), cfg, fb).data);
 let refined = null;
 
 if(opt.refine) {
   /* a patch that blows up (non-finite sample) is simply a bad candidate */
-  const evaluate = l => {
+  const evaluate = async l => {
     try {
-      return distance(logMel(renderLabels(l), cfg, fb).data);
+      return distance(logMel(await renderLabels(l), cfg, fb).data);
     } catch(e) {
       return 1e3;
     }
   };
   const t0 = Date.now();
 
-  refined = refine({
+  refined = await refineAsync({
     spec,
     start: labels,
     evaluate,
@@ -154,7 +155,7 @@ if(opt.refine) {
 }
 
 const values = denormalize(spec, labels);
-const audio = renderLabels(labels);
+const audio = await renderLabels(labels);
 const mel = logMel(audio, cfg, fb).data;
 const dist = distance(mel);
 
@@ -181,7 +182,7 @@ if(opt.random) {
   const r = rng(4242), ds = [];
 
   for(let i = 0; i < +opt.random; i++)
-    ds.push(distance(logMel(render(denormalize(spec, sampleLabels(spec, r)), midi, spec), cfg, fb).data));
+    ds.push(distance(logMel(await render(denormalize(spec, sampleLabels(spec, r)), midi, spec), cfg, fb).data));
   ds.sort((a, b) => a - b);
   console.log(`  ${ds.length} random patches: median ${ds[ds.length >> 1].toFixed(2)} dB, best ${ds[0].toFixed(2)} dB`);
 }

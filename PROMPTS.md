@@ -1,0 +1,56 @@
+## 2026-12-03 03:18 - roman
+
+> ask me the open questions?
+
+## 2026-12-03 04:09 - roman
+
+> let's implement the shim for  onnxruntime-web
+
+## 2026-12-03 21:56 - roman
+
+> Track the work in blume
+
+## 2026-12-03 23:41 - roman
+
+> add native Session.create next
+
+## 2026-12-03 23:41 - roman
+
+> about the PR stuff: i never make a PR, because i am sole developer of my projects, i just push to the 'main' branch...
+
+## 2026-12-04 01:10 - roman
+
+> move all from docs/ to doc/
+
+## 2026-12-04 01:11 - roman
+
+> show me all about the model that adjusts synth parameters to achieve a wanted sound..
+
+## 2026-12-04 01:11 - roman
+
+> is the "inverse synth" already documented somewhere?
+
+## 2026-12-04 01:13 - roman
+
+> let's make a dedicated file for the design/specification/implementation of "Inverse synth" model in doc/models/
+
+## 2026-12-04 01:13 - roman
+
+> remove redundant info about it from the other documents
+
+## 2026-12-04 01:23 - roman
+
+> we have 2 different organ synths i want to be able to use with the "inverse synth" model: ~/Sources/glassloom/app/synth/keys*.js ~/Sources/quickjs/qjs-sound/third_party/stk/src/BeeThree.cpp
+>  currently we don't support WebAudio instruments yet...     we want to train and use the "inverse synth" on command-line (qjs-sound-lab)  and also in the browser (requires the onnxruntime-web shim, the webassembly build of stk from qjs-sound - talk to the 'qjs-sound-2' session if necessary)
+
+## 2026-12-04 01:28 - roman
+
+> how could we get sustain levels and the twozero feedback gain out of the BeeThree?  why aren't they exposed? are the private/protected in the class?
+
+## 2026-12-04 01:30 - roman
+
+> so the idea with the setters is that we (respectively the JS binding) keeps a reference to the ADSR and TwoZero so we can query it later?
+
+## 2026-12-04 01:34 - roman
+
+> add the PROMPTS.md rule from ~/Sources//glassloom/CLAUDE.md to this ./CLAUDE.md

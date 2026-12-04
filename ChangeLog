@@ -1104,3 +1104,40 @@
 	against the shim. 40 and 1000 rounds of create/release leave the
 	same object counts in qjsm --dump.
 	* doc/native/ort.md, doc/web.md, TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add doc/models/inverse-synth.md, the one page for the synth
+	parameters model (Case 4), and cut the same text from the other docs.
+
+	* doc/models/inverse-synth.md: new. Goal and approach, spec, labels,
+	features, model, dataset, refinement, matching, files, workflow,
+	results, quirks, risks, open work and how to add a second synth.
+	* doc/AM-DNN-CASES.md (Case 4): a summary and a link instead of the
+	full design, status and milestones.
+	* doc/nn.md: the Case 4 file rows, workflow, cello results and the
+	JCRev quirk moved to the new page, a link stays.
+	* doc/GUIDE.md, TODO.md: point at the new page, TODO keeps only the
+	open items there.
+	* doc/plans/ort-web-shim.md: moved from docs/plans.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Make the synth spec name its renderer and its switch-like shares, and
+	allow an asynchronous renderer, for the second and third synth of the
+	inverse synth model.
+
+	* nn/synths/stkpatch.json: new fields "renderer" and "off".
+	* nn/synths/params.js (sampleLabels): reads spec.off, a spec without
+	it gets the old stkpatch table, so the stored model still works.
+	* nn/synths/synth.js (loadRenderer): new. Imports the module named
+	by spec.renderer, default stkpatch.js.
+	* nn/synths/refine.js (search, refine, refineAsync): the search is a
+	generator with a sync and an async driver, same results.
+	* nn/synths/match.js (matchNoteAsync): new, for any renderer.
+	* tools/render-dataset.js, tools/eval-synth.js, tools/match-synth.js:
+	load the renderer from the spec and await it; match-synth searches
+	with refineAsync. A dataset of 12 examples is byte-identical.
+	* tests/stkpatch-test.js: new. Determinism, protocol length, spec
+	fields. tests/refine-test.js: the async driver gives the same result.
+	* doc/models/inverse-synth.md, TODO.md.

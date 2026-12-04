@@ -8,4 +8,5 @@ auto.json
 data/
 out/
 models/
+!/doc/models/
 web/node_modules/

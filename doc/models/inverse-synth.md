@@ -1,0 +1,356 @@
+# Inverse synth: audio in, synth parameters out
+
+Design, specification and implementation of the model that listens to a sound and predicts the parameters of one
+fixed synth patch, so that rendering them sounds like the target. It is "Case 4" in
+[`../AM-DNN-CASES.md`](../AM-DNN-CASES.md), where the other use cases are.
+
+**Status (2026-12-04):** built, trained and evaluated on synthetic notes; tried on five real cello plucks. Not done:
+a listening check, audio augmentation, a wider training range, a second synth.
+
+## 1. Goal and approach
+
+Given a clip of one note, find parameters of a given patch that render something close to it. First target: one
+subtractive STK patch (18 parameters), because it renders offline from qjsm and the data is free: render the patch
+with random parameters, the parameters are the exact label.
+
+- **4a, direct regression (the inverse model).** Log-mel features of the target -> parameter vector in one forward
+  pass. Pure JS inference, no native code.
+- **4b, refinement by search.** The guess of 4a starts a derivative-free search (separable CMA-ES): render, compare
+  features with the target, adjust. It repairs the guess where parameters are ambiguous or the target lies outside
+  the training distribution. The feature distance is the loss, so the synth need not be differentiable.
+- Out of scope: a differentiable synth (DDSP style). Revisit only if 4b is too slow.
+
+Pipeline:
+
+```
+random labels --render--> audio --logMel--> features   (dataset, labels are exact)
+features + midi --PyTorch--> model.nnw                  (train/synth-params.py)
+target.wav --cut, aubio pitch, logMel--> model --> labels --render--> match.wav
+                                           \--> CMA-ES around the guess (4b), distance = log-mel L1
+```
+
+## 2. Specification
+
+### 2.1 The synth spec, `nn/synths/stkpatch.json`
+
+One JSON per synth: `name`, `description`, `sampleRate`, `protocol` and `params`. The spec travels in the `.nnw`
+meta, so the JS side needs nothing else to denormalise and apply a prediction.
+
+| Field | Meaning |
+|---|---|
+| `protocol` | the fixed render: `duration` 1.2 s, `gate` 0.6 s, `velocity` 1.0, `midiMin` 36, `midiMax` 84; one note, 22.05 kHz |
+| param `type` | `float` (`min`, `max`, `scale` `linear` or `log`, optional `unit`) or `choice` (`choices`) |
+
+The 18 parameters, in label order:
+
+| Group | Parameters |
+|---|---|
+| oscillators | `wave` (saw to square, 0..1), `osc2Level` (0..1), `osc2Detune` (0..40 cents), `subLevel` (0..1, sine an octave down), `noiseLevel` (0..0.4) |
+| filter | `filterType` (choice: lowpass, bandpass, highpass), `cutoff` (80..8000 Hz, log), `resonance` (0.5..10 Q, log), `envAmount` (0..4 octaves), `envDecay` (0.02..1 s, log) |
+| amplitude | `attack` (0.002..0.4 s, log), `decay` (0.02..1 s, log), `sustain` (0..1), `release` (0.02..0.6 s, log) |
+| effects | `echoTime` (0.05..0.4 s), `echoMix` (0..0.5), `reverbTime` (0.2..3 s, log), `reverbMix` (0..0.5) |
+
+There is no LFO.
+
+### 2.2 Labels
+
+A label vector has one slot per parameter, in spec order (`nn/synths/params.js`): a float holds the normalised value
+0..1 (log scale where the spec says so), a choice holds the class index. `denormalize(spec, labels)` gives real
+units, `normalize(spec, values)` goes back.
+
+Switch-like parameters are sampled as an exact zero a share of the time, so the model learns "absent". The shares
+are in `sampleLabels`: `osc2Level` 0.3, `subLevel` 0.4, `noiseLevel` 0.5, `echoMix` 0.5, `reverbMix` 0.5, `envAmount`
+0.15. The renderer skips a module whose level is 0, and the search can land on an exact zero because it clamps to the
+box.
+
+### 2.3 Features, `nn/features.js`
+
+Log-mel spectrogram: 48 mels, 1024-point FFT, hop 512, 22.05 kHz, fMin 30, fMax 10000, floor -80 dB. 1.2 s gives 50
+frames, so the input is 50 x 48. Levels are **absolute**, not normalised per clip, and the MIDI pitch is a separate
+input. The code is pure JS and is the one definition for the training dump and for inference: never port it to
+Python. The config goes into the `.nnw` meta.
+
+Not built: a global feature vector (MFCC means, centroid, flatness, attack time). The time-flattened conv output
+already carries the envelope.
+
+### 2.4 Model, `nn/models/synth-params.js` and `train/synth-params.py`
+
+```
+mel [50, 48] normalised per mel bin
+  Conv1d 48 -> 64, k5, stride 1, ReLU
+  Conv1d 64 -> 96, k5, stride 2, ReLU
+  Conv1d 96 -> 64, k5, stride 2, ReLU
+  flatten in time order, append (midi - 60) / 24
+  Linear 256, ReLU; Linear 256, ReLU
+  head: 17 sigmoid floats + 3 logits for filterType
+```
+
+360 k parameters, about 2.3 M multiply-adds. The conv output is flattened in time order, not pooled: pooling would
+lose the envelope. Layer names (`conv1..3`, `fc1`, `fc2`, `head`, `norm.mean`, `norm.std`) match the PyTorch module,
+and the `.nnw` meta holds `synth`, `spec`, `features`, `pitch` (`center` 60, `scale` 24), `frames`, `floats`,
+`choices`, `choiceSizes` and `valLoss`.
+
+Training: Adam, learning rate 2e-3 with one cycle, batch 256, 60 epochs, Gaussian noise 0.05 on the normalised input,
+the checkpoint with the best validation loss kept. Loss: mean L1 of the sigmoid floats plus 0.3 times the
+cross-entropy of the choice. Rendering inside the training loop is too slow, so the audio-feature distance is used
+only for evaluation and for 4b. The trainer also writes `<out>.check.nnw`, a few validation inputs with its own
+outputs, which `tests/synth-params-test.js` compares with the JS inference.
+
+### 2.5 Dataset, `tools/render-dataset.js`
+
+Each example draws its labels from `sampleLabels` and a MIDI note uniformly in `midiMin..midiMax`, renders the patch
+and stores `features [N, T, nMels]`, `labels [N, P]` and `midi [N]`, not the audio. Example `i` of a shard uses the
+seed `seed * 1000003 + i`, so one shard can be regenerated alone. Made: 8 x 6000 train, 2000 validation, 300 test, in
+`data/synth/` (git-ignored). A render takes about 0.1 s and the features about 0.3 s, so ten processes on eight cores
+give about 1.3 examples per second each.
+
+### 2.6 Refinement, `nn/synths/refine.js`
+
+`refine({ spec, start, evaluate, evals, seed, sigma })`. The float parameters are searched with a separable CMA-ES
+(diagonal covariance, Ros and Hansen 2008) in the normalised space, clamped to the box. Each choice is tried at every
+value first with the floats of `start`; the best value stays fixed during the search and the others are tried again
+at the end with the refined floats. Pure JS: the renderer comes in through `evaluate`. A render plus its features
+costs about 0.4 s, so `--refine 480` is about 3 minutes.
+
+### 2.7 Matching a recording, `nn/synths/match.js`
+
+`cutNote` cuts at the first sound (1 % of the peak, 5 ms before) and trims or pads to the protocol length.
+`detectMidi` takes the median of the confident aubio `yinfft` frames inside the gate. `matchNote(model, note, midi,
+{ refine })` predicts, optionally refines, renders and returns `{ labels, values, audio, distance, guess }`. The
+distance is the mean absolute log-mel difference in dB.
+
+## 3. Files
+
+| Path | Role |
+|---|---|
+| `nn/synths/stkpatch.js`, `stkpatch.json` | the patch, `render(values, midi, spec)`, and its spec; qjsm only (needs `stk`) |
+| `nn/synths/params.js` | `denormalize`, `normalize`, seeded `rng`, `sampleLabels` |
+| `nn/features.js` | log-mel front end |
+| `tools/render-dataset.js` | dataset shards |
+| `train/synth-params.py` | trainer |
+| `nn/models/synth-params.js` | `SynthParams.load(buffer).predict(mel, midi)` |
+| `nn/synths/refine.js` | 4b search |
+| `nn/synths/match.js` | cut, pitch, predict, refine, render, distance |
+| `tools/match-synth.js` | command line over `match.js` |
+| `tools/eval-synth.js` | baseline comparison on the test shard |
+| `out/synth-params.nnw` | the trained model, 1.4 MB (git-ignored) |
+| `tests/nn-features-test.js`, `tests/synth-params-test.js`, `tests/refine-test.js` | mel front end and label roundtrip; JS against PyTorch; the search on toy targets |
+
+The playground's **Match** task uses `match.js` and the model; `lab/demos/case4-synth.js` and `lab/mine.json` (the
+shell) also use the trained model.
+
+## 4. Workflow
+
+```sh
+export QUICKJS_MODULE_PATH=/usr/local/lib/x86_64-linux-gnu/quickjs
+for s in 1 2 3 4 5 6 7 8; do qjsm tools/render-dataset.js data/synth/train-$s.nnw 6000 $s & done
+qjsm tools/render-dataset.js data/synth/val.nnw 2000 100
+qjsm tools/render-dataset.js data/synth/test.nnw 300 101
+~/.venvs/audio-ml/bin/python train/synth-params.py data/synth out/synth-params.nnw --epochs 60
+qjsm tests/synth-params-test.js out/synth-params.nnw
+qjsm tools/eval-synth.js out/synth-params.nnw data/synth/test.nnw 300     # about 15 min
+qjsm tools/match-synth.js take.wav --out match.wav --json params.json [--midi N] [--refine 480]
+```
+
+`match-synth.js` options: `--midi N` (default: aubio), `--out FILE` (default `match.wav`), `--json FILE`, `--gain DB`
+or `--peak DB` (scale the target so its peak is DB dBFS; training peaks run from -28 to +1 dBFS, median -9, so
+`--peak -9`), `--refine N` renders of search, `--random N` (print the distances of N random patches), `--diff` (mean
+level difference in dB per time quarter and band quarter), `--model FILE`. Levels are absolute in the features and
+loudness depends on the parameters, so a recording at another level matches worse. The venv `~/.venvs/audio-ml` has
+PyTorch with CUDA and numpy.
+
+## 5. Results
+
+Training (60 epochs, flat after epoch 50): validation loss 0.1256, parameter L1 0.1208. Worst parameters `osc2Detune`
+(0.244), `osc2Level` (0.228), `wave` (0.185); best `cutoff` (0.040), `reverbMix` (0.042), `release` (0.049).
+
+Log-mel L1 distance in dB on the 300 test notes (`tools/eval-synth.js`):
+
+| | mean | median |
+|---|---|---|
+| truth (the patch is deterministic) | 0.000 | 0.000 |
+| model | 2.880 | 2.618 |
+| nearest neighbour | 5.689 | 5.620 |
+| random parameters | 21.654 | 21.300 |
+
+The nearest neighbour searches one 6000-example shard on every 4th frame, so it is a weak baseline; a search over all
+48 000 examples is not done. The metric is the single-resolution log-mel distance, not yet a multi-resolution
+STFT/MFCC one.
+
+Real recordings, LabSound's `cello_pluck_*.wav` (44.1 kHz stereo, notes 49 to 69, 2026-11-28; the file names are an
+octave below the pitch aubio reads). The model alone: 3.9 to 5.9 dB for the three higher notes (the median of 60
+random patches is 25 to 27 dB, the best about 8.5), but 9.9 and 11.0 dB for the two lowest, worse than the best random
+patch; the rendering is 12 to 20 dB too loud in the middle bands all along the note. With `--refine 480` (473 renders)
+the notes 69, 64, 59, 54 and 49 reach 2.92, 2.92, 2.42, 4.22 and 4.66 dB (from 4.45, 5.96, 3.89, 9.91, 11.04). So the
+patch can get close to a plucked cello, and the weak part is the model's guess outside its training distribution.
+
+## 6. Quirks
+
+- `stk` reverbs: `FreeVerb` renders differently on every call (uninitialised state), and `JCRev.tick(frames)` on a
+  mono `StkFrames` gives garbage (NaN, hundreds of dB). The patch ticks `JCRev` per sample (it returns `[left,
+  right]`, folded to mono) and `render()` throws on a non-finite sample. Both are qjs-sound matters, not fixed here.
+  This bug corrupted the first dataset.
+- A patch that blows up is a bad candidate, not an error: `matchNote` scores it 1000 in the search.
+- `qjsm`'s `os.seek(fd, 0, os.SEEK_END)` returned 0 here; the tests read files with `std.open`, `seek`, `tell`.
+- Pure-JS inference of the model took 1.7 s while the machine was busy rendering, about 2 s on the playground's first
+  call. `ort.so` would make it milliseconds.
+
+## 7. Risks
+
+- **Parameter ambiguity** (several settings sound the same): regression averages them into a wrong middle. Mitigated
+  by 4b; a mixture-density output or a few candidates would be the model-side fix.
+- **Synthetic-to-real gap**: the cello test shows it. Open: audio augmentation (level, short reverb, noise on the
+  target side), a darker or wider training range, real samples early in the evaluation.
+- **Non-determinism of the synth**: seeds, no wall-clock in the patch. A determinism test for `stkpatch` is still to
+  write.
+
+## 8. Open work
+
+- A determinism test for `stkpatch`; a listening check (A/B) of 20 held-out synthetic targets and the cello matches;
+  an out-of-domain check with a target from a different patch family.
+- Augmentation and a wider training range; more data (100k to 500k examples) if the model is data-limited.
+- A multi-resolution STFT/MFCC distance; the nearest-neighbour baseline over all examples.
+- `--refine` on the playground server (Match runs the model's guess only).
+- A second synth or effect, then effect chains; Case 7 of the use-case document (a GA-bred instrument controlled
+  through a DNN) builds on this.
+
+## 9. Adding a second synth
+
+1. Write `nn/synths/<name>.json` (parameters, ranges, scales, choices, protocol, `renderer`, `off`) and a renderer
+   module `render(values, midi, spec)` that is deterministic and throws on a non-finite sample. It may return a
+   Promise. `renderer` is its path relative to `nn/synths/` (`loadRenderer` in `synth.js`; a spec without the field
+   gets `stkpatch.js`).
+2. `off` is the table `{ name: share }` of switch-like parameters sampled as an exact zero, `{}` for none (a spec
+   without `off`, such as the model stored before it existed, gets the `stkpatch` table).
+3. `render-dataset.js` takes the spec as its fourth argument; `train/synth-params.py` reads the head layout from the
+   spec, and `SynthParams` reads it from the meta. The network input (50 x 48 mel, pitch) fits any one-note protocol;
+   a phrase or a different length changes `frames` and the flatten size.
+4. Copy `tests/stkpatch-test.js` for the synth (determinism, protocol length, finite and not silent). Render a
+   dataset, train, run `eval-synth.js` against the nearest-neighbour and random baselines.
+
+A sample-based or hardware source (a General MIDI or MT-32 sound, say) has no parameters to render offline from
+qjsm; a patch family has to be written for it first. That decision is open.
+
+## 10. Two organs, command line and browser (decided 2026-12-04)
+
+Targets: the B3 organ of glassloom (`~/Sources/glassloom/app/synth/keys.js`, `organ()`, a WebAudio graph) and STK's
+`BeeThree` (4-operator FM, TX81Z algorithm 8, `third_party/stk/src/BeeThree.cpp`). One model per synth, each with its
+own spec, dataset and `.nnw`; a target can be matched against both and the closer one kept. The model runs on the
+command line (qjs-sound-lab, qjsm) and in the browser.
+
+Decisions:
+- **Organ A is rendered by the real WebAudio graph**, offline: labsound's `OfflineAudioContext` on qjsm, the browser's
+  own in a page. No second copy of the DSP, so the model matches what the app plays. Checked 2026-12-04: `makeVoice(ctx,
+  'organ').play(71, 0, 0.6, 1, false)` on a 22.05 kHz offline context renders 1.2 s in qjsm, and two renders are
+  sample-identical. (Its peak is 2.1: the voice's level and drive exceed 1, which is fine for a log-mel target.)
+- **Organ B renders with the `stk` binding** on qjsm and with the wasm build of STK in the browser.
+- **Inference** goes through ONNX Runtime in both places: `ort.so` on the command line, onnxruntime-web through
+  `web/ort-web.mjs` in the browser. The trainer exports ONNX next to the `.nnw`.
+
+Parameters:
+- A, what the voice has: level, drive, Leslie speed (depth follows), brightness (the upper drawbars), smear (on or
+  off). That is five; the drawbar levels, the click, the wah and the tone filter are constants in `keys.js`. A richer
+  space needs glassloom to expose them as voice options.
+- B, what `FM` exposes: the four operator gains, `setControl1/2` (operator 4 feedback, operator 3), vibrato speed and
+  depth. The ratios (0.999, 1.997, 3.006, 6.009) and the ADSR times are fixed in the constructor.
+
+What changes in the code (the hard-wired parts of section 9):
+1. **Done 2026-12-04:** the spec names its renderer and carries the switch-like shares (`synth.js` `loadRenderer`,
+   `spec.off`); `render-dataset.js`, `eval-synth.js` and `match-synth.js` load the renderer from the spec. The dataset
+   of `stkpatch` is byte-identical to the one before the change (tensors compared on 12 examples).
+2. **Done 2026-12-04: rendering may be async.** `OfflineAudioContext.startRendering()` is a Promise, so `render()`
+   returns a Promise for organ A. `refine.js` is one generator-based search with two drivers, `refine` (sync evaluate)
+   and `refineAsync`; `match.js` has `matchNoteAsync` next to the synchronous `matchNote`. The same seed gives the
+   same result through both (`tests/refine-test.js`).
+3. A host for glassloom's voice code on qjsm: `keys.js` imports `core/device.js` (`phone()`), `music/chords.js` and
+   `strings-node.js` (a worklet node, only the piano uses it). The adapter must stub or vendor them; the organ path
+   needs only the first two.
+4. ONNX export in `train/synth-params.py`, and a runner that picks `ort` (native or web) over `nn/nn.js`.
+5. A browser page: load the model, decode a dropped file, predict, refine in a worker, play the rendering.
+
+### 10.1 Amendments from glassloom (2026-12-04)
+
+1. **Order: BeeThree first**, the glassloom organ second. STK renders in qjsm today, so BeeThree needs only a spec.
+2. **Stab protocol.** What the user likes is the organ on short notes (stabs of about 0.1 to 0.2 s), not 1.2 s notes
+   with a 0.6 s gate. Both new specs use a stab protocol: gate about 0.15 s, total 0.6 to 0.8 s with a tail. The mel
+   input shrinks (0.7 s is about 30 frames) and so does the flatten size; the trainer reads both from the data, the
+   JS model from the meta. Decided before any dataset is rendered.
+3. **Parameter surfaces.** BeeThree: the spec has to make the fixed values parameters, which means a renderer that
+   builds the instrument and sets them: the four operator gains, the four ratios as small offsets (they may explain the
+   "slight dissonance" the user hears; unproven), operator 4 feedback (`twozero`), operator 3 and 4 ADSR times and
+   sustain, vibrato depth. The glassloom organ: glassloom adds an optional params object to `keys.js` (proposed: five
+   drawbar levels, a ratio offset in cents per drawbar, click level and decay, attack, release, Leslie vibrato depth);
+   the spec follows that surface. Ownership: qjs-ort owns specs, adapters, datasets and training; glassloom owns
+   `keys.js` and never has it edited from here.
+4. **The command line comes first**; the browser is a later, optional step. The inverse synth is a design tool whose
+   result is a parameter set saved as a preset, so a visitor's browser never has to run the model.
+5. `sampleLabels` shares move into the spec first, and each synth gets a determinism test.
+6. The targets are Roland-ROM renders from Munt (the MI2 clips `mi2-154-melody.wav`, `mi2-154-mallets.wav` and
+   single notes). They stay local: never commit or ship them, and never put them in a test fixture.
+
+### 10.2 What qjs-sound-2 answered (2026-12-04, read from their code, not run)
+
+- **BeeThree in the browser:** yes. `build/wasm/em-sound.js` is the full `stk` binding built with `-DWASM_MODULES=ON`
+  (class table in the wasm, `quickjs-stk.cpp:1683`). Load as `tests/lab/breeder-test.js` does: `const M = await
+  require('build/wasm/em-sound.js')(); const stk = M.qjsLoad('stk')`, rawwave path `/third_party/stk/rawwaves/` (the
+  tables are embedded). `new stk.BeeThree(sampleRate)`, FM methods `setRatio`, `setGain`, `setModulationSpeed`,
+  `setModulationDepth`, `setControl1/2`, `controlChange`, `noteOn`, `noteOff`, `tick`. After init it is synchronous.
+  To check: that the `tick(frames)` form exists on FM instruments (`stk-guitar-tick-nan` in their BUGS says it is
+  missing on Guitar). The build has 64 MB of fixed memory, so instruments and buffers are reused when rendering many
+  notes.
+- **Offline labsound:** `suspend(t)` after `startRendering()` finished hangs (not used here). Ended source nodes are
+  never released (organ A has no buffer sources, but use a fresh `OfflineAudioContext` per note and drop it). The
+  StereoPanner `pan.defaultValue` reads 0.5 (the initial value is 0). Detune automation and WaveShaper have no
+  entries, which means untested. A test before any dataset: render one note twice in a process after several hundred
+  other notes and diff.
+- **What the binding exposes of BeeThree (checked in `quickjs-stk.cpp:1828-1880`):** `setRatio(i, r)`, `setGain(i, g)`
+  (i 0 to 3), `setFrequency`, `keyOn`, `keyOff`, `setModulationSpeed`, `setModulationDepth`, `setControl1`,
+  `setControl2`, `controlChange`, `noteOn`, `noteOff`, `tick`, `clear`. **Not exposed: the four ADSR times and
+  sustain levels and the `twozero` feedback gain**, which glassloom's amendment 3 wants as parameters. Either
+  qjs-sound adds them (a qjs-sound change, to ask for), or the renderer is a JS reimplementation of the four-operator
+  algorithm. Open. Also: `BeeThree::noteOn` resets the four gains from the amplitude, which overwrites `setGain`
+  calls made before it, so the renderer sets the gains after `noteOn`, or uses `setFrequency` and `keyOn`.
+
+### 10.3 BeeThree setters (qjs-sound, 2026-12-04, not yet committed there)
+
+`new stk.BeeThree(sr)` now builds a subclass with `setAdsr(i, attack, decay, sustain, release)` (i 0 to 3, seconds and a
+level, `RangeError` above 3) and `setFeedback(gain)` (the `twozero` gain, default 0.1). Both in the qjsm and the wasm
+builds; other FM classes throw `TypeError`. `tick(frames)` takes an `StkFrames`, not a bare `Float32Array`. Gains: call
+`setGain` after `noteOn` (it resets them), or use `setFrequency`, `setGain(i, g)` for all four, then `keyOn`. In wasm,
+`stk.Stk.setRawwavePath('/third_party/stk/rawwaves/')` comes before constructing the instrument.
+
+### 10.4 The organ A settings (glassloom commit 0ec3e0d, `app/synth/keys.js`, main)
+
+Entry points, offline, no DOM or worklet: `makeVoice(ctx, 'organ', settings)` and `v.setOrgan(settings)` (merges,
+applies from the next note). Every value is optional; omitted is today's sound. Render with `play(midi, t, dur, vel,
+false)`; the total render must exceed `dur * 1.1 + max(0.12, 4 * release)`. A fresh `OfflineAudioContext` per note.
+
+| Setting | Default | Range | Meaning |
+|---|---|---|---|
+| `bars[5]` | 0.7 1 0.8 0.55 0.3 | 0..1.5 | drawbar levels: sub (x0.5), 1st, 2nd, 3rd, 4th; the upper three are scaled by `bright` |
+| `cents[5]` | 0 0 0 0 0 | -100..100 | detune per drawbar |
+| `clickLevel`, `clickDecay` | 0.5, 0.025 s | 0..1.5, 0.005..0.1 | the 3rd-harmonic click |
+| `attack`, `release` | 0.004, 0.03 s | 0.001..0.05, 0.005..0.2 | key-down ramp, fall time constant |
+| `amp` | 0.11 | 0.02..0.3 | peak gain before the drive; not in the spec |
+| `level`, `drive` | 0.6, 0.55 | 0..1 | output gain (x3) and overdrive pre-gain (0.5 + drive * 5), into a tanh shaper |
+| `leslieRate`, `leslieDepth` | 1.5..7.5 Hz, 5..14 cents | 1.5..8, 0..30 | vibrato |
+| `bright` | 0.5 | 0..1 | factor on drawbars 2 to 4: 0.3 + bright * 1.1 |
+
+Fixed after the note: bandpass 2500 Hz Q 0.5, drive, lowpass 5000 Hz.
+
+The spec has 19 parameters: `bars` (5), `cents` (5), `clickLevel`, `clickDecay`, `attack`, `release`, `level`,
+`drive`, `leslieRate`, `leslieDepth`, `bright`. `amp` is left out: it scales the signal before the drive, so it trades
+off against `drive` and the model could not tell them apart. `bars[2..4]` and `bright` overlap (a drawbar level
+against the factor on drawbars 2 to 4); both stay, and the search around the model's guess settles it. The spec
+records the glassloom commit it was made against.
+
+Training waits for the user.
+
+Order: (1) generalise spec and renderer loading and the stab protocol, with `stkpatch` as the regression check;
+(2) the BeeThree spec, adapter, determinism test and model on qjsm; (3) the organ A adapter on labsound, async refine,
+model; (4) ONNX export and the runner; (5) the browser page. Cross-session: qjs-sound-2 (is BeeThree reachable in the
+wasm build, offline labsound limits; asked 2026-12-04), glassloom (organ voice options).
+
+Open: how closely each organ can match a real organ recording (a target that is not a render of either patch; the MI2
+clips are exactly that); a chord (the ch6 staccato chords the user also likes) is not one note, so a chord protocol is
+not covered by the single-note model.
