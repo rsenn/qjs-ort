@@ -482,3 +482,9 @@ between runs (render 293, then 197; 338 for random patches), so the limit keeps 
 renders is capped and ends cleanly: guess 3.146 to 2.880 dB (twice, same result). The search swallows a failing render as a
 bad score (1e3), so without the budget a dead heap looked like "no improvement".
 
+Self-test of the two synths without a model (`node web/inverse-synth-browser-test.mjs 24 beethree|glassloom-organ`, 2026-12-04):
+renders one patch twice and checks finite samples, not silent and equal to 1e-5 of the peak. BeeThree (seed 5, MIDI 46):
+checksum 321.3032, the same as qjsm, repeats exactly. glassloom organ (seed 5, MIDI 50): checksum 666.6 in Chrome against
+1019.8 on labsound (a third less), peak 0.46, repeats to 5.8e-7 (labsound repeats exactly). So an organ model trained on
+labsound renders would see different audio in the page: train on one of the two (open question in `TODO.md`).
+

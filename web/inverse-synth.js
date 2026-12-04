@@ -126,12 +126,35 @@ export function play(samples, sr) {
 }
 
 /*
- * the self-test: render a random patch, predict its parameters from the audio, search around the guess, and
- * report the distances. checksum is the sum of |x| of the first render, to compare with a native run.
+ * the self-test. With a model: render a random patch, predict its parameters from the audio, search around the guess
+ * and report the distances. Without one (a synth that is not trained yet): render the patch twice and check that the
+ * result is finite, not silent and the same both times (to 1e-5 of the peak). checksum is the sum of |x| of the first render, to compare
+ * with a native run (qjsm renders the same patch of the same seed).
  */
 export async function selftest(m, { refine = 24, seed = 5 } = {}) {
   const t = await randomPatch(m, seed);
   const checksum = t.audio.reduce((s, x) => s + Math.abs(x), 0);
+
+  if(!m.model) {
+    const again = await m.render(t.values, t.midi, m.spec);
+    let peak = 0, maxDiff = 0;
+
+    if(again.length != t.audio.length) throw new Error('two renders of one patch differ in length');
+
+    for(let i = 0; i < t.audio.length; i++) {
+      if(!Number.isFinite(t.audio[i])) throw new Error(`non-finite sample at ${i}`);
+
+      peak = Math.max(peak, Math.abs(t.audio[i]));
+      maxDiff = Math.max(maxDiff, Math.abs(again[i] - t.audio[i]));
+    }
+
+    if(!(peak > 1e-4)) throw new Error('the render is silent');
+    /* labsound and STK repeat exactly; the browser's own OfflineAudioContext only to about 5e-7 */
+    if(maxDiff > 1e-5 * peak) throw new Error(`two renders of one patch differ by ${maxDiff} (peak ${peak})`);
+
+    return { synth: m.spec.name, midi: t.midi, samples: t.audio.length, checksum, peak, maxDiff };
+  }
+
   const r = await matchNoteAsync(m.model, t.audio, t.midi, { refine: Math.min(refine, rendersLeft() - 2), render: m.render });
 
   return { synth: m.spec.name, midi: t.midi, samples: t.audio.length, checksum, guess: r.guess, distance: r.distance };

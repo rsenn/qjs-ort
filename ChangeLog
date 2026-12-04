@@ -1291,3 +1291,14 @@
 	status line says so; the random patch button asks to reload at zero.
 	* doc/models/inverse-synth.md (10.9), TODO.md.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Self-test of the synths that have no model in the browser page.
+
+	* web/inverse-synth.js (selftest): without a model it renders one patch
+	twice and checks finite, not silent and equal to 1e-5 of the peak.
+	* web/inverse-synth-browser-test.mjs: waits longer for Chrome to start.
+	* doc/models/inverse-synth.md (10.9), TODO.md: BeeThree matches qjsm
+	(321.3032); the glassloom organ in Chrome is a third quieter than on
+	labsound and repeats to 5.8e-7.
+

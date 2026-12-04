@@ -20,7 +20,7 @@ let result = '', status = '', logs = [];
 try {
   let list;
 
-  for(let i = 0; i < 50 && !list; i++) {
+  for(let i = 0; i < 200 && !list; i++) {
     try {
       list = await (await fetch(`http://127.0.0.1:${port}/json/new?${encodeURIComponent(url)}`, { method: 'PUT' })).json();
     } catch(e) {
