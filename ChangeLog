@@ -1338,3 +1338,13 @@
 	shapes, finite values, same labels twice, features repeat to 0.5 dB.
 	* doc/models/inverse-synth.md (10.10), TODO.md.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Raise the page's render budget now that the wasm heap problem is fixed.
+
+	* web/inverse-synth.js: RENDER_LIMIT 120 to 1000 and a comment saying
+	why the guard stays. Checked with the rebuilt em-sound.js of
+	qjs-sound-2: 400 renders without the budget, a 400-render search in
+	the page runs uncapped (3.146 to 2.180 dB).
+	* doc/models/inverse-synth.md (10.9), TODO.md.
+

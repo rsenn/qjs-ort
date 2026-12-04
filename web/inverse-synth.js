@@ -19,11 +19,12 @@ import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
 export { matchNoteAsync };
 
 /*
- * The wasm build of qjs-sound has a fixed 64 MB heap and does not give back what a render allocates: a page runs out
- * after 197 to 338 renders (about 190 KB each, 2026-12-04; search candidates are the heavy ones), and a search would then score every candidate as bad and
- * return its start without a word. So every render of the page counts against one budget, shared by all synths.
+ * A budget of renders per page, a guard against a wasm heap that cannot grow. The qjs-sound build of 2026-12-04 ran out
+ * after 197 to 338 renders (fixed 64 MB heap, a dropped Echo or JCRev freed only when the host GC ran); since the
+ * rebuild with ALLOW_MEMORY_GROWTH=1 and the leak fix (qjs-sound-2) 400 renders pass, 1500 on their side. A search
+ * turns a failing render into a bad score, so without a guard a dead heap looked like "no improvement".
  */
-const RENDER_LIMIT = 120;
+const RENDER_LIMIT = 1000;
 let rendersUsed = 0;
 
 export const rendersLeft = () => RENDER_LIMIT - rendersUsed;

@@ -145,14 +145,13 @@ Facts verified against this tree, so you do not have to rediscover them:
 - **Inverse synth browser page, step 5 (IN PROGRESS 2026-12-04)**, details in `doc/models/inverse-synth.md` 10.9:
   1. (A real recording in the page, pitch and preset: done 2026-12-04, see 10.9. Still untried: the file input and the Save
      button in a real browser window by hand.) The search in the page works (same candidate spread as native, `doc/models/inverse-synth.md` 10.9). The wasm heap
-     (64 MB, fixed) fills after 197 to 338 renders; the page has a budget of 120 renders (`RENDER_LIMIT` in
-     `web/inverse-synth.js`); raise it once qjs-sound allows memory growth (qjs-sound-2 told 2026-12-04). To compare on equal targets, feed the native
+     problem is fixed in the 2026-12-04 08:48 build of qjs-sound (not committed there yet; rebuild em-sound.js to get it): the
+     page budget (`RENDER_LIMIT` in `web/inverse-synth.js`) is 1000 now. To compare on equal targets, feed the native
      render's samples to the page.
   2. Organ engine decided 2026-12-04: Chrome renders (option a), `tools/render-dataset-browser.mjs` is built (10.10). Left:
      `tools/eval-synth.js` and `tools/match-synth.js` still render the organ with labsound; give them a Chrome engine (or
      match the organ only in the page); the organ model is trained on a Chrome dataset once the user says so.
-  3. Done 2026-12-04: qjs-sound-2 was told the wasm findings (fixed heap, `tick(frames)`, `.buffer` views).
-- Later: a refine step in a worker so the page does not block; a `StkFrames`-free wasm path if qjs-sound fixes the slowdown;
+- Later: a refine step in a worker so the page does not block; `stkpatch.js` could use `StkFrames` blocks again (qjs-sound fixed the slowdown; per-sample ticking works on both builds, so only if it is worth the change);
   record the glassloom commit again when the organ voice changes.
 
 ## Browser: `onnxruntime-web` + pure JS shim (decided 2026-12-03)

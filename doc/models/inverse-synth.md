@@ -534,3 +534,9 @@ is shared with `web/inverse-synth-browser-test.mjs`; `web/serve.mjs` serves this
   must render in Chrome too, or the page does the matching (it does: `web/inverse-synth.html` with the organ model once it is
   trained). Training still waits for the user.
 
+The wasm findings are fixed (qjs-sound-2, build of 2026-12-04 08:48, checked here): the heap grows (`ALLOW_MEMORY_GROWTH=1`),
+the dropped `Echo` and `JCRev` are freed, `tick(frames)` sees what JS wrote and a taken `.buffer` no longer slows each call.
+400 STK patches rendered in wasm without the budget (80 s, 0.2 s each; the old build died at about 300), and a search of
+400 renders in the page runs uncapped: 3.146 to 2.180 dB (it was 2.880 dB when capped at 120). The page budget is a guard
+now, 1000 renders. The renderer still ticks one sample per call (works on both builds); `StkFrames` could be used again.
+
