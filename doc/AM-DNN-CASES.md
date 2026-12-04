@@ -681,6 +681,8 @@ clips (notes in key, range, repetition, density against the training set), then 
 the seam: pitch and rhythm continuity across the edges of the gap.
 
 ### Milestones
+0. Reading and writing standard MIDI files comes from `qjs-sound/lib/smf.js` (shared, being built, `qjs-sound/TODO.md` item 23): the
+   analysis of milestone 1 sits on its `channelView` and `songInfo`; this repo does not write its own SMF code.
 1. An inventory script over the author's MIDI: files, bars, channels per file, programs, roles, polyphony, tempo; how many files have
    a usable melody plus accompaniment split. It says how much data there is and which tasks it supports.
 2. Tokeniser with a lossless round trip on a quantised file (Case 1 milestone 1, with channels).

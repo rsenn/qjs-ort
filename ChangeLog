@@ -1464,3 +1464,14 @@
 	evaluation, milestones and open questions.
 	* TODO.md: use case 9 with its first steps.
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record that SMF reading and writing comes from qjs-sound.
+
+	* TODO.md (use case 9): the shared qjs-sound/lib/smf.js replaces an own
+	nn/midi/ reader; the musical analysis (bar grid, key, chords, roles,
+	statistics) is ours and blocked on it; lab/midi-model.js and
+	lab/demos/common.js stay untouched until qjs-sound migrates them.
+	* doc/AM-DNN-CASES.md (Case 9): milestone 0 points at the shared module.
+	* PROMPTS.md.

@@ -104,3 +104,7 @@
 ## 2026-12-04 15:55 - roman
 
 > record the idea
+
+## 2026-12-04 16:10 - roman
+
+> do we already have means to extract musical information from MIDI files, or put musical information (from models) back into a MIDI file?
