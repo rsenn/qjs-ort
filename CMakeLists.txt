@@ -11,6 +11,7 @@ include(CheckCCompilerFlag)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/UseMultiArch.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Functions.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Compat.cmake)
+include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/Install.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindQuickJS.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/QuickJSModule.cmake)
 include(${CMAKE_CURRENT_SOURCE_DIR}/cmake/FindONNXRuntime.cmake)
@@ -90,6 +91,9 @@ if(INSTALL_LAB)
   endif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out/synth-params.nnw")
 
   install(FILES tools/hf-search.js DESTINATION "${LAB_SHARE_DIR}/tools")
+
+  # dump-nnw.js is a command of its own: in bin/, its imports pointing at the installed nn/
+  install_script_rewrite(tools/dump-nnw.js "${CMAKE_INSTALL_BINDIR}" REPLACE "'../nn/" "'../${LAB_SHARE_DIR}/nn/")
 
   foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js ort-playground:lab/playground/server.js)
     string(REPLACE ":" ";" _cmd "${_cmd}")

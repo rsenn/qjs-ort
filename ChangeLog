@@ -1141,3 +1141,16 @@
 	* tests/stkpatch-test.js: new. Determinism, protocol length, spec
 	fields. tests/refine-test.js: the async driver gives the same result.
 	* doc/models/inverse-synth.md, TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Install tools/dump-nnw.js into bin/ with its import rewritten for the
+	installed layout.
+
+	* cmake/Install.cmake: new, from the cmake-scripting skill.
+	install_script_rewrite() installs a script with plain-text
+	replacements applied at install time.
+	* CMakeLists.txt: includes it and installs dump-nnw.js into bin/
+	with '../nn/ becoming '../share/qjs-ort/nn/ (inside INSTALL_LAB, as the
+	nn/ files are installed there). Tried with DESTDIR and --prefix, and
+	the installed script dumps out/synth-params.nnw with node.

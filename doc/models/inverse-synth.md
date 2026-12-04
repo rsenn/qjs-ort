@@ -311,11 +311,12 @@ What changes in the code (the hard-wired parts of section 9):
   algorithm. Open. Also: `BeeThree::noteOn` resets the four gains from the amplitude, which overwrites `setGain`
   calls made before it, so the renderer sets the gains after `noteOn`, or uses `setFrequency` and `keyOn`.
 
-### 10.3 BeeThree setters (qjs-sound, 2026-12-04, not yet committed there)
+### 10.3 FM setters (qjs-sound, 2026-12-04, not yet committed there)
 
-`new stk.BeeThree(sr)` now builds a subclass with `setAdsr(i, attack, decay, sustain, release)` (i 0 to 3, seconds and a
-level, `RangeError` above 3) and `setFeedback(gain)` (the `twozero` gain, default 0.1). Both in the qjsm and the wasm
-builds; other FM classes throw `TypeError`. `tick(frames)` takes an `StkFrames`, not a bare `Float32Array`. Gains: call
+`setAdsr(i, attack, decay, sustain, release)` (i 0 to 3, seconds and a level, `RangeError` above 3) and
+`setFeedback(gain)` (the `twozero` gain, default 0.1) work on all seven FM instruments (BeeThree, Rhodey, Wurley,
+TubeBell, HevyMetl, PercFlut, FMVoices; a `FmX<T>` template in `quickjs-stk.cpp`), in the qjsm and the wasm builds.
+FMVoices `noteOn` and its vowel controls overwrite ratios and gains. `tick(frames)` takes an `StkFrames`, not a bare `Float32Array`. Gains: call
 `setGain` after `noteOn` (it resets them), or use `setFrequency`, `setGain(i, g)` for all four, then `keyOn`. In wasm,
 `stk.Stk.setRawwavePath('/third_party/stk/rawwaves/')` comes before constructing the instrument.
 
