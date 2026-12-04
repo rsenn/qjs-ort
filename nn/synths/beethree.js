@@ -7,12 +7,15 @@
  * protocol is the key down time, the rest of the duration is the tail.
  *
  * Needs the qjs 'stk' module with setAdsr() and setFeedback() on the FM
- * instruments (qjs-sound after 2026-12-04), so it runs on qjsm only. The
- * raw waves come from STK_RAWWAVES, or the qjs-sound checkout or an
- * installed STK next to it.
+ * instruments (qjs-sound after 2026-12-04): on qjsm with stk.so, in a page with
+ * the wasm build behind an import map ('stk' is web/stk-wasm.mjs). The raw
+ * waves come from STK_RAWWAVES, or the qjs-sound checkout or an installed STK
+ * next to it on qjsm, and are embedded in the wasm build in a page.
  */
-import * as std from 'std';
 import { Stk, BeeThree } from 'stk';
+
+/* qjsm has 'std'; a page has none and gets the raw waves from the wasm build (see web/stk-wasm.mjs) */
+const std = await import('std').catch(() => null);
 
 const mtof = m => 440 * Math.pow(2, (m - 69) / 12);
 
@@ -28,6 +31,8 @@ let rawwaves = null;
 /* the directory with sinewave.raw and fwavblnk.raw, found once */
 function findRawwaves() {
   if(rawwaves) return rawwaves;
+
+  if(!std) return (rawwaves = globalThis.STK_RAWWAVES ?? '/third_party/stk/rawwaves/');
 
   const home = std.getenv('HOME') ?? '';
   const dirs = [std.getenv('STK_RAWWAVES'), `${home}/Sources/quickjs/qjs-sound/third_party/stk/rawwaves/`, '/usr/local/share/stk/rawwaves/', '/usr/share/stk/rawwaves/'];

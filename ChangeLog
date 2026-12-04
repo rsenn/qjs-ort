@@ -1215,3 +1215,23 @@
 	* tests/glassloom-organ-test.js: a note below MIDI 66 equals the
 	voice's own render with single.
 	* doc/models/inverse-synth.md (10.6), TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Start the browser page of the inverse synth model (step 5) and record
+	the glassloom commit with the single setting.
+
+	* nn/synths/match-core.js: new. cutNote and matchNoteAsync, the parts
+	of matching that run anywhere; nn/synths/match.js re-exports them and
+	keeps the aubio pitch and the synchronous matchNote.
+	* nn/pitch.js, tests/pitch-test.js: new. Pure-JS YIN pitch estimator
+	for places without aubio.
+	* nn/synths/beethree.js, nn/synths/glassloom-organ.js: 'std' is
+	optional, so the renderers load in a page.
+	* nn/synths/glassloom-organ.json: source.commit ea0bbea.
+	* web/serve.mjs, web/stk-wasm.mjs, web/inverse-synth.html,
+	web/inverse-synth.js, web/inverse-synth.json,
+	web/inverse-synth-browser-test.mjs: new. The page, its dev server and a
+	headless Chrome self-test. Not yet run to the end: the first run
+	did not finish on a loaded machine.
+	* doc/models/inverse-synth.md, TODO.md.

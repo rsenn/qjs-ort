@@ -320,7 +320,7 @@ FMVoices `noteOn` and its vowel controls overwrite ratios and gains. `tick(frame
 `setGain` after `noteOn` (it resets them), or use `setFrequency`, `setGain(i, g)` for all four, then `keyOn`. In wasm,
 `stk.Stk.setRawwavePath('/third_party/stk/rawwaves/')` comes before constructing the instrument.
 
-### 10.4 The organ A settings (glassloom commit 0ec3e0d, `app/synth/keys.js`, main)
+### 10.4 The organ A settings (glassloom commit 0ec3e0d, `single` since ea0bbea, `app/synth/keys.js`, main)
 
 Entry points, offline, no DOM or worklet: `makeVoice(ctx, 'organ', settings)` and `v.setOrgan(settings)` (merges,
 applies from the next note). Every value is optional; omitted is today's sound. Render with `play(midi, t, dur, vel,
@@ -380,13 +380,12 @@ and qjs-modules' own `build/x86_64-linux-gnu/qjsm` while the installed qjsm is b
 renderer imports glassloom's `app/synth/keys.js` (`GLASSLOOM_SYNTH` names the directory, default
 `~/Sources/glassloom/app/synth`), makes a fresh `OfflineAudioContext` per note (labsound on qjsm, the page's own in a
 browser), calls `makeVoice(ctx, 'organ', settings)` and `play(midi, 0, gate / 1.1, 1, false)` and returns the
-channel. `render()` is async. The spec records `source.commit` 0ec3e0d.
+channel. `render()` is async. The spec records `source.commit` ea0bbea.
 
 Stab protocol: 22.05 kHz, 0.8 s with a gate of 0.15 s (the release tail is `max(0.12, 4 * release)` after the key),
 **MIDI 36 to 90**. The voice plays a triad below `SPLIT` = 66; the renderer passes glassloom's `single: true`, so every
-note is one note (the organ chord notes of 10.7 are MIDI 40 to 55). `single` is in glassloom's working tree and not yet
-committed there: the spec's `source.commit` says "0ec3e0d + the uncommitted single setting" until glassloom sends a
-hash. The mel input is 33 frames x 48.
+note is one note (the organ chord notes of 10.7 are MIDI 40 to 55). The spec records glassloom commit `ea0bbea` (`single`,
+committed 2026-12-04). The mel input is 33 frames x 48.
 
 19 parameters, the settings of section 10.4 without `amp`: `bar0` .. `bar4` (0..1.5), `cents0` .. `cents4` (-100..100),
 `clickLevel` (0..1.5), `clickDecay` (0.005..0.1 s, log), `attack` (0.001..0.05 s, log), `release` (0.005..0.2 s, log),

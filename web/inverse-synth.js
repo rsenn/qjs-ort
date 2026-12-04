@@ -1,0 +1,115 @@
+/*
+ * inverse-synth.js - the inverse synth model in a page: a sound in, the parameters of a synth out.
+ *
+ * Needs an import map for 'ort' (web/ort-web.mjs), 'onnxruntime-web' and 'stk' (web/stk-wasm.mjs), as
+ * web/inverse-synth.html has; the page is served by web/serve.mjs. Everything here is also what the self-test
+ * (?selftest) runs.
+ *
+ *   const m = await loadModel(entry);                       // entry of web/inverse-synth.json "models"
+ *   const note = await noteFromFile(file, m.spec, { peak: -9 });
+ *   const r = await matchNoteAsync(m.model, note.samples, note.midi, { refine: 100 });
+ *   preset(m.spec, note.midi, r.values)                      // what to save
+ */
+import { SynthParamsOrt } from '../nn/models/synth-params-ort.js';
+import { cutNote, matchNoteAsync } from '../nn/synths/match-core.js';
+import { estimateMidi } from '../nn/pitch.js';
+import { loadRenderer } from '../nn/synths/synth.js';
+import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
+
+export { matchNoteAsync };
+
+const json = async url => {
+  const r = await fetch(url);
+
+  if(!r.ok) throw new Error(`${url}: ${r.status}`);
+
+  return r.json();
+};
+
+/* the model of a list entry: the session on onnxruntime-web, its spec and the renderer of the spec */
+export async function loadModel(entry) {
+  const [meta, bytes] = await Promise.all([json(entry.meta), fetch(entry.onnx).then(r => r.arrayBuffer())]);
+  const model = await SynthParamsOrt.load(new Uint8Array(bytes), meta);
+
+  return { model, spec: meta.spec, render: await loadRenderer(meta.spec) };
+}
+
+/* the spec of a list entry without a model, to audition the synth */
+export async function loadSpec(entry) {
+  const spec = await json(entry.spec);
+
+  return { model: null, spec, render: await loadRenderer(spec) };
+}
+
+/* a random patch of the spec, rendered; seed picks it */
+export async function randomPatch(m, seed = 1) {
+  const r = rng(seed), { midiMin, midiMax } = m.spec.protocol;
+  const labels = sampleLabels(m.spec, r);
+  const midi = midiMin + Math.floor(r() * (midiMax - midiMin + 1));
+  const values = denormalize(m.spec, labels);
+
+  return { labels, values, midi, audio: await m.render(values, midi, m.spec) };
+}
+
+/* decode an audio file, mix to mono, resample to the spec's rate, cut at the first sound */
+export async function noteFromFile(file, spec, { peak = null, midi = null } = {}) {
+  const ctx = new AudioContext();
+  const buf = await ctx.decodeAudioData(await file.arrayBuffer());
+
+  await ctx.close();
+
+  const sr = spec.sampleRate, len = Math.max(1, Math.round(buf.duration * sr));
+  const off = new OfflineAudioContext(1, len, sr), src = off.createBufferSource();
+
+  src.buffer = buf;
+  src.connect(off.destination);
+  src.start();
+
+  const mono = (await off.startRendering()).getChannelData(0);
+  const samples = cutNote(mono, spec);
+
+  if(!samples) throw new Error('the recording is silent');
+
+  if(peak !== null) {
+    let pk = 0;
+
+    for(const x of samples) pk = Math.max(pk, Math.abs(x));
+
+    const g = Math.pow(10, peak / 20) / pk;
+
+    for(let i = 0; i < samples.length; i++) samples[i] *= g;
+  }
+
+  return { samples, midi: midi ?? estimateMidi(samples, sr) };
+}
+
+/* the result as a preset: what a designer saves and a synth loads */
+export function preset(spec, midi, values) {
+  return { synth: spec.name, source: spec.source ?? null, midi: Math.round(midi), params: values };
+}
+
+/* play a Float32Array at the spec's rate */
+export function play(samples, sr) {
+  const ctx = new AudioContext({ sampleRate: sr }), b = ctx.createBuffer(1, samples.length, sr);
+
+  b.copyToChannel(samples, 0);
+
+  const s = ctx.createBufferSource();
+
+  s.buffer = b;
+  s.connect(ctx.destination);
+  s.start();
+  s.onended = () => ctx.close();
+}
+
+/*
+ * the self-test: render a random patch, predict its parameters from the audio, search around the guess, and
+ * report the distances. checksum is the sum of |x| of the first render, to compare with a native run.
+ */
+export async function selftest(m, { refine = 24, seed = 5 } = {}) {
+  const t = await randomPatch(m, seed);
+  const checksum = t.audio.reduce((s, x) => s + Math.abs(x), 0);
+  const r = await matchNoteAsync(m.model, t.audio, t.midi, { refine });
+
+  return { synth: m.spec.name, midi: t.midi, samples: t.audio.length, checksum, guess: r.guess, distance: r.distance };
+}

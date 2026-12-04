@@ -4,7 +4,7 @@
   "source": {
     "project": "glassloom",
     "file": "app/synth/keys.js",
-    "commit": "0ec3e0d + the uncommitted single setting (working tree 2026-12-04)"
+    "commit": "ea0bbea"
   },
   "renderer": "glassloom-organ.js",
   "off": {

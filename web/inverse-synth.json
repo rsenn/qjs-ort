@@ -1,0 +1,9 @@
+{
+  "models": [
+    { "name": "stkpatch", "label": "STK subtractive patch (Case 4)", "onnx": "/out/synth-params.onnx", "meta": "/out/synth-params.meta.json" }
+  ],
+  "specs": [
+    { "name": "beethree", "label": "STK BeeThree organ (no model yet)", "spec": "/nn/synths/beethree.json" },
+    { "name": "glassloom-organ", "label": "glassloom B3 organ (no model yet)", "spec": "/nn/synths/glassloom-organ.json" }
+  ]
+}

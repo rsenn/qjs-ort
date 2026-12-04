@@ -17,7 +17,7 @@ const N = Math.round(spec.protocol.duration * spec.sampleRate);
 ok('spec names its renderer', spec.renderer == 'glassloom-organ.js');
 ok('19 parameters, all floats', spec.params.length == 19 && spec.params.every(p => p.type == 'float'));
 ok('every off name is a parameter', Object.keys(spec.off).every(n => spec.params.some(p => p.name == n)));
-ok('the spec records the glassloom version', typeof spec.source.commit == 'string' && spec.source.commit.length > 6);
+ok('the spec records the glassloom commit', /^[0-9a-f]{7,}$/.test(spec.source.commit));
 
 const lab = sampleLabels(spec, rng(5)), v = denormalize(spec, lab);
 const a = await render(v, 72, spec);

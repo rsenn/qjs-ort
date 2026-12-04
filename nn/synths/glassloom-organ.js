@@ -10,7 +10,8 @@
  * against. Each note gets a fresh OfflineAudioContext: labsound's on qjsm, the page's own in a browser.
  * `single: true` makes every note one note: without it the voice builds a triad below MIDI 66 (its chord split).
  */
-import * as std from 'std';
+/* qjsm has 'std'; a page has none and the voice is served at GLASSLOOM_SYNTH (default /glassloom/app/synth) */
+const std = await import('std').catch(() => null);
 
 let voice = null;
 let Offline = null;
@@ -18,7 +19,7 @@ let Offline = null;
 async function load() {
   if(voice) return;
 
-  const dir = std.getenv('GLASSLOOM_SYNTH') ?? `${std.getenv('HOME') ?? ''}/Sources/glassloom/app/synth`;
+  const dir = std ? (std.getenv('GLASSLOOM_SYNTH') ?? `${std.getenv('HOME') ?? ''}/Sources/glassloom/app/synth`) : (globalThis.GLASSLOOM_SYNTH ?? '/glassloom/app/synth');
 
   voice = await import(`${dir}/keys.js`);
   Offline = globalThis.OfflineAudioContext ?? (await import('labsound')).OfflineAudioContext;

@@ -1,0 +1,132 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Inverse synth</title>
+<script type="importmap">
+{ "imports": {
+  "ort": "/web/ort-web.mjs",
+  "onnxruntime-web": "/web/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs",
+  "stk": "/web/stk-wasm.mjs"
+} }
+</script>
+<style>
+  :root { color-scheme: light dark; --gap: 0.75rem; }
+  body { font: 16px/1.4 system-ui, sans-serif; margin: 0 auto; padding: 1rem 16px; max-width: 46rem; }
+  h1 { font-size: 1.3rem; }
+  fieldset { margin: var(--gap) 0; display: grid; gap: var(--gap); }
+  label { display: grid; gap: 0.25rem; }
+  button { padding: 0.5rem 0.9rem; font: inherit; }
+  table { border-collapse: collapse; width: 100%; }
+  td, th { text-align: left; padding: 0.15rem 0.5rem 0.15rem 0; border-bottom: 1px solid #8884; }
+  #status { min-height: 1.4em; }
+  pre { white-space: pre-wrap; }
+</style>
+<h1>Inverse synth</h1>
+<p>Drop a recording of one note: the model guesses the synth parameters that make it, a search refines them, and
+the result is saved as a preset. Everything runs in this page.</p>
+
+<fieldset>
+  <label>Synth <select id="synth"></select></label>
+  <label>Recording <input id="file" type="file" accept="audio/*"></label>
+  <label>Note (MIDI, blank: detected) <input id="midi" type="number" min="0" max="127"></label>
+  <label>Peak level, dBFS (blank: as recorded) <input id="peak" type="number" value="-9" step="1"></label>
+  <label>Search renders (0: the model's guess only) <input id="refine" type="number" value="100" min="0"></label>
+  <div><button id="match">Match</button> <button id="random">Audition a random patch</button></div>
+</fieldset>
+
+<p id="status" role="status">loading</p>
+<table id="params"></table>
+<p><button id="save" hidden>Save preset</button> <button id="again" hidden>Play result</button></p>
+<pre id="out"></pre>
+
+<script type="module">
+import * as page from './inverse-synth.js';
+
+const $ = id => document.getElementById(id);
+const status = t => ($('status').textContent = t);
+let cfg, m = null, last = null;
+
+async function select() {
+  m = null;
+  status('loading the model');
+  $('match').disabled = true;
+
+  const v = $('synth').value, e = [...cfg.models, ...cfg.specs].find(x => x.name === v);
+
+  try {
+    m = e.onnx ? await page.loadModel(e) : await page.loadSpec(e);
+    $('match').disabled = !m.model;
+    status(m.model ? 'ready' : 'no model for this synth yet: the audition button works');
+  } catch(err) {
+    status(`cannot load ${v}: ${err.message}`);
+  }
+}
+
+function show(r, midi) {
+  last = { r, midi };
+  $('params').innerHTML = Object.entries(r.values).map(([k, v]) => `<tr><th>${k}</th><td>${typeof v === 'number' ? v.toPrecision(4) : v}</td></tr>`).join('');
+  $('save').hidden = $('again').hidden = false;
+}
+
+cfg = await (await fetch('./inverse-synth.json')).json();
+
+for(const e of [...cfg.models, ...cfg.specs]) $('synth').add(new Option(e.label, e.name));
+
+$('synth').onchange = select;
+
+$('match').onclick = async () => {
+  const f = $('file').files[0];
+
+  if(!f) return status('choose a recording first');
+
+  try {
+    status('reading the recording');
+
+    const note = await page.noteFromFile(f, m.spec, { peak: $('peak').value === '' ? null : +$('peak').value, midi: $('midi').value === '' ? null : +$('midi').value });
+
+    if(!(note.midi >= 0)) return status('no pitch found: enter the note');
+
+    status(`note ${Math.round(note.midi)}, searching`);
+
+    const r = await page.matchNoteAsync(m.model, note.samples, note.midi, { refine: +$('refine').value, onGeneration: g => status(`note ${Math.round(note.midi)}: ${g.evals} renders, ${g.best.toFixed(2)} dB`) });
+
+    status(`distance ${r.distance.toFixed(2)} dB (the model's guess: ${r.guess.toFixed(2)} dB)`);
+    show(r, note.midi);
+    page.play(r.audio, m.spec.sampleRate);
+  } catch(err) {
+    status(String(err.message ?? err));
+  }
+};
+
+$('random').onclick = async () => {
+  const t = await page.randomPatch(m, 1 + Math.floor(Math.random() * 1e6));
+
+  status(`random patch, note ${t.midi}`);
+  show({ values: t.values, audio: t.audio }, t.midi);
+  page.play(t.audio, m.spec.sampleRate);
+};
+
+$('again').onclick = () => page.play(last.r.audio, m.spec.sampleRate);
+
+$('save').onclick = () => {
+  const a = document.createElement('a');
+
+  a.href = URL.createObjectURL(new Blob([JSON.stringify(page.preset(m.spec, last.midi, last.r.values), null, 2) + '\n'], { type: 'application/json' }));
+  a.download = `${m.spec.name}-${Math.round(last.midi)}.json`;
+  a.click();
+};
+
+await select();
+
+/* ?selftest: no recording needed, the result goes to #out for a script to read */
+if(new URLSearchParams(location.search).has('selftest')) {
+  try {
+    const r = await page.selftest(m, { refine: +(new URLSearchParams(location.search).get('refine') ?? 24) });
+
+    $('out').textContent = 'selftest ok ' + JSON.stringify(r);
+  } catch(err) {
+    $('out').textContent = 'selftest FAIL ' + (err.stack ?? err);
+  }
+}
+</script>
