@@ -1348,3 +1348,15 @@
 	the page runs uncapped (3.146 to 2.180 dB).
 	* doc/models/inverse-synth.md (10.9), TODO.md.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Case 4: the determinism test of the STK patch.
+
+	* tests/stkpatch-determinism-test.js: new. 40 random patches render
+	bit-identically twice with another patch in between, all finite and
+	audible, every filter type and every effect on and off seen; the
+	fingerprint (FNV-1a of the sample bits) of 8 patches from two separate
+	processes, started through the real path of this qjsm (popen runs a
+	shell, so /proc/self/exe there is sh), equals the one of the test.
+	* doc/models/inverse-synth.md (6, 8), TODO.md.
+

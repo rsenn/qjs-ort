@@ -72,3 +72,7 @@
 
 > commit and push, then option (a)
 
+## 2026-12-04 09:40 - roman
+
+> do  Case 4: determinism test
+

@@ -189,7 +189,9 @@ patch can get close to a plucked cello, and the weak part is the model's guess o
 - `stk` reverbs: `FreeVerb` renders differently on every call (uninitialised state), and `JCRev.tick(frames)` on a
   mono `StkFrames` gives garbage (NaN, hundreds of dB). The patch ticks `JCRev` per sample (it returns `[left,
   right]`, folded to mono) and `render()` throws on a non-finite sample. Both are qjs-sound matters, not fixed here.
-  This bug corrupted the first dataset.
+  This bug corrupted the first dataset. `tests/stkpatch-determinism-test.js` guards against this kind of leak: 40 patches
+  render bit-identically twice with another patch in between, cover every filter type and every effect on and off, and the
+  fingerprints of 8 patches from two separate processes are equal.
 - A patch that blows up is a bad candidate, not an error: `matchNote` scores it 1000 in the search.
 - `qjsm`'s `os.seek(fd, 0, os.SEEK_END)` returned 0 here; the tests read files with `std.open`, `seek`, `tell`.
 - Pure-JS inference of the model took 1.7 s while the machine was busy rendering, about 2 s on the playground's first
@@ -206,8 +208,8 @@ patch can get close to a plucked cello, and the weak part is the model's guess o
 
 ## 8. Open work
 
-- A determinism test for `stkpatch`; a listening check (A/B) of 20 held-out synthetic targets and the cello matches;
-  an out-of-domain check with a target from a different patch family.
+- A listening check (A/B) of 20 held-out synthetic targets and the cello matches; an out-of-domain check with a target
+  from a different patch family. (The determinism test of `stkpatch` is done: `tests/stkpatch-determinism-test.js`, 2026-12-04.)
 - Augmentation and a wider training range; more data (100k to 500k examples) if the model is data-limited.
 - A multi-resolution STFT/MFCC distance; the nearest-neighbour baseline over all examples.
 - `--refine` on the playground server (Match runs the model's guess only).

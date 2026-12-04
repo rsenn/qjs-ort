@@ -62,8 +62,8 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
 (multi-layer, bidirectional, carried state), activations, softmax, sampling; numpy-reference test
 `tests/nn-test.js`. Next, in this order:
 
-1. **Use case 4 (synth parameters from audio), trained and evaluated**: design, results and the open items (determinism
-   test, listening check, augmentation and a wider training range, a second synth) are in
+1. **Use case 4 (synth parameters from audio), trained and evaluated**: design, results and the open items (listening check,
+   augmentation and a wider training range, a second synth) are in
    `doc/models/inverse-synth.md`.
 2. Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
    installed in the system python), add the result to the fixtures.
