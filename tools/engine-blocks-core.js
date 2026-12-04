@@ -3,12 +3,15 @@
  * through an OfflineAudioContext and measured, so labsound (qjsm) and the browser (Chrome) can be compared block
  * by block. Shared by tools/engine-blocks.js (qjsm) and tools/engine-blocks.mjs (Chrome, compares both).
  *
- *   const rows = await runBlocks(OfflineAudioContext);   // [{ name, peak, head, tail, bands: [dB], harm: [dB] }]
+ *   const rows = await runBlocks(OfflineAudioContext, hz = 440);   // [{ name, peak, head, tail, bands: [dB], harm: [dB] }]
  *
- * The test tone is 440 Hz at 22050 Hz, 0.8 s. head = rms dB of 0.02..0.15 s, tail = rms dB of 0.5..0.8 s, bands =
+ * The test tone is 440 Hz by default (hz) at 22050 Hz, 0.8 s. head = rms dB of 0.02..0.15 s, tail = rms dB of 0.5..0.8 s, bands =
  * energy dB re the fundamental in 0-1, 1-3, 3-6, 6-11 kHz, harm = level dB of harmonics 1..6.
  */
-export const SR = 22050, DUR = 0.8, F0 = 440;
+export const SR = 22050, DUR = 0.8;
+
+/* the test tone in Hz, set by runBlocks(Offline, hz) */
+let F0 = 440;
 
 const N = Math.round(DUR * SR);
 
@@ -264,8 +267,10 @@ export function analyse(name, d) {
   };
 }
 
-export async function runBlocks(Offline) {
+export async function runBlocks(Offline, hz = 440) {
   const rows = [];
+
+  F0 = hz;
 
   for(const [name, build] of Object.entries(cases)) {
     const ctx = new Offline(1, N, SR), out = ctx.createGain();

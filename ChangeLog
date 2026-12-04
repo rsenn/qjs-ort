@@ -1394,3 +1394,17 @@
 	oversample and curve fixes of qjs-sound the 30 organ patches differ by
 	5.35 dB mean log-mel between labsound and Chrome (44.5 dB before); the
 	click start (setTargetAtTime at t = 0) is still off and was reported.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Labsound renders the glassloom organ like Chrome after the qjs-sound fixes.
+
+	* tools/engine-blocks-core.js, tools/engine-blocks.js,
+	tools/engine-blocks.mjs, web/engine-blocks.html: the test tone is a
+	parameter (`engine-blocks.mjs [hz]`), the oscillator error showed above
+	800 Hz.
+	* doc/models/inverse-synth.md (8, 10.11), TODO.md: the six labsound bugs
+	found and fixed in qjs-sound, the distance steps from 44.5 dB to
+	0.16 dB mean log-mel on 30 patches, and the open items (organ dataset
+	engine, biquad smoothing in labsound).
+	* PROMPTS.md.

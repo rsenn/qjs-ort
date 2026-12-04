@@ -145,14 +145,13 @@ Facts verified against this tree, so you do not have to rediscover them:
 - **Inverse synth, pending tasks (recorded 2026-12-04; details in `doc/models/inverse-synth.md` 8, 10.9 to 10.11)**
 
   Organ engine (decided 2026-12-04: the dataset comes from Chrome, `tools/render-dataset-browser.mjs`, 10.10):
-  1. (in progress: shaper 2x and curve fixed, 44.5 dB down to 5.35 dB, see 10.11; waiting for qjs-sound to fix the click start
-     (setTargetAtTime at t = 0, first render quantum), then rerun `node tools/engine-blocks.mjs` and the 30-patch measurement) Find out why labsound differs from Chrome for the organ (44.5 dB mean log-mel, against 10.1 dB between two patches).
-     Labsound implements the WebAudio API, so the cause may be a labsound bug (`doc/models/inverse-synth.md` 10.11). Render the
-     building blocks of `keys.js` one at a time in both engines and compare spectra: oscillator types and `PeriodicWave`,
-     the waveshaper (drive), the filters, the gain chain, the residual after the note. If it is a bug: fix it in qjs-sound
-     (option b) and the command line can use labsound again; otherwise item 2.
-  2. `tools/eval-synth.js` and `tools/match-synth.js` render the organ with labsound: give them a Chrome engine
-     (`web/chrome-cdp.mjs`, `web/render-dataset.html`), or match the organ only in the page.
+  1. Labsound now renders the organ like Chrome (0.16 dB mean log-mel on 30 patches, 44.5 dB before, `doc/models/inverse-synth.md`
+     10.11), so `tools/eval-synth.js` and `tools/match-synth.js` can keep rendering it on labsound. Left: decide which
+     engine makes the organ dataset (Chrome, `tools/render-dataset-browser.mjs`, or qjsm `tools/render-dataset.js`; the
+     features are the same to 0.5 dB), and check `tools/eval-synth.js` on the organ once with both.
+  2. Re-run `node tools/engine-blocks.mjs` and the 30-patch comparison when labsound is rebuilt; the sawtooth through
+     band-pass and low-pass still differs by 3 dB (the organ has no sawtooth), biquad and ConstantSource still read
+     smoothed params in labsound (the organ is unaffected, qjs-sound knows).
   3. Training (only when the user says so): the glassloom-organ model on a Chrome dataset (50 000 examples take about
      25 minutes), the BeeThree model on a `tools/render-dataset.js` dataset on qjsm. Then eval, match, and the page with the
      organ model (`web/inverse-synth.json` lists no organ model yet).

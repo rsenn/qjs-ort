@@ -210,8 +210,8 @@ patch can get close to a plucked cello, and the weak part is the model's guess o
 
 The numbered list with all pending tasks is in `TODO.md` (Inverse synth, pending tasks). In short:
 
-- **Organ engine**: why labsound differs from Chrome (10.11), then a Chrome engine for `tools/eval-synth.js` and
-  `tools/match-synth.js`, or fix labsound.
+- **Organ engine**: labsound now matches Chrome (10.11); choose the engine for the organ dataset and check `tools/eval-synth.js`
+  on the organ.
 - **Training** of the glassloom-organ model (Chrome dataset) and the BeeThree model (qjsm dataset), when the user says so;
   eval, match and the page with those models.
 - **Browser page**: the file input and the Save button by hand; native and browser searches on equal targets.
@@ -584,3 +584,18 @@ the value set). Now silence through the shaper is -128 dB like Chrome, the chain
 by 5.35 dB mean log-mel (min 1.6, max 16.8; 44.5 dB at the start). Left: the click (`setValueAtTime(0.5, 0)` then
 `setTargetAtTime(0, 0, 0.025)`) peaks at 0.347 against 0.488 and has 20 to 40 dB more high-frequency energy, so the first
 render quantum still starts decayed; asked qjs-sound.
+
+Result (2026-12-04, later): the cause was in labsound, not in the voice, and qjs-sound fixed all of it (patches in
+`qjs-sound/patches/`). In the order found: (1) `UpSampler::process` left the last odd slot of each 128-frame block unwritten, so
+the 2x/4x WaveShaper replayed a stale sample every block (broadband distortion, a tone after silence); (2) the shaper curve was
+read at the nearest entry instead of interpolated (DC of -59 dB from silence); (3) `setTargetAtTime` after another event restarted
+from the param default; (4) the scheduler skipped the first render quantum of every node and faded each node in and out over 64
+samples (a source and a gain in series faded in as a square), neither is in Web Audio; (5) the sample frame was off by one in
+every odd quantum (`SamplingInfo::current_sample_frame` used its low bit as the epoch index), a one-sample step per quantum;
+(6) the OscillatorNode read frequency through the dezippered `smoothedValue()`, so a sine slid from 440 Hz towards its set
+frequency (3000 Hz came out at 2717 Hz after one second): flat by up to 9% above 800 Hz, which is why high notes differed most.
+Steps of the 30-patch distance (labsound against Chrome, mean log-mel over 33 x 48 cells, seeds 100 to 129): 44.5 dB, 9.06, 5.35,
+5.06, 5.04, then 0.16 dB (max 0.5). Two different patches are 17 dB apart, so the engines now agree far below the patch
+spread. `node tools/engine-blocks.mjs [hz]` shows every block of the voice on both engines. Open in labsound, not used by the
+organ: BiquadFilterNode and ConstantSourceNode still read smoothed params, a sawtooth through band-pass and low-pass differs by
+3 dB.

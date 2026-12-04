@@ -6,6 +6,6 @@
 <script type="module">
 import { runBlocks } from '/tools/engine-blocks-core.js';
 
-window.runBlocks = () => runBlocks(OfflineAudioContext);
+window.runBlocks = hz => runBlocks(OfflineAudioContext, hz);
 window.ready = true;
 </script>
