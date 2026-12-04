@@ -570,3 +570,17 @@ band-pass, gain, shaper 2x, low-pass) has a tail of -32.8 dB against -128 dB. So
 oversampling, not the voice. Also seen, not isolated: a gain with `setValueAtTime(0.5, 0)` and `setTargetAtTime(0, 0, 0.025)`
 peaks at 0.8775 on labsound against 0.488 in Chrome. Reported to qjs-sound (fix in the bundled labsound) and glassloom
 (keys.js stays as it is). After a fix: rerun `engine-blocks.mjs` and the 30-patch measurement of 10.9.
+
+After the fix (2026-12-04, qjs-sound: `UpSampler::process` looped one frame short and never wrote the last odd slot of each
+128-frame block, which the shaper reshaped in place every block): `engine-blocks.mjs` shows the 2x shaper equal to Chrome
+(peak 1.0312 against 1.0311, 3 to 6 kHz -62.4 against -63.2 dB), and the 30 organ patches (seeds 100 to 129) differ by 9.06
+dB mean log-mel between labsound and Chrome (min 3.56, max 22.73), down from 44.5 dB. Still open, reported to qjs-sound: the
+shaper curve is looked up at the nearest entry instead of interpolated (silence gives -59 dB DC against -128 dB in Chrome, the
+tail of the whole chain is -59.1 dB) and the `setTargetAtTime` peak at t = 0 (0.8775 against 0.488).
+
+Second fix (2026-12-04, qjs-sound): the curve is interpolated at (N-1)/2*(x+1) and clamped, and a `SetTarget` after another
+event evaluates the spec formula (before, a GainNode skipped its first render quantum and the decay started from 1 instead of
+the value set). Now silence through the shaper is -128 dB like Chrome, the chain tail -117.7 dB, and the 30 organ patches differ
+by 5.35 dB mean log-mel (min 1.6, max 16.8; 44.5 dB at the start). Left: the click (`setValueAtTime(0.5, 0)` then
+`setTargetAtTime(0, 0, 0.025)`) peaks at 0.347 against 0.488 and has 20 to 40 dB more high-frequency energy, so the first
+render quantum still starts decayed; asked qjs-sound.

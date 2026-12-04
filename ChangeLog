@@ -1385,3 +1385,12 @@
 	WaveShaper with oversample '2x' (aliasing above 3 kHz, a tone after
 	silence); reported to the qjs-sound and glassloom sessions.
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Measure the labsound fixes against Chrome for the organ.
+
+	* doc/models/inverse-synth.md (10.11), TODO.md: with the WaveShaper
+	oversample and curve fixes of qjs-sound the 30 organ patches differ by
+	5.35 dB mean log-mel between labsound and Chrome (44.5 dB before); the
+	click start (setTargetAtTime at t = 0) is still off and was reported.
