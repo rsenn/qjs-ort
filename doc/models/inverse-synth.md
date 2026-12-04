@@ -348,7 +348,7 @@ records the glassloom commit it was made against.
 ### 10.5 The BeeThree spec (built 2026-12-04, step 2)
 
 `nn/synths/beethree.json`, renderer `nn/synths/beethree.js`, test `tests/beethree-test.js`. Stab protocol: 22.05 kHz,
-0.7 s with a gate of 0.15 s, MIDI 48 to 84; the mel input is 29 frames x 48.
+0.7 s with a gate of 0.15 s, MIDI 36 to 84 (widened from 48 on 2026-12-04, the organ chord notes are E2 to G3); the mel input is 29 frames x 48.
 
 19 parameters, operators numbered 1 to 4 as in `BeeThree.cpp` (STK index 0 to 3):
 
@@ -383,9 +383,10 @@ browser), calls `makeVoice(ctx, 'organ', settings)` and `play(midi, 0, gate / 1.
 channel. `render()` is async. The spec records `source.commit` 0ec3e0d.
 
 Stab protocol: 22.05 kHz, 0.8 s with a gate of 0.15 s (the release tail is `max(0.12, 4 * release)` after the key),
-**MIDI 66 to 90**: the voice plays chords below `SPLIT` = 66 and only its single-note path is rendered. The mel input
-is 33 frames x 48. The MI2 organ line (E4 = 64 and up) starts below that range; to cover it glassloom would have to
-export the single-note path without the split.
+**MIDI 36 to 90**. The voice plays a triad below `SPLIT` = 66; the renderer passes glassloom's `single: true`, so every
+note is one note (the organ chord notes of 10.7 are MIDI 40 to 55). `single` is in glassloom's working tree and not yet
+committed there: the spec's `source.commit` says "0ec3e0d + the uncommitted single setting" until glassloom sends a
+hash. The mel input is 33 frames x 48.
 
 19 parameters, the settings of section 10.4 without `amp`: `bar0` .. `bar4` (0..1.5), `cents0` .. `cents4` (-100..100),
 `clickLevel` (0..1.5), `clickDecay` (0.005..0.1 s, log), `attack` (0.001..0.05 s, log), `release` (0.005..0.2 s, log),
@@ -399,6 +400,23 @@ The voice's peak is 1.9 (level and drive take it above 1); that is fine for a lo
 run is not measured. Runs with the installed `/usr/local/lib/x86_64-linux-gnu/quickjs` and qjs-modules' own qjsm (the
 installed qjsm is broken, 2026-12-04); no qjs-sound build is needed.
 
+### 10.8 ONNX export and the ort runner (built 2026-12-04, step 4)
+
+- `train/onnx_export.py model.nnw [model.onnx]` writes the `.onnx` and a `.meta.json` (the `.nnw` meta: spec, feature
+  config, pitch scaling, head layout); `train/synth-params.py` calls it at the end of a run (`--no-onnx` skips it). The
+  graph takes the raw log-mel `mel` [batch, frames, nMels] and `midi` [batch] and returns the raw head `out`; the
+  normalisation of both inputs is in the graph, the sigmoid and argmax stay in JS (`decodeHead` in
+  `nn/models/synth-params.js`). The metadata travels in the sidecar because `Session` does not expose the model's
+  custom metadata. Batch is dynamic, the frame count is fixed by the protocol.
+- `nn/models/synth-params-ort.js`: `SynthParamsOrt.load(bytes, meta)`, `forward()` and `predict()` return Promises. It
+  imports `Session` and `Tensor` from `'ort'`: the native module on qjsm, `web/ort-web.mjs` in a page (import map) and in
+  node (`node --import ./web/register-ort.mjs`, hooks in `web/ort-hooks.mjs`). `matchNoteAsync` awaits `predict()`, so
+  both model classes work with it.
+- Checked on the existing Case 4 model: ort.so against PyTorch 9.5e-6, against the pure-JS model 1.6e-5, same decoded
+  labels on 16 inputs, 1.9 ms per note on ort (1.6 s for the pure-JS model on a loaded machine);
+  `tests/synth-params-ort-test.js`. The same runner in node on onnxruntime-web, through the shim: 8.6e-6 and 1.3e-5
+  (`web/synth-params-ort-test.mjs`). The browser page is step 5.
+
 Training waits for the user.
 
 Order: (1) generalise spec and renderer loading and the stab protocol, with `stkpatch` as the regression check;
@@ -406,6 +424,14 @@ Order: (1) generalise spec and renderer loading and the stab protocol, with `stk
 model; (4) ONNX export and the runner; (5) the browser page. Cross-session: qjs-sound-2 (is BeeThree reachable in the
 wasm build, offline labsound limits; asked 2026-12-04), glassloom (organ voice options).
 
+### 10.7 Which sound is the target (glassloom, 2026-12-04)
+
+Correction to 10.1: the user's organ is the MT-32 **ch6 program 9 (Elec Org 2) chord stabs**, not the ch8 line (program 103
+is a xylophone). Mallets are ch5 program 97 (Vibe 1). A chord is several notes of one timbre, so the single-note
+model covers it: match the organ per note. Targets (local only, Roland renders, never commit or ship):
+`/mnt/data/Games/MonkeyIsland/MIDI/clips/elecorg2-{E2-midi40,B2-midi47,E3-midi52,G3-midi55}-gate150ms.wav` (the chord's
+notes) and `vibe1-{Fs4-midi66,A4-midi69,B4-midi71}-...wav`; mono, 22.05 kHz, 1.0 s, gate 150 ms, velocity 100, low peaks (use
+`match-synth.js --peak`). `mi2-154-organ-chords.wav` (ch6 only, 13 s) is for listening and later phrase work.
+
 Open: how closely each organ can match a real organ recording (a target that is not a render of either patch; the MI2
-clips are exactly that); a chord (the ch6 staccato chords the user also likes) is not one note, so a chord protocol is
-not covered by the single-note model.
+clips are exactly that); a chord is not one note, so a chord protocol is not covered by the single-note model (see 10.7: matched per note).

@@ -1185,3 +1185,33 @@
 	the voice's defaults give the voice's own sound exactly, drawbar and
 	release change it.
 	* doc/models/inverse-synth.md (10.6), TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Export the inverse synth model to ONNX and run it on ort.so and on
+	onnxruntime-web with one runner (step 4); the BeeThree spec reaches
+	down to MIDI 36 for the organ chord notes.
+
+	* train/onnx_export.py: new. Exports a model (or a .nnw) to .onnx with
+	the normalisation in the graph, and writes a .meta.json.
+	* train/synth-params.py: writes the .onnx after training (--no-onnx).
+	* nn/models/synth-params.js (decodeHead): the head decoding as a
+	function. nn/models/synth-params-ort.js: new, the runner over 'ort'.
+	* nn/synths/match.js (matchNoteAsync): awaits model.predict().
+	* tests/synth-params-ort-test.js: new. ort.so against PyTorch and the
+	pure-JS model. web/synth-params-ort-test.mjs, web/ort-hooks.mjs,
+	web/register-ort.mjs: new. The same runner in node on the shim.
+	* nn/synths/beethree.json: midiMin 48 to 36.
+	* doc/models/inverse-synth.md (10.7, 10.8), TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	The glassloom organ renders every note as one note, so the MIDI range
+	reaches down to the organ chord notes.
+
+	* nn/synths/glassloom-organ.js: passes single: true.
+	* nn/synths/glassloom-organ.json: midiMin 66 to 36, source.commit says
+	the single setting is not committed in glassloom yet.
+	* tests/glassloom-organ-test.js: a note below MIDI 66 equals the
+	voice's own render with single.
+	* doc/models/inverse-synth.md (10.6), TODO.md.

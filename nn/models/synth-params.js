@@ -10,6 +10,22 @@
  */
 import { loadWeights, Conv1d, Linear, apply, softmax, argmax } from '../nn.js';
 
+/* head output -> label vector in spec order (floats sigmoid, choices argmax); meta: spec, floats, choices, choiceSizes */
+export function decodeHead(meta, out) {
+  const { floats, choices, choiceSizes } = meta, labels = new Float32Array(meta.spec.params.length);
+
+  floats.forEach((p, i) => (labels[p] = 1 / (1 + Math.exp(-out[i]))));
+
+  let o = floats.length;
+
+  choices.forEach((p, i) => {
+    labels[p] = argmax(out.subarray(o, o + choiceSizes[i]));
+    o += choiceSizes[i];
+  });
+
+  return labels;
+}
+
 export class SynthParams {
   constructor(w) {
     const m = (this.meta = w.meta);
@@ -25,14 +41,7 @@ export class SynthParams {
   }
   /* head output -> label vector in spec order (floats sigmoid, choices argmax) */
   decode(out) {
-    const { floats, choices, choiceSizes } = this.meta, labels = new Float32Array(this.spec.params.length);
-    floats.forEach((p, i) => (labels[p] = 1 / (1 + Math.exp(-out[i]))));
-    let o = floats.length;
-    choices.forEach((p, i) => {
-      labels[p] = argmax(out.subarray(o, o + choiceSizes[i]));
-      o += choiceSizes[i];
-    });
-    return labels;
+    return decodeHead(this.meta, out);
   }
   /* raw head output for a [frames * nMels] log-mel and a MIDI note */
   forward(mel, midi) {

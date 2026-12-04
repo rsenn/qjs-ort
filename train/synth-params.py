@@ -22,6 +22,8 @@ import torch.nn.functional as F
 sys.path.insert(0, os.path.join(os.path.dirname(__file__), '..', 'nn'))
 from export import write_nnw
 from nnw import read_nnw
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from onnx_export import export as export_onnx
 
 
 class Net(nn.Module):
@@ -67,6 +69,7 @@ def main():
     ap.add_argument('--epochs', type=int, default=60)
     ap.add_argument('--batch', type=int, default=256)
     ap.add_argument('--lr', type=float, default=2e-3)
+    ap.add_argument('--no-onnx', action='store_true', help='do not write the .onnx next to the model')
     a = ap.parse_args()
 
     meta, X, Y, M = load(sorted(glob.glob(os.path.join(a.data, 'train-*.nnw'))))
@@ -142,6 +145,11 @@ def main():
         out = net(xv[:k], pv[:k]).cpu().numpy()
     write_nnw(a.out + '.check.nnw', {'features': Xv[:k], 'midi': Mv[:k], 'labels': Yv[:k], 'out': out})
     print('wrote', a.out)
+    if not a.no_onnx:
+        onnx_path = os.path.splitext(a.out)[0] + '.onnx'
+        meta = {'synth': spec['name'], 'spec': spec, 'features': meta['features'], 'pitch': {'center': 60.0, 'scale': 24.0},
+                'frames': int(X.shape[1]), 'floats': fidx, 'choices': cidx, 'choiceSizes': csize, 'valLoss': best}
+        print('wrote', onnx_path, 'and', export_onnx(net, mean, std, meta, onnx_path))
 
 
 if __name__ == '__main__':

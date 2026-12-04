@@ -17,12 +17,12 @@ const N = Math.round(spec.protocol.duration * spec.sampleRate);
 ok('spec names its renderer', spec.renderer == 'glassloom-organ.js');
 ok('19 parameters, all floats', spec.params.length == 19 && spec.params.every(p => p.type == 'float'));
 ok('every off name is a parameter', Object.keys(spec.off).every(n => spec.params.some(p => p.name == n)));
-ok('the spec records the glassloom commit', /^[0-9a-f]{7,}$/.test(spec.source.commit));
+ok('the spec records the glassloom version', typeof spec.source.commit == 'string' && spec.source.commit.length > 6);
 
 const lab = sampleLabels(spec, rng(5)), v = denormalize(spec, lab);
 const a = await render(v, 72, spec);
 
-for(let i = 0; i < 300; i++) await render(denormalize(spec, sampleLabels(spec, rng(100 + i))), 66 + (i % 25), spec);
+for(let i = 0; i < 300; i++) await render(denormalize(spec, sampleLabels(spec, rng(100 + i))), spec.protocol.midiMin + (i % 25), spec);
 
 const b = await render(v, 72, spec);
 
@@ -50,6 +50,17 @@ for(let i = 0; i < N; i++) {
   d = Math.max(d, Math.abs(mine[i] - plain[i]));
   pk = Math.max(pk, Math.abs(plain[i]));
 }
+
+// below the chord split the render is one note: the voice's own single setting, not a triad
+const low = await render(dflt, 52, spec);
+const lowCtx = new OfflineAudioContext(1, N, spec.sampleRate), lowVoice = keys.makeVoice(lowCtx, 'organ', { single: true });
+
+lowVoice.out.connect(lowCtx.destination);
+lowVoice.play(52, 0, spec.protocol.gate / 1.1, 1, false);
+
+const lowRef = (await lowCtx.startRendering()).getChannelData(0);
+
+ok('below MIDI 66 one note, as the voice with single', low.every((x, i) => x === lowRef[i]) && low.some(x => Math.abs(x) > 1e-3));
 
 ok('plain voice is not silent', pk > 0.05, `peak ${pk.toFixed(3)}`);
 ok('default parameters match the voice', d < 0.01 * pk, `max difference ${d.toExponential(2)} of peak ${pk.toFixed(3)}`);

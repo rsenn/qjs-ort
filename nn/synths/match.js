@@ -103,7 +103,8 @@ export function matchNote(model, note, midi, o = {}) {
 }
 
 /**
- * matchNote for any renderer of the spec (spec.renderer, see synth.js), which may be asynchronous.
+ * matchNote for any renderer of the spec (spec.renderer, see synth.js), which may be asynchronous, and any model
+ * whose predict() may return a Promise (SynthParams, SynthParamsOrt).
  * @param {{refine?: number, render?: function}} [o]  render: replaces the renderer named by the spec
  * @returns {Promise<{labels, values, audio, distance, guess}>} */
 export async function matchNoteAsync(model, note, midi, o = {}) {
@@ -119,7 +120,7 @@ export async function matchNoteAsync(model, note, midi, o = {}) {
     return d / m.length;
   };
   const renderLabels = async l => render(denormalize(spec, l), midi, spec);
-  let labels = model.predict(targetMel, midi);
+  let labels = await model.predict(targetMel, midi);
   const guess = distance(logMel(await renderLabels(labels), cfg, fb).data);
 
   if(o.refine) {

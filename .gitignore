@@ -9,4 +9,6 @@ data/
 out/
 models/
 !/doc/models/
+!/nn/models/
 web/node_modules/
+__pycache__/

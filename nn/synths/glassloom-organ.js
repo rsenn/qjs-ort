@@ -8,7 +8,7 @@
  * The voice is glassloom's own code, imported, not copied: app/synth/keys.js of the checkout in
  * GLASSLOOM_SYNTH (a directory), else ~/Sources/glassloom/app/synth. The spec records the commit it was made
  * against. Each note gets a fresh OfflineAudioContext: labsound's on qjsm, the page's own in a browser.
- * The voice plays a single note from MIDI 66 up and chords below it, so the spec stays at 66 and above.
+ * `single: true` makes every note one note: without it the voice builds a triad below MIDI 66 (its chord split).
  */
 import * as std from 'std';
 
@@ -32,6 +32,7 @@ export async function render(v, midi, spec) {
 
   const ctx = new Offline(1, N, sr);
   const settings = {
+    single: true,
     bars: [0, 1, 2, 3, 4].map(i => v[`bar${i}`]),
     cents: [0, 1, 2, 3, 4].map(i => v[`cents${i}`]),
     clickLevel: v.clickLevel,

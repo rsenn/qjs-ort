@@ -15,7 +15,7 @@
     "duration": 0.7,
     "gate": 0.15,
     "velocity": 1.0,
-    "midiMin": 48,
+    "midiMin": 36,
     "midiMax": 84
   },
   "params": [
