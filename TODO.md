@@ -52,7 +52,7 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
 - **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
   and in the browser, IN PLANNING: plan and order in `doc/models/inverse-synth.md` section 10. Order: BeeThree first, then the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
-  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; next: the browser page (step 5), and the two models once the user says to train. Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
+  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) is started, see below; the two models follow once the user says to train. Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -141,6 +141,21 @@ Facts verified against this tree, so you do not have to rediscover them:
   (`qjs-api-wrap/napi-qjs-wrap.cpp`; the other adapters are `sm-`, `v8-`, `jsc-qjs-wrap.cpp` there). The quickjs
   repository wiring (`ORT:OFF` in `add_quickjs_modules_subdirs()`, `.gitmodules`) is done but uncommitted there.
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
+
+- **Inverse synth browser page, step 5 (IN PROGRESS 2026-12-04)**, details in `doc/models/inverse-synth.md` 10.9:
+  1. Done 2026-12-04: the final `stkpatch.js` is native-identical and the self-test passes in headless Chrome.
+     The dataset (12 examples, seed 3) is identical to the one from the committed renderer: features, labels and midi.
+  2. Run the self-test with a real search (`node web/inverse-synth-browser-test.mjs 200`) and compare the distance with
+     `tools/match-synth.js` on the same patch.
+  3. Test `?selftest&synth=beethree` and `synth=glassloom-organ` (they have no model yet, so the self-test needs a model
+     entry or a spec-only variant that renders and checks the checksum).
+  4. Drop a real file: a recording in, a preset out; check the pitch estimate on the MI2 clips (local only, not a fixture).
+  5. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (peak 1.197 against 1.932), so
+     train the organ model on one of them or compare both first.
+  6. Tell qjs-sound-2 about the wasm findings (`tick(frames)` reads zeros with the copy off, `.buffer` views slow every call).
+  7. Not committed: `nn/synths/stkpatch.js`, `web/stk-wasm.mjs`, the records of 2026-12-04.
+- Later: a refine step in a worker so the page does not block; a `StkFrames`-free wasm path if qjs-sound fixes the slowdown;
+  record the glassloom commit again when the organ voice changes.
 
 ## Browser: `onnxruntime-web` + pure JS shim (decided 2026-12-03)
 

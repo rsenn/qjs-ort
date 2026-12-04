@@ -5,6 +5,11 @@
  * build is /qjs-sound/build/wasm/em-sound.js (qjs-sound built with -DBUILD_WASM=ON -DWASM_MODULES=ON); the
  * server (web/serve.mjs) serves the checkout at /qjs-sound/. Top-level await: the import settles once the wasm
  * is up, and everything after that is synchronous.
+ *
+ * loadWasm() of the lab switches off copying JS typed arrays into the C side before each call (qjsMirrorIn(false)),
+ * so a renderer must not write into a StkFrames buffer and then pass it to C: it reads zeros, and with the copy on
+ * every call rescans every live buffer (45 s per note). The renderers feed filters and effects one sample at a
+ * time instead.
  */
 import { loadWasm } from '/qjs-sound/lab/web-modules.js';
 

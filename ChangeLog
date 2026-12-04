@@ -1235,3 +1235,27 @@
 	headless Chrome self-test. Not yet run to the end: the first run
 	did not finish on a loaded machine.
 	* doc/models/inverse-synth.md, TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Make the STK patch renderer run in the browser's wasm build; found
+	what breaks there. Not finished, not committed.
+
+	* nn/synths/stkpatch.js (render): the oscillators, noise, filter and
+	echo are ticked one sample per call and no StkFrames or .buffer view
+	is used. In the wasm build a frames buffer written from JS reads as
+	zeros in C (the lab's loadWasm switches the copy off), and every
+	taken .buffer view slows each later call into C (5 us clean, 66 us
+	after five). The native output is meant to stay the same; verified
+	also for the final variant (sums 179.9255 and 1361.9430). In the
+	browser a render takes 0.25 to 0.7 s instead of 15 to 45 s, and the
+	page self-test passes. A 12-example dataset (seed 3) equals the
+	one from the committed renderer in features, labels and midi.
+	* web/stk-wasm.mjs: uses lab/web-modules.js loadWasm and says why.
+	* doc/models/inverse-synth.md (10.9): the page, what was measured in
+	headless Chrome (beethree identical, glassloom organ differs because
+	the browser's OfflineAudioContext is not labsound, stkpatch noise
+	source differs), the wasm findings for qjs-sound.
+	* TODO.md: the open steps of the page.
+	* PROMPTS.md.
+

@@ -54,3 +54,8 @@
 ## 2026-12-04 01:34 - roman
 
 > add the PROMPTS.md rule from ~/Sources//glassloom/CLAUDE.md to this ./CLAUDE.md
+
+## 2026-12-04 04:05 - roman
+
+> record the current progress (ChangeLog and doc/)  and remaining tasks in TODO.md
+

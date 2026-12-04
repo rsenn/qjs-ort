@@ -434,3 +434,36 @@ notes) and `vibe1-{Fs4-midi66,A4-midi69,B4-midi71}-...wav`; mono, 22.05 kHz, 1.0
 
 Open: how closely each organ can match a real organ recording (a target that is not a render of either patch; the MI2
 clips are exactly that); a chord is not one note, so a chord protocol is not covered by the single-note model (see 10.7: matched per note).
+
+### 10.9 The browser page (step 5, started 2026-12-04, in progress)
+
+Files: `web/inverse-synth.html` (page, import map for `ort`, `onnxruntime-web` and `stk`), `web/inverse-synth.js`
+(`loadModel`, `loadSpec`, `randomPatch`, `noteFromFile`, `preset`, `play`, `selftest`), `web/inverse-synth.json` (the
+models and specs it offers), `web/serve.mjs` (dev server: this checkout at `/`, qjs-sound at `/qjs-sound/`, glassloom
+at `/glassloom/`, 127.0.0.1 only), `web/stk-wasm.mjs` (the `'stk'` module from the qjs-sound wasm build through the lab's
+`loadWasm`), `web/inverse-synth-browser-test.mjs` (headless Chrome over the DevTools protocol, opens
+`?selftest&refine=N`, reads `#out`). Shared code that must run in a page: `nn/synths/match-core.js` (`cutNote`,
+`matchNoteAsync`), `nn/pitch.js` (pure-JS YIN, replaces aubio), the renderers without `std`. A saved result is a preset
+`{ synth, source, midi, params }`.
+
+Checked in headless Chrome 158 (2026-12-04), one render each, same patch as the native run:
+
+| renderer | native (qjsm) | browser | note |
+|---|---|---|---|
+| beethree | sum 321.3032 | 321.3032 | identical to 4 decimals |
+| glassloom-organ | peak 1.932 | peak 1.197 | the browser's own `OfflineAudioContext` is not labsound: another graph implementation (levels, filter shapes). A model trained on labsound renders would not match this audio. Either train on the browser's renders, or compare the two before using the page for the organ |
+| stkpatch | sum 179.9255 | 179.3755 | the noise source differs (libc `rand`), the rest agrees |
+
+Findings in the qjs-sound wasm build (qjs-sound is not ours to edit, to tell qjs-sound-2):
+
+- `BiQuad.tick(frames)` and `Echo.tick(frames)` read zeros when JS wrote the buffer: `loadWasm()` switches off the copy of
+  JS typed arrays into C (`qjsMirrorIn(false)`). Renders must not write into a `StkFrames` and pass it to C.
+- Each `StkFrames.buffer` view that was taken stays registered and slows every later call into C, about 5 us clean, 66 us
+  after five buffers, and freeing them does not help. A render with six buffers took 15 to 45 s (300 us per call).
+- `tick()` per sample works and costs about 10 us per call, so the renderer ticks one sample per call and uses no
+  `StkFrames` at all (`nn/synths/stkpatch.js`).
+
+State (2026-12-04, later): `stkpatch.js` ticks every sample per call. Native output is unchanged (sums 179.9255 and
+1361.9430, `tests/stkpatch-test.js` passes). In the browser a render takes 0.25 to 0.7 s (15 to 45 s before). The page
+self-test (`node web/inverse-synth-browser-test.mjs 24`) passes: model load, a random patch, predict, search; distance
+3.15 dB, which equals the guess because 24 renders are less than one search generation.
