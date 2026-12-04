@@ -76,3 +76,19 @@ The log-mel distance of the peak-normalised audio, labsound on qjsm against Chro
 
 So labsound on qjsm can render the graph dataset: the features agree with Chrome to 0.04 dB mean, and the dataset engine can be
 the fast one. Check again (`node tools/graph-compare.mjs 100 2`) when labsound is rebuilt.
+
+## Run
+
+```sh
+export QUICKJS_MODULE_PATH="build/x86_64-linux-debug;/usr/local/lib/x86_64-linux-gnu/quickjs"
+qjsm tests/graph-test.js                       # validation, generator, tokens, spec bridge, 60 renders, Faust source shape
+node tools/graph-compare.mjs 100 2             # labsound against Chrome on 100 random graphs
+node tools/graph-compare.mjs --file items.json # the same for graphs of your own, [{ graph, midi }]
+node tools/engine-blocks.mjs [hz]              # the blocks of the glassloom organ on both engines
+```
+
+## Open
+
+The ordered list is in `TODO.md` (use case 8): compile the Faust output, the graph dataset generator, stage 1 (choose the
+synth), stage 2 (graph decoder), stage 3 (refine by search), the block set for stage 2, and loose ends (node and browser runs of
+the pure parts, a short graph-compare as a test, the 3 to 7% filter peak difference of labsound).

@@ -81,14 +81,28 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
    `../qjs-sound/doc/native/` (none exists), the neutral patch-graph JSON and catalogue (sndobj backend first), then a
    parameter-only GA against the Case 4 log-mel metric.
    **Use case 8 (sound to building blocks, a model that proposes the patch)**: written up in `doc/AM-DNN-CASES.md` (Case 8),
-   step 1 (grammar, interpreters) built 2026-12-04, see `doc/models/graph-blocks.md`. Open:
-   - Labsound agrees with Chrome for the blocks (0.04 dB mean on 250 random graphs, after the qjs-sound fixes); rerun
-     `node tools/graph-compare.mjs 100 2` when labsound is rebuilt.
-   - Faust: no compiler here, the emitted source is unchecked. Get one (the wasm of `@psalomo/wasm-music-faust` that
-     `~/Sources/javascriptmusic` uses, or a faust install), compile the 200 random graphs and compare their audio with Web Audio.
-   - Dataset generator for random graphs (`tools/render-dataset.js` style, a graph mode on qjsm with labsound),
-     then stage 1 (choose the synth) and stage 2 (the graph decoder over the tokens of `graph.js`).
-   - Decide the block set for stage 2 (more blocks? a Karplus-Strong or modal block for plucked sounds, a noise colour).
+   step 1 (grammar, interpreters) built and committed 2026-12-04 (8423b2c), see `doc/models/graph-blocks.md`. Next, in order:
+   1. Faust: no compiler here, the emitted source (`nn/graph/faust.js`) is unchecked. Get one (the wasm of
+      `@psalomo/wasm-music-faust` that `~/Sources/javascriptmusic` uses, a download, or a faust install: the user decides),
+      compile the random graphs and compare their audio with Web Audio, block by block, the way `tools/engine-blocks.mjs` does.
+      Expect differences only where `approximations` says so (non-sine waves, noise stream, shaper oversampling).
+   2. Dataset generator for random graphs (`tools/render-dataset.js` style, a graph mode: seed, count, `maxNodes`, `.nnw` with
+      features, tokens from `encode()` and midi), rendered on qjsm with labsound; a determinism check like
+      `tests/stkpatch-determinism-test.js`; a size and speed measurement (renders per second at 6 nodes).
+   3. Stage 1: the synth chooser over the existing synths (glassloom organ, BeeThree, the STK patch) with the Case 4 regressor
+      behind it; needs the training of the organ and BeeThree models first (item "Training" of the inverse synth list).
+   4. Stage 2: the graph decoder, a small transformer over the tokens of `graph.js` conditioned on the log-mel; training loss
+      first cross-entropy, then the audio distance (a differentiable renderer or reinforcement on the search score); the export
+      to `.nnw`/ONNX and the decoder loop in JS (`nn/nn.js` has no attention layer yet, check `nn/models/`).
+   5. Stage 3: refine a guess by CMA-ES on the structure and parameters (reuse `nn/synths/refine.js` and the GA of Case 7).
+   6. Decide the block set for stage 2 (more blocks? a Karplus-Strong or modal block for plucked sounds, a noise colour, a
+      pitch envelope, a parallel mix with weights) and the node cap; widen only after stage 2 works on the small grammar.
+   7. Small loose ends: `tests/graph-test.js` runs on qjsm only (a node and a browser run of the pure parts, `blocks.js`,
+      `graph.js`, `faust.js`, would show portability); `graph-compare.mjs` is a tool, not a test (a short run of 10 graphs
+      with a 1 dB limit would catch a labsound regression); labsound agrees with Chrome to 0.04 dB mean on 250 random graphs
+      (rerun `node tools/graph-compare.mjs 100 2` when labsound is rebuilt, remaining differences are filter peaks 3 to 7%
+      apart, cause not found); Chrome's resonant biquad blows up with audio-rate cutoff modulation (kept out by the grammar,
+      a note for any later block with audio-rate parameter modulation).
 6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here
@@ -158,8 +172,8 @@ Facts verified against this tree, so you do not have to rediscover them:
      10.11), so `tools/eval-synth.js` and `tools/match-synth.js` can keep rendering it on labsound. Left: decide which
      engine makes the organ dataset (Chrome, `tools/render-dataset-browser.mjs`, or qjsm `tools/render-dataset.js`; the
      features are the same to 0.5 dB), and check `tools/eval-synth.js` on the organ once with both.
-  2. Re-run `node tools/engine-blocks.mjs` and the 30-patch comparison when labsound is rebuilt; the sawtooth through
-     band-pass and low-pass still differs by 3 dB (the organ has no sawtooth), biquad and ConstantSource still read
+  2. Re-run `node tools/engine-blocks.mjs` and the 30-patch comparison when labsound is rebuilt. Known residuals: a sawtooth
+     through band-pass and low-pass has a 4% lower peak than Chrome (bands within 0.8 dB), biquad and ConstantSource still read
      smoothed params in labsound (the organ is unaffected, qjs-sound knows).
   3. Training (only when the user says so): the glassloom-organ model on a Chrome dataset (50 000 examples take about
      25 minutes), the BeeThree model on a `tools/render-dataset.js` dataset on qjsm. Then eval, match, and the page with the

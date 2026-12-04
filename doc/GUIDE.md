@@ -540,6 +540,7 @@ Reading, in the order that helps:
 | [`native/ort.md`](native/ort.md) | the `Tensor` and `Session` API, options, errors |
 | [`nn.md`](nn.md) | models you train, `.nnw`, the layers |
 | [`models/inverse-synth.md`](models/inverse-synth.md) | the Case 4 model: design, spec, workflow, results |
+| [`models/graph-blocks.md`](models/graph-blocks.md) | Case 8 step 1: the patch graph grammar, Web Audio and Faust emitters, labsound against Chrome |
 | [`AM-DNN-CASES.md`](AM-DNN-CASES.md) | the music and audio use cases in depth, with milestones and risks |
 | `../examples/` | the GRU loop and the u2netp cut-out |
 | `../tests/` | small runnable checks, each a good first read of one feature |

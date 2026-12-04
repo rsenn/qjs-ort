@@ -13,6 +13,7 @@ file, run it with no native code** (`nn/nn.js`, qjsm, Node, Bun, Deno) when the 
 | `nn/nnw.py` | `read_nnw(path)`: `(meta, {name: ndarray})`, memory-mapped. |
 | `nn/features.js` | Log-mel front end (radix-2 FFT, real FFT in one half-size transform, mel filterbank). The one definition used for training and inference, never ported to Python. |
 | `nn/synths/`, `nn/models/synth-params.js`, `tools/*-synth.js`, `tools/render-dataset.js`, `train/synth-params.py` | The Case 4 model (synth parameters from audio), see [`models/inverse-synth.md`](models/inverse-synth.md). |
+| `nn/graph/`, `tests/graph-test.js`, `tools/graph-compare.*`, `tools/engine-blocks.*` | The Case 8 block grammar and its interpreters and the labsound-against-Chrome checks, see [`models/graph-blocks.md`](models/graph-blocks.md). |
 | `tests/nn-test.js` | Every layer against numpy references (`tests/nn/make-fixtures.py` writes `tests/nn/nn-test.nnw`). |
 | `tests/nn-features-test.js` | FFT against a DFT, the mel band of a sine, the label roundtrip. |
 

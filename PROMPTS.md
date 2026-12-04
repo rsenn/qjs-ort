@@ -92,3 +92,7 @@
 ## 2026-12-04 14:10 - roman
 
 > start on Case 8 step 1: the block grammar and interpreter
+
+## 2026-12-04 15:20 - roman
+
+> record all pending tasks to TODO.md , update doc/, record everything else

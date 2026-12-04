@@ -597,5 +597,6 @@ frequency (3000 Hz came out at 2717 Hz after one second): flat by up to 9% above
 Steps of the 30-patch distance (labsound against Chrome, mean log-mel over 33 x 48 cells, seeds 100 to 129): 44.5 dB, 9.06, 5.35,
 5.06, 5.04, then 0.16 dB (max 0.5). Two different patches are 17 dB apart, so the engines now agree far below the patch
 spread. `node tools/engine-blocks.mjs [hz]` shows every block of the voice on both engines. Open in labsound, not used by the
-organ: BiquadFilterNode and ConstantSourceNode still read smoothed params, a sawtooth through band-pass and low-pass differs by
-3 dB.
+organ: BiquadFilterNode and ConstantSourceNode still read smoothed params. The sawtooth waves were fixed later (qjs-sound,
+PeriodicWave tables as in Chrome, see `doc/models/graph-blocks.md`); a sawtooth through band-pass and low-pass now has a 4% lower
+peak than Chrome (0.3599 against 0.3762) and bands within 0.8 dB.

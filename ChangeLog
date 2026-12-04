@@ -1440,3 +1440,16 @@
 	the qjs-sound fixes of the waveforms and the delay loop) and the open
 	items.
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record the pending tasks of Case 8 and the state after the labsound fixes.
+
+	* TODO.md: use case 8 as an ordered list (Faust compile check, graph
+	dataset generator, stage 1, stage 2, stage 3, block set, loose ends);
+	the organ item no longer lists the sawtooth as 3 dB off.
+	* doc/models/graph-blocks.md: how to run the tests and tools, pointer to
+	the open list. doc/models/inverse-synth.md (10.11): the sawtooth
+	statement updated (4% peak, bands within 0.8 dB). doc/GUIDE.md,
+	doc/nn.md: index rows for the new page and nn/graph.
+	* PROMPTS.md.
