@@ -52,9 +52,9 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
 - **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
   and in the browser, IN PLANNING: plan and order in `doc/models/inverse-synth.md` section 10. Order: BeeThree first, then the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
-  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; next: step 3, the
-  glassloom organ adapter on labsound (needs the 19-parameter spec written from glassloom commit 0ec3e0d), and the
-  BeeThree model once the user says to train. Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
+  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; next: ONNX export and the runner (step 4), the
+  browser page (step 5), and the two models once the user says to train. Ask glassloom to export the single-note path
+  below MIDI 66 (the MI2 line starts at 64). Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 

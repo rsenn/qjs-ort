@@ -374,6 +374,31 @@ installed): run with `QUICKJS_MODULE_PATH="$HOME/Sources/quickjs/qjs-sound/build
 and qjs-modules' own `build/x86_64-linux-gnu/qjsm` while the installed qjsm is broken. The raw waves come from
 `STK_RAWWAVES` or the qjs-sound checkout.
 
+### 10.6 The glassloom organ spec (built 2026-12-04, step 3)
+
+`nn/synths/glassloom-organ.json`, renderer `nn/synths/glassloom-organ.js`, test `tests/glassloom-organ-test.js`. The
+renderer imports glassloom's `app/synth/keys.js` (`GLASSLOOM_SYNTH` names the directory, default
+`~/Sources/glassloom/app/synth`), makes a fresh `OfflineAudioContext` per note (labsound on qjsm, the page's own in a
+browser), calls `makeVoice(ctx, 'organ', settings)` and `play(midi, 0, gate / 1.1, 1, false)` and returns the
+channel. `render()` is async. The spec records `source.commit` 0ec3e0d.
+
+Stab protocol: 22.05 kHz, 0.8 s with a gate of 0.15 s (the release tail is `max(0.12, 4 * release)` after the key),
+**MIDI 66 to 90**: the voice plays chords below `SPLIT` = 66 and only its single-note path is rendered. The mel input
+is 33 frames x 48. The MI2 organ line (E4 = 64 and up) starts below that range; to cover it glassloom would have to
+export the single-note path without the split.
+
+19 parameters, the settings of section 10.4 without `amp`: `bar0` .. `bar4` (0..1.5), `cents0` .. `cents4` (-100..100),
+`clickLevel` (0..1.5), `clickDecay` (0.005..0.1 s, log), `attack` (0.001..0.05 s, log), `release` (0.005..0.2 s, log),
+`level`, `drive`, `bright` (0..1), `leslieRate` (1.5..8 Hz), `leslieDepth` (0..30 cents). `off` shares: `bar0`,
+`bar2`..`bar4` 0.25, `bar1` 0.1, `clickLevel` 0.3, `leslieDepth` 0.3.
+
+Checked: with the voice's own defaults as parameters (leslieRate 5.1 Hz and leslieDepth 10.4 cents are what its wah
+ring 0.6 gives) the render equals `makeVoice(ctx, 'organ')` exactly; 300 other renders in between leave a note
+sample-identical; a drawbar and the release change the sound. 400 dataset examples took 41 s (0.1 s each), none silent.
+The voice's peak is 1.9 (level and drive take it above 1); that is fine for a log-mel target. Memory over a 50 000 note
+run is not measured. Runs with the installed `/usr/local/lib/x86_64-linux-gnu/quickjs` and qjs-modules' own qjsm (the
+installed qjsm is broken, 2026-12-04); no qjs-sound build is needed.
+
 Training waits for the user.
 
 Order: (1) generalise spec and renderer loading and the stab protocol, with `stkpatch` as the regression check;

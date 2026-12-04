@@ -1168,3 +1168,20 @@
 	* tests/beethree-test.js: new. Determinism, protocol length, the
 	default parameters against a plain BeeThree, release and cents.
 	* doc/models/inverse-synth.md (10.5), TODO.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the glassloom B3 organ as the third synth of the inverse synth
+	model (step 3), rendered offline through Web Audio.
+
+	* nn/synths/glassloom-organ.json: new. 19 parameters (five drawbars
+	with a detune each, click, envelope, level, drive, brightness, Leslie)
+	and a stab protocol (0.8 s, gate 0.15 s, MIDI 66 to 90); records the
+	glassloom commit 0ec3e0d.
+	* nn/synths/glassloom-organ.js: new. Imports glassloom's keys.js and
+	renders one note on a fresh OfflineAudioContext (labsound or the
+	browser's); render() is async.
+	* tests/glassloom-organ-test.js: new. Determinism after 300 renders,
+	the voice's defaults give the voice's own sound exactly, drawbar and
+	release change it.
+	* doc/models/inverse-synth.md (10.6), TODO.md.

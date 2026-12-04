@@ -1,0 +1,48 @@
+{
+  "name": "glassloom-organ",
+  "description": "The B3 organ voice of glassloom (app/synth/keys.js, makeVoice(ctx, 'organ', settings)) rendered offline through Web Audio: five drawbars (sub, 1st, 2nd, 3rd, 4th harmonic) with a detune each, the 3rd-harmonic click, the key envelope, a Leslie vibrato, a drive and an output level. barN and centsN are the settings bars[N] and cents[N]. Defaults of the voice: bars 0.7 1 0.8 0.55 0.3, cents 0, clickLevel 0.5, clickDecay 0.025, attack 0.004, release 0.03, level 0.6, drive 0.55, bright 0.5, leslieRate 5.1, leslieDepth 10.4. The note is a single note (the voice plays chords below MIDI 66); amp is not a parameter, it trades off against drive.",
+  "source": {
+    "project": "glassloom",
+    "file": "app/synth/keys.js",
+    "commit": "0ec3e0d"
+  },
+  "renderer": "glassloom-organ.js",
+  "off": {
+    "bar0": 0.25,
+    "bar1": 0.1,
+    "bar2": 0.25,
+    "bar3": 0.25,
+    "bar4": 0.25,
+    "clickLevel": 0.3,
+    "leslieDepth": 0.3
+  },
+  "sampleRate": 22050,
+  "protocol": {
+    "duration": 0.8,
+    "gate": 0.15,
+    "velocity": 1.0,
+    "midiMin": 66,
+    "midiMax": 90
+  },
+  "params": [
+    {"name": "bar0", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "bar1", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "bar2", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "bar3", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "bar4", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "cents0", "type": "float", "min": -100, "max": 100, "scale": "linear", "unit": "cents"},
+    {"name": "cents1", "type": "float", "min": -100, "max": 100, "scale": "linear", "unit": "cents"},
+    {"name": "cents2", "type": "float", "min": -100, "max": 100, "scale": "linear", "unit": "cents"},
+    {"name": "cents3", "type": "float", "min": -100, "max": 100, "scale": "linear", "unit": "cents"},
+    {"name": "cents4", "type": "float", "min": -100, "max": 100, "scale": "linear", "unit": "cents"},
+    {"name": "clickLevel", "type": "float", "min": 0, "max": 1.5, "scale": "linear"},
+    {"name": "clickDecay", "type": "float", "min": 0.005, "max": 0.1, "scale": "log", "unit": "s"},
+    {"name": "attack", "type": "float", "min": 0.001, "max": 0.05, "scale": "log", "unit": "s"},
+    {"name": "release", "type": "float", "min": 0.005, "max": 0.2, "scale": "log", "unit": "s"},
+    {"name": "level", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "drive", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "bright", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "leslieRate", "type": "float", "min": 1.5, "max": 8, "scale": "linear", "unit": "Hz"},
+    {"name": "leslieDepth", "type": "float", "min": 0, "max": 30, "scale": "linear", "unit": "cents"}
+  ]
+}
