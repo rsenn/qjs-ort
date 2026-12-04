@@ -1,0 +1,56 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Render dataset</title>
+<script type="importmap">
+{ "imports": { "ort": "/web/ort-web.mjs", "onnxruntime-web": "/web/node_modules/onnxruntime-web/dist/ort.bundle.min.mjs", "stk": "/web/stk-wasm.mjs" } }
+</script>
+<p>Page of tools/render-dataset-browser.mjs: renders patches of a synth spec with the browser's own audio engine.</p>
+<script type="module">
+import { loadRenderer } from '/nn/synths/synth.js';
+import { sampleLabels, denormalize, rng } from '/nn/synths/params.js';
+import { logMel, melFilterbank, defaultConfig } from '/nn/features.js';
+
+const cache = new Map();
+const b64 = a => {
+  const u = new Uint8Array(a.buffer, a.byteOffset, a.byteLength);
+  let s = '';
+
+  for(let i = 0; i < u.length; i += 0x8000) s += String.fromCharCode(...u.subarray(i, i + 0x8000));
+
+  return btoa(s);
+};
+
+/* examples [from, to) of the dataset (seed, spec): the same labels and notes as tools/render-dataset.js, rendered here */
+window.renderBatch = async (specUrl, seed, from, to) => {
+  if(!cache.has(specUrl)) {
+    const spec = await (await fetch(specUrl)).json();
+    const cfg = { ...defaultConfig, sampleRate: spec.sampleRate };
+
+    cache.set(specUrl, { spec, cfg, fb: melFilterbank(cfg), render: await loadRenderer(spec) });
+  }
+
+  const { spec, cfg, fb, render } = cache.get(specUrl);
+  const P = spec.params.length, { midiMin, midiMax } = spec.protocol, n = to - from;
+  let features = null, T = 0;
+  const labels = new Float32Array(n * P), midis = new Float32Array(n);
+
+  for(let k = 0; k < n; k++) {
+    const r = rng(seed * 1000003 + from + k), lab = sampleLabels(spec, r), midi = midiMin + Math.floor(r() * (midiMax - midiMin + 1));
+    const { data, frames } = logMel(await render(denormalize(spec, lab), midi, spec), cfg, fb);
+
+    if(!features) {
+      T = frames;
+      features = new Float32Array(n * T * cfg.nMels);
+    }
+
+    features.set(data, k * T * cfg.nMels);
+    labels.set(lab, k * P);
+    midis[k] = midi;
+  }
+
+  return { spec, cfg, T, features: b64(features), labels: b64(labels), midis: b64(midis) };
+};
+
+window.renderReady = true;
+</script>

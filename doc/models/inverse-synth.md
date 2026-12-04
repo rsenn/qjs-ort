@@ -515,3 +515,22 @@ the instrument does not make in a browser. A decision for the user, see `TODO.md
 headless Chrome behind the render tool, one `OfflineAudioContext` per note as in the page), keep labsound for the command
 line only if labsound is changed to match, or accept that the organ model is browser-only.
 
+### 10.10 The organ is trained on Chrome renders (option a, built 2026-12-04)
+
+Decision of the user (2026-12-04, after the measurement above): the training data of the glassloom organ comes from the
+browser's own `OfflineAudioContext`, because that is the instrument. `tools/render-dataset-browser.mjs <out.nnw> <count>
+<seed> [synth.json] [--batch N]` does what `tools/render-dataset.js` does with the same example seeds (`seed * 1000003 + i`),
+the same labels and notes and the same `.nnw` format (`meta.engine` is `'chrome'`), but renders in headless Chrome:
+`web/render-dataset.html` exposes `renderBatch(specUrl, seed, from, to)` and renders with the spec's own renderer and the same
+log-mel code; node batches the calls and writes the file. `web/chrome-cdp.mjs` (start Chrome, `evaluate`, `logs`, `close`)
+is shared with `web/inverse-synth-browser-test.mjs`; `web/serve.mjs` serves this checkout, qjs-sound and glassloom.
+
+- Checked: labels and notes equal those of `tools/render-dataset.js` for the same seed (20 examples, seed 7), the features
+  differ by 48.4 dB (the engines), two Chrome runs differ by at most 0.03 dB; 200 examples in 6.9 s including start-up, so
+  about 25 minutes for 50 000. `web/render-dataset-browser-test.mjs` checks a 6-example run.
+- Chrome renders no wasm, so the 64 MB heap limit of the STK build does not apply to this tool (for the STK BeeThree
+  the wasm build would: its dataset is rendered by `tools/render-dataset.js` on qjsm).
+- Not changed yet: `tools/eval-synth.js` and `tools/match-synth.js` render with labsound on qjsm. For the organ model they
+  must render in Chrome too, or the page does the matching (it does: `web/inverse-synth.html` with the organ model once it is
+  trained). Training still waits for the user.
+

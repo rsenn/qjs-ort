@@ -1324,3 +1324,17 @@
 	residual after the note. The decision (which engine to train on) is
 	left to the user.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Render the organ dataset in headless Chrome (the user chose the
+	browser's engine over labsound).
+
+	* tools/render-dataset-browser.mjs: new. Same examples and .nnw format
+	as tools/render-dataset.js, rendered in Chrome; meta.engine is chrome.
+	* web/render-dataset.html: new. renderBatch(specUrl, seed, from, to).
+	* web/chrome-cdp.mjs: new. Start headless Chrome, evaluate, logs, close;
+	web/inverse-synth-browser-test.mjs uses it now.
+	* web/render-dataset-browser-test.mjs: new. A 6-example run: header,
+	shapes, finite values, same labels twice, features repeat to 0.5 dB.
+	* doc/models/inverse-synth.md (10.10), TODO.md.
+

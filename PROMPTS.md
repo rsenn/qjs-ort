@@ -67,3 +67,8 @@
 ## 2026-12-04 08:10 - roman
 
 > yes, run the self-test with 200
+
+## 2026-12-04 09:00 - roman
+
+> commit and push, then option (a)
+
