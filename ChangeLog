@@ -1408,3 +1408,13 @@
 	0.16 dB mean log-mel on 30 patches, and the open items (organ dataset
 	engine, biquad smoothing in labsound).
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record the idea of a model that proposes the building blocks of a sound.
+
+	* doc/AM-DNN-CASES.md (Case 8, priority list): sound to a declarative
+	graph, emitted as WebAudio, Faust, STK or SndObj; three stages (choose
+	the synth, predict a graph, refine by search), risks and open questions.
+	* TODO.md: use case 8 next to use case 7 with its first steps.
+	* PROMPTS.md.

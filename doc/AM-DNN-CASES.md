@@ -599,6 +599,41 @@ perceptually dead or non-monotonic, so check each axis by ear; parameter ambigui
 composites. Open: which backend first (sndobj or stk), the catalogue size, whether to use the Faust route of
 javascriptmusic for a richer node set, and how many human ratings the author will give per generation.
 
+## Case 8: sound to building blocks, a model that proposes the patch (idea, recorded 2026-12-04)
+
+Idea only, nothing is built. Case 4 predicts the parameters of a patch that is fixed in advance; this case predicts the
+patch itself: given a waveform, which blocks are needed, how they are wired and how they are set. It reuses Case 4's renderer,
+features and distance, and the neutral patch-graph JSON of Case 7 (the model produces the same graph the GA of Case 7 breeds).
+
+### One representation, several targets
+- A declarative graph: typed blocks (oscillator, noise, FM operator, envelope, filter, waveshaper, delay, reverb, gain, mixer)
+  with quantised parameters and edges, a modulator input being an edge like any other (Case 7).
+- One interpreter per target walks the graph: **WebAudio** (build the node graph, rendered in Chrome, which is the reference, or
+  in labsound, which agrees with Chrome to 0.16 dB on the organ since the qjs-sound fixes of 2026-12-04), **Faust** (emit source
+  from a primitive per block: `os.osc`, `fi.lowpass`, `en.adsr`, `ef.cubicnl`, `de.delay`), **STK** and **SndObj** (map a block
+  to the class where one exists, see Case 7 for the catalogue). Generic formulas and Faust are the same representation, so no
+  model is needed per target; only an emitter.
+- Executing the graph is deterministic and cheap, so the data is unlimited and exactly labelled, as in Case 4.
+
+### Stages
+1. **Pick the synth, then its parameters.** A classifier over the synths that exist (glassloom organ, STK `BeeThree`, the STK
+   patch) followed by the Case 4 regressor of the chosen one. Small, and it shows how separable the families are.
+2. **Predict a graph.** A small transformer decoder over the log-mel emits a token sequence in the block grammar (block type,
+   parameter bins, input edges). Start with 8 to 10 block types and at most 6 nodes; widen the grammar only when that works.
+   Training data: random programs from the grammar, rendered by the interpreter (qjsm with labsound is the fast engine).
+3. **Refine by search.** The guess seeds the Case 4b search (CMA-ES on the log-mel distance) or a GA of Case 7 over the structure;
+   a wrong topology is rescued here, since one guess rarely has it exactly.
+
+### Risks and decisions
+- **Many programs sound alike** (filters in series commute, a click shape is ambiguous): train on cross-entropy first, then on
+  the audio distance (a differentiable renderer, or reinforcement on the search score). Token accuracy is not the metric; the
+  log-mel distance of the render is.
+- A recorded instrument has no true program: the result is a close, editable approximation (the STK patch was 5.9 to 26.5 dB
+  from the Roland clips), not the original instrument.
+- The grammar size is the main lever, and a bigger grammar needs far more data (50 000 organ renders took 25 minutes in Chrome).
+- Open for the author: which block set first, whether Faust is compiled in the loop (Faust's compiler needs a runtime) or only
+  emitted for the user, and whether stage 1 alone is already useful.
+
 ---
 
 ## Priority and dependencies
@@ -618,6 +653,8 @@ javascriptmusic for a richer node set, and how many human ratings the author wil
    Case 5).
 8. **Case 7** (composite instruments, GA + DNN control room; idea only): needs Case 4's renderer and metric, a
    labsound doc page, and the neutral patch-graph JSON first.
+9. **Case 8** (sound to building blocks; idea only): needs Case 4's renderer and metric and Case 7's patch-graph JSON; stage 1
+   (choose the synth) can start from the three synths that exist.
 
 Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;
 which instruments the transcription of Case 2 should cover first; which DAW/plugin chain the Case 3 advice
