@@ -96,3 +96,11 @@
 ## 2026-12-04 15:20 - roman
 
 > record all pending tasks to TODO.md , update doc/, record everything else
+
+## 2026-12-04 15:50 - roman
+
+> do we have and can we train models that either compose and accompaniment matching or answering a melody or the other way 'round (and musical "inpainting")? training data will me MIDI files that play to multiple MIDI channels..
+
+## 2026-12-04 15:55 - roman
+
+> record the idea

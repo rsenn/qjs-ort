@@ -1453,3 +1453,14 @@
 	statement updated (4% peak, bands within 0.8 dB). doc/GUIDE.md,
 	doc/nn.md: index rows for the new page and nn/graph.
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record the idea of one model for accompaniment, answers and inpainting.
+
+	* doc/AM-DNN-CASES.md (Case 9, priority list): masked training on
+	multi-channel MIDI so one model does accompaniment, melody for a
+	backing, call and response, inpainting and continuation; data, format,
+	evaluation, milestones and open questions.
+	* TODO.md: use case 9 with its first steps.
+	* PROMPTS.md.

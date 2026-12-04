@@ -637,6 +637,63 @@ features and distance, and the neutral patch-graph JSON of Case 7 (the model pro
 - Open for the author: which block set first, whether Faust is compiled in the loop (Faust's compiler needs a runtime) or only
   emitted for the user, and whether stage 1 alone is already useful.
 
+## Case 9: one model for accompaniment, answers and inpainting on multi-channel MIDI (idea, recorded 2026-12-04)
+
+Idea only, nothing is built. It generalises Case 1 (continuation and accompaniment): the training data is MIDI files that play
+to several channels, and one model learns every "given this part, write that part" task by being trained to fill in hidden
+parts. What exists today: the pretrained `skytnt/midi-model-tv2o-medium` (`lab/midi-model.js`, `doc/midi-model.md`) runs through
+`ort.so` and continues a file, multi-channel, at about 10 events per second. It was not trained to fill a gap or to write one
+channel for another. Training our own model is possible; the training stack (PyTorch, export to ONNX, run through `ort.so`)
+exists from Case 4, the tokeniser tooling, the training script and the task masks do not.
+
+### Tasks, all the same model
+| task | context | target |
+|---|---|---|
+| accompaniment | melody channel(s) | bass, chords, drums |
+| melody for a backing | the other channels | the melody channel |
+| answer (call and response) | the phrase so far | the next phrase |
+| inpainting | all channels outside a span of bars | the span, all channels or some |
+| continuation | everything up to a bar | the rest (what skytnt does) |
+
+### Representation and training
+- Events with a channel and an instrument (patch) token on every note, like the skytnt tokens (MIDITokenizerV2, rows of 8
+  tokens) or the Case 1 event tokens plus a channel token. A file is one stream sorted by time.
+- Each example is `[context] [SEP] [target]`: a random task of the table hides channels, a span of bars or the end, the context
+  is what is left, the loss is on the target only. At inference the task is which parts the caller supplies and which it asks for.
+  A decoder-only model does this, a GRU too; long-range structure is weaker with a GRU than with attention.
+- Related work this follows, from memory and unchecked: the Multi-Track Music Machine (infilling by track and bar tokens) and the
+  Anticipatory Music Transformer (infilling by interleaving). Read both before choosing the format.
+- Model: a small GRU or transformer trained on the workstation in PyTorch, exported to ONNX, run through `ort.so` (a GRU in pure
+  JS costs about 60 ms per 400k MACs here, too slow for live use). Fine-tuning the skytnt model is the alternative; its size
+  makes it a GPU job.
+
+### Data
+- The author's multi-channel MIDI files. Public sets for pre-training (Lakh MIDI cleaned, Nottingham, JSB chorales; check licences).
+- Per file: a role per channel (melody, bass, chords, drums: channel 10 is drums, otherwise program and note statistics such as
+  range, polyphony and density), tempo and time-signature handling, a quantised grid with swing as separate tokens, transposition
+  by up to 6 semitones. Split by song, never by window.
+- Size: a few thousand bars is the minimum for a GRU, tens of thousands for a style; small data memorises phrases (check n-gram
+  overlap with the training set).
+
+### Evaluation
+Perplexity of the target on held-out songs against a bigram and a copy-the-context baseline, then objective checks on 200 generated
+clips (notes in key, range, repetition, density against the training set), then listening A/B by the author. For inpainting also
+the seam: pitch and rhythm continuity across the edges of the gap.
+
+### Milestones
+1. An inventory script over the author's MIDI: files, bars, channels per file, programs, roles, polyphony, tempo; how many files have
+   a usable melody plus accompaniment split. It says how much data there is and which tasks it supports.
+2. Tokeniser with a lossless round trip on a quantised file (Case 1 milestone 1, with channels).
+3. The task sampler (which parts to hide) and a small model trained on one task, accompaniment first; perplexity below the baselines.
+4. All tasks in one model, ONNX export, a script that fills a gap or adds a channel to a `.mid` and writes a `.wav` (offline).
+5. Live: notes from `portmidi` in, the answer out (Case 1 milestone 4).
+
+### Risks and open questions
+Small data memorises; roles are guesses from the program numbers; a decoder-only model sees only the left context unless the
+target is placed after the context (done by the format above); drum and pitched channels need separate vocabularies or a flag.
+Open: how many files and which genre, a GPU or not, skytnt tokens or our own, a GRU or a transformer, and which of the tasks the
+author wants first.
+
 ---
 
 ## Priority and dependencies
@@ -658,6 +715,8 @@ features and distance, and the neutral patch-graph JSON of Case 7 (the model pro
    labsound doc page, and the neutral patch-graph JSON first.
 9. **Case 8** (sound to building blocks; step 1 built): needs Case 4's renderer and metric and Case 7's patch-graph JSON; stage 1
    (choose the synth) can start from the three synths that exist.
+10. **Case 9** (multi-channel MIDI: accompaniment, answers, inpainting; idea only): shares Case 1's tokeniser and training stack; starts
+   with the inventory of the author's MIDI files.
 
 Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;
 which instruments the transcription of Case 2 should cover first; which DAW/plugin chain the Case 3 advice

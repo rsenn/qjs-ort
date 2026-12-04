@@ -103,6 +103,11 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
       (rerun `node tools/graph-compare.mjs 100 2` when labsound is rebuilt, remaining differences are filter peaks 3 to 7%
       apart, cause not found); Chrome's resonant biquad blows up with audio-rate cutoff modulation (kept out by the grammar,
       a note for any later block with audio-rate parameter modulation).
+   **Use case 9 (one model for accompaniment, answers and inpainting on multi-channel MIDI)**: idea only, written up in
+   `doc/AM-DNN-CASES.md` (Case 9). First steps when taken up: an inventory script over the author's MIDI files (files, bars,
+   channels, programs, roles, polyphony, tempo), the tokeniser with channels and a lossless round trip (shared with use case 1),
+   the task sampler, then a small model on accompaniment. Read the Multi-Track Music Machine and Anticipatory Music Transformer
+   papers before fixing the format. Needs from the author: how many files, which genre, a GPU or not.
 6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here
