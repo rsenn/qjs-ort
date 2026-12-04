@@ -1418,3 +1418,25 @@
 	the synth, predict a graph, refine by search), risks and open questions.
 	* TODO.md: use case 8 next to use case 7 with its first steps.
 	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Build Case 8 step 1: the block grammar and its interpreters.
+
+	* nn/graph/blocks.js, nn/graph/graph.js: the catalogue of nine blocks,
+	the graph format with validation, a seeded random graph generator, the
+	integer token format and the bridge to the synth specs.
+	* nn/graph/webaudio.js: the Web Audio interpreter (labsound or the
+	browser), peak-normalised to -9 dBFS, setValueAtTime for every param.
+	* nn/graph/faust.js: the Faust emitter, written from the Web Audio
+	formulas, not compiled (no Faust compiler here).
+	* nn/graph/compare.js, tools/graph-compare.js, tools/graph-compare.mjs,
+	web/graph-render.html: random graphs on labsound and in Chrome with the
+	log-mel distance per graph.
+	* tests/graph-test.js: validation, generator, tokens, spec bridge,
+	60 renders, the shape of the Faust source.
+	* doc/models/graph-blocks.md, doc/AM-DNN-CASES.md (Case 8), TODO.md: the
+	results (labsound against Chrome 0.04 dB mean on 250 random graphs after
+	the qjs-sound fixes of the waveforms and the delay loop) and the open
+	items.
+	* PROMPTS.md.

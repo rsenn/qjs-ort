@@ -1,0 +1,12 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Graph render</title>
+<p>Page of tools/graph-compare.mjs: renders patch graphs with the browser's own audio engine.</p>
+<script type="module">
+import { randomItems, measure } from '/nn/graph/compare.js';
+
+window.renderRandom = (count, seed) => measure(randomItems(count, seed));
+window.renderItems = items => measure(items);
+window.ready = true;
+</script>

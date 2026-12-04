@@ -599,9 +599,12 @@ perceptually dead or non-monotonic, so check each axis by ear; parameter ambigui
 composites. Open: which backend first (sndobj or stk), the catalogue size, whether to use the Faust route of
 javascriptmusic for a richer node set, and how many human ratings the author will give per generation.
 
-## Case 8: sound to building blocks, a model that proposes the patch (idea, recorded 2026-12-04)
+## Case 8: sound to building blocks, a model that proposes the patch (grammar and interpreters built 2026-12-04)
 
-Idea only, nothing is built. Case 4 predicts the parameters of a patch that is fixed in advance; this case predicts the
+**Status 2026-12-04:** step 1 is built (block grammar, Web Audio and Faust emitters, seeded generator, token format), see
+[`models/graph-blocks.md`](models/graph-blocks.md). Stages 1 to 3 below are not built yet.
+
+Case 4 predicts the parameters of a patch that is fixed in advance; this case predicts the
 patch itself: given a waveform, which blocks are needed, how they are wired and how they are set. It reuses Case 4's renderer,
 features and distance, and the neutral patch-graph JSON of Case 7 (the model produces the same graph the GA of Case 7 breeds).
 
@@ -653,7 +656,7 @@ features and distance, and the neutral patch-graph JSON of Case 7 (the model pro
    Case 5).
 8. **Case 7** (composite instruments, GA + DNN control room; idea only): needs Case 4's renderer and metric, a
    labsound doc page, and the neutral patch-graph JSON first.
-9. **Case 8** (sound to building blocks; idea only): needs Case 4's renderer and metric and Case 7's patch-graph JSON; stage 1
+9. **Case 8** (sound to building blocks; step 1 built): needs Case 4's renderer and metric and Case 7's patch-graph JSON; stage 1
    (choose the synth) can start from the three synths that exist.
 
 Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;

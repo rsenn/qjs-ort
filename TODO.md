@@ -80,9 +80,15 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
    `doc/AM-DNN-CASES.md` (Case 7). First steps when taken up: a doc page for the labsound binding in
    `../qjs-sound/doc/native/` (none exists), the neutral patch-graph JSON and catalogue (sndobj backend first), then a
    parameter-only GA against the Case 4 log-mel metric.
-   **Use case 8 (sound to building blocks, a model that proposes the patch)**: idea only, written up in
-   `doc/AM-DNN-CASES.md` (Case 8). First steps when taken up: the block grammar and one interpreter with a WebAudio and a
-   Faust emitter (check them against each other), a dataset generator, then stage 1 (choose the synth) and stage 2 (graph decoder).
+   **Use case 8 (sound to building blocks, a model that proposes the patch)**: written up in `doc/AM-DNN-CASES.md` (Case 8),
+   step 1 (grammar, interpreters) built 2026-12-04, see `doc/models/graph-blocks.md`. Open:
+   - Labsound agrees with Chrome for the blocks (0.04 dB mean on 250 random graphs, after the qjs-sound fixes); rerun
+     `node tools/graph-compare.mjs 100 2` when labsound is rebuilt.
+   - Faust: no compiler here, the emitted source is unchecked. Get one (the wasm of `@psalomo/wasm-music-faust` that
+     `~/Sources/javascriptmusic` uses, or a faust install), compile the 200 random graphs and compare their audio with Web Audio.
+   - Dataset generator for random graphs (`tools/render-dataset.js` style, a graph mode on qjsm with labsound),
+     then stage 1 (choose the synth) and stage 2 (the graph decoder over the tokens of `graph.js`).
+   - Decide the block set for stage 2 (more blocks? a Karplus-Strong or modal block for plucked sounds, a noise colour).
 6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here

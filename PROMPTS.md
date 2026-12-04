@@ -88,3 +88,7 @@
 ## 2026-12-04 13:50 - roman
 
 > could we also train a model that is given a sound waveform, and from it, it would infer which building blocks are needed to synthesize that sound (either generic declarative dsp formulas, faust-dsp, or webaudio/stk/sndobj classes)
+
+## 2026-12-04 14:10 - roman
+
+> start on Case 8 step 1: the block grammar and interpreter
