@@ -1154,3 +1154,17 @@
 	with '../nn/ becoming '../share/qjs-ort/nn/ (inside INSTALL_LAB, as the
 	nn/ files are installed there). Tried with DESTDIR and --prefix, and
 	the installed script dumps out/synth-params.nnw with node.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Add the BeeThree organ as the second synth of the inverse synth model
+	(step 2): spec, renderer and a test.
+
+	* nn/synths/beethree.json: new. 19 parameters (operator gains, ratio
+	offsets in cents, feedback, the envelopes of operators 3 and 4,
+	vibrato) and a stab protocol (0.7 s, gate 0.15 s, MIDI 48 to 84).
+	* nn/synths/beethree.js: new. Renders with the stk BeeThree through
+	setRatio, setGain, setAdsr, setFeedback and keyOn.
+	* tests/beethree-test.js: new. Determinism, protocol length, the
+	default parameters against a plain BeeThree, release and cents.
+	* doc/models/inverse-synth.md (10.5), TODO.md.

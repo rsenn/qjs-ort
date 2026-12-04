@@ -345,6 +345,35 @@ off against `drive` and the model could not tell them apart. `bars[2..4]` and `b
 against the factor on drawbars 2 to 4); both stay, and the search around the model's guess settles it. The spec
 records the glassloom commit it was made against.
 
+### 10.5 The BeeThree spec (built 2026-12-04, step 2)
+
+`nn/synths/beethree.json`, renderer `nn/synths/beethree.js`, test `tests/beethree-test.js`. Stab protocol: 22.05 kHz,
+0.7 s with a gate of 0.15 s, MIDI 48 to 84; the mel input is 29 frames x 48.
+
+19 parameters, operators numbered 1 to 4 as in `BeeThree.cpp` (STK index 0 to 3):
+
+| Group | Parameters | Range | Instrument default |
+|---|---|---|---|
+| gains | `op1Gain` .. `op4Gain` | 0..1 | 0.758, 0.758, 1, 0.758 |
+| ratios | `op1Cents` .. `op4Cents`, offsets from 0.999, 1.997, 3.006, 6.009 | -40..40 cents | 0 |
+| feedback | `feedback` (`setFeedback`, the `twozero` gain) | 0..0.5 | 0.1 |
+| envelopes of operators 3 and 4 | `opNAttack` 0.002..0.1 s, `opNDecay` 0.001..0.5 s, `opNSustain` 0..1, `opNRelease` 0.005..0.3 s (log for the times) | | op3 0.005, 0.003, 1, 0.01; op4 0.005, 0.001, 0.4, 0.03 |
+| vibrato | `vibDepth` 0..0.3, `vibSpeed` 0.5..12 Hz | | 0, 6 |
+
+The envelopes of operators 1 and 2 stay at the instrument's values. `off` shares: the four gains 0.15, `feedback`
+0.3, `vibDepth` 0.5. The renderer sets ratios, gains and envelopes, then `keyOn()` (not `noteOn`, which overwrites the
+gains), ticks sample by sample and calls `keyOff()` at the gate.
+
+Checked: with the instrument's own values as parameters the render matches a plain `BeeThree.noteOn(f, 1)` render to
+1e-4 of its peak (`tests/beethree-test.js`); deterministic after other renders; a longer release changes the tail;
+cents change the sound. `render-dataset.js tools/render-dataset.js out 200 3 nn/synths/beethree.json` made 200
+examples in 16 s (0.08 s each, so about 70 minutes for 50 000 on one core), none silent.
+
+Needs `setAdsr` and `setFeedback`, which the installed `stk.so` does not have yet (qjs-sound is not committed or
+installed): run with `QUICKJS_MODULE_PATH="$HOME/Sources/quickjs/qjs-sound/build/x86_64-linux-gnu;/usr/local/lib/x86_64-linux-gnu/quickjs;/usr/local/lib/quickjs"`
+and qjs-modules' own `build/x86_64-linux-gnu/qjsm` while the installed qjsm is broken. The raw waves come from
+`STK_RAWWAVES` or the qjs-sound checkout.
+
 Training waits for the user.
 
 Order: (1) generalise spec and renderer loading and the stab protocol, with `stkpatch` as the regression check;

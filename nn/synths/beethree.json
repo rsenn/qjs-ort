@@ -1,0 +1,42 @@
+{
+  "name": "beethree",
+  "description": "STK BeeThree, a four-operator FM organ (TX81Z algorithm 8): operator gains, ratio offsets in cents, operator 4 feedback, the envelopes of operators 3 and 4, vibrato. Operators are numbered 1 to 4 as in BeeThree.cpp (STK index 0 to 3). Defaults of the instrument: gains 0.758 0.758 1 0.758, ratios 0.999 1.997 3.006 6.009, feedback 0.1, envelopes of operators 1 to 3 attack 0.005 decay 0.003 sustain 1 release 0.01, operator 4 attack 0.005 decay 0.001 sustain 0.4 release 0.03; the cents are offsets from those ratios.",
+  "renderer": "beethree.js",
+  "off": {
+    "op1Gain": 0.15,
+    "op2Gain": 0.15,
+    "op3Gain": 0.15,
+    "op4Gain": 0.15,
+    "feedback": 0.3,
+    "vibDepth": 0.5
+  },
+  "sampleRate": 22050,
+  "protocol": {
+    "duration": 0.7,
+    "gate": 0.15,
+    "velocity": 1.0,
+    "midiMin": 48,
+    "midiMax": 84
+  },
+  "params": [
+    {"name": "op1Gain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op2Gain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op3Gain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op4Gain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op1Cents", "type": "float", "min": -40, "max": 40, "scale": "linear", "unit": "cents"},
+    {"name": "op2Cents", "type": "float", "min": -40, "max": 40, "scale": "linear", "unit": "cents"},
+    {"name": "op3Cents", "type": "float", "min": -40, "max": 40, "scale": "linear", "unit": "cents"},
+    {"name": "op4Cents", "type": "float", "min": -40, "max": 40, "scale": "linear", "unit": "cents"},
+    {"name": "feedback", "type": "float", "min": 0, "max": 0.5, "scale": "linear"},
+    {"name": "op3Attack", "type": "float", "min": 0.002, "max": 0.1, "scale": "log", "unit": "s"},
+    {"name": "op3Decay", "type": "float", "min": 0.001, "max": 0.5, "scale": "log", "unit": "s"},
+    {"name": "op3Sustain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op3Release", "type": "float", "min": 0.005, "max": 0.3, "scale": "log", "unit": "s"},
+    {"name": "op4Attack", "type": "float", "min": 0.002, "max": 0.1, "scale": "log", "unit": "s"},
+    {"name": "op4Decay", "type": "float", "min": 0.001, "max": 0.5, "scale": "log", "unit": "s"},
+    {"name": "op4Sustain", "type": "float", "min": 0, "max": 1, "scale": "linear"},
+    {"name": "op4Release", "type": "float", "min": 0.005, "max": 0.3, "scale": "log", "unit": "s"},
+    {"name": "vibDepth", "type": "float", "min": 0, "max": 0.3, "scale": "linear"},
+    {"name": "vibSpeed", "type": "float", "min": 0.5, "max": 12, "scale": "log", "unit": "Hz"}
+  ]
+}
