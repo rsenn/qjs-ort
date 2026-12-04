@@ -59,20 +59,27 @@ function yinFrame(x, from, n, sr, fMin, fMax, threshold) {
  * @param {Float32Array} x  mono samples
  * @param {number} sr  sample rate
  * @param {{seconds?: number, fMin?: number, fMax?: number, threshold?: number}} [o]
+ *   threshold: how deep the dip must be (0.1: a strong second harmonic, as in a low organ note, does not pull the
+ *   result an octave up at 0.15); when no frame passes it the search is repeated once at 0.2
  * @returns {number}  MIDI note (not rounded), -1 when no frame had a clear pitch */
-export function estimateMidi(x, sr, { seconds = 0.5, fMin = 50, fMax = 2000, threshold = 0.15 } = {}) {
+export function estimateMidi(x, sr, { seconds = 0.5, fMin = 50, fMax = 2000, threshold = 0.1 } = {}) {
   const n = 2048, hop = 1024, end = Math.min(x.length - n, Math.round(seconds * sr));
-  const found = [];
 
-  for(let o = 0; o <= end; o += hop) {
-    const f = yinFrame(x, o, n, sr, fMin, fMax, threshold);
+  for(const thr of [threshold, 0.2]) {
+    const found = [];
 
-    if(f > 0) found.push(mtom(f));
+    for(let o = 0; o <= end; o += hop) {
+      const f = yinFrame(x, o, n, sr, fMin, fMax, thr);
+
+      if(f > 0) found.push(mtom(f));
+    }
+
+    if(found.length) {
+      found.sort((a, b) => a - b);
+
+      return found[found.length >> 1];
+    }
   }
 
-  if(!found.length) return -1;
-
-  found.sort((a, b) => a - b);
-
-  return found[found.length >> 1];
+  return -1;
 }

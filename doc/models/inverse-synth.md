@@ -488,3 +488,12 @@ checksum 321.3032, the same as qjsm, repeats exactly. glassloom organ (seed 5, M
 1019.8 on labsound (a third less), peak 0.46, repeats to 5.8e-7 (labsound repeats exactly). So an organ model trained on
 labsound renders would see different audio in the page: train on one of the two (open question in `TODO.md`).
 
+A recording in the page (2026-12-04): the 7 local Roland clips of 10.7 went through `noteFromFile` (decode, resample, cut at
+the first sound, peak -9 dBFS, `estimateMidi`) in headless Chrome, then the model's guess (no search) and `preset()`. The
+pitch of all 7 is within 0.06 semitones of the known note (40, 47, 52, 55, 66, 69, 71). With the YIN threshold at 0.15 the
+low organ note E2 (MIDI 40, 82 Hz, a strong second harmonic) came out an octave high (51.99); the default is now 0.1, with
+one retry at 0.2 when no frame passes (`nn/pitch.js`). The model's guess for these sounds is 5.9 to 26.5 dB away: the
+subtractive STK patch cannot make a Roland organ or vibraphone, which is what the organ and BeeThree models are for. The
+clips stay local (never a fixture); `tests/pitch-test.js` has a synthetic low note with a strong second harmonic, which
+also passed with the old threshold, so it does not reproduce the clip failure.
+

@@ -143,14 +143,14 @@ Facts verified against this tree, so you do not have to rediscover them:
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
 
 - **Inverse synth browser page, step 5 (IN PROGRESS 2026-12-04)**, details in `doc/models/inverse-synth.md` 10.9:
-  1. The search in the page works (same candidate spread as native, `doc/models/inverse-synth.md` 10.9). The wasm heap
+  1. (A real recording in the page, pitch and preset: done 2026-12-04, see 10.9. Still untried: the file input and the Save
+     button in a real browser window by hand.) The search in the page works (same candidate spread as native, `doc/models/inverse-synth.md` 10.9). The wasm heap
      (64 MB, fixed) fills after 197 to 338 renders; the page has a budget of 120 renders (`RENDER_LIMIT` in
      `web/inverse-synth.js`); raise it once qjs-sound allows memory growth (qjs-sound-2 told 2026-12-04). To compare on equal targets, feed the native
      render's samples to the page.
-  2. Drop a real file: a recording in, a preset out; check the pitch estimate on the MI2 clips (local only, not a fixture).
-  3. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (checksum 666.6 against 1019.8),
+  2. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (checksum 666.6 against 1019.8),
      so train the organ model on one of them or compare both first.
-  4. Done 2026-12-04: qjs-sound-2 was told the wasm findings (fixed heap, `tick(frames)`, `.buffer` views).
+  3. Done 2026-12-04: qjs-sound-2 was told the wasm findings (fixed heap, `tick(frames)`, `.buffer` views).
 - Later: a refine step in a worker so the page does not block; a `StkFrames`-free wasm path if qjs-sound fixes the slowdown;
   record the glassloom commit again when the organ voice changes.
 

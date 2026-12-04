@@ -1302,3 +1302,14 @@
 	(321.3032); the glassloom organ in Chrome is a third quieter than on
 	labsound and repeats to 5.8e-7.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Check the browser page on real recordings and fix an octave error.
+
+	* nn/pitch.js (estimateMidi): threshold 0.1 by default, one retry at
+	0.2 when no frame passes. At 0.15 the low organ note E2 of the local
+	Roland clips was found an octave high; now all 7 clips are within 0.06
+	semitones.
+	* tests/pitch-test.js: a low note with a strong second harmonic.
+	* doc/models/inverse-synth.md (10.9), TODO.md.
+

@@ -26,6 +26,16 @@ for(const m of [47, 66]) {
   ok(`saw ${m}`, Math.abs(got - m) < 0.2, `${got.toFixed(2)}`);
 }
 
+/* a low organ note: the second harmonic is stronger than the fundamental, which pulled the result an octave up */
+const organ = Float32Array.from({ length: Math.round(0.7 * sr) }, (_, i) => {
+  const ph = (mtof(40) * i) / sr;
+
+  return 0.5 * Math.sin(2 * Math.PI * ph) + 1.0 * Math.sin(4 * Math.PI * ph) + 0.4 * Math.sin(6 * Math.PI * ph);
+});
+const og = estimateMidi(organ, sr);
+
+ok('strong second harmonic stays at the fundamental', Math.abs(og - 40) < 0.2, `${og.toFixed(2)}`);
+
 ok('silence has no pitch', estimateMidi(new Float32Array(sr), sr) == -1);
 
 let seed = 7;
