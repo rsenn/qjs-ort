@@ -1360,3 +1360,15 @@
 	shell, so /proc/self/exe there is sh), equals the one of the test.
 	* doc/models/inverse-synth.md (6, 8), TODO.md.
 
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record all pending tasks of the inverse synth.
+
+	* TODO.md: one numbered list (organ engine, training, browser page,
+	Case 4 model quality, later items); the old browser-page list is
+	replaced by it.
+	* doc/models/inverse-synth.md (8, 10.11): section 8 points at the list;
+	10.11 answers whether labsound is WebAudio compatible (the API yes, the
+	output no, the cause not found) and makes the diagnosis the first task.
+	* PROMPTS.md.
+

@@ -208,10 +208,17 @@ patch can get close to a plucked cello, and the weak part is the model's guess o
 
 ## 8. Open work
 
-- A listening check (A/B) of 20 held-out synthetic targets and the cello matches; an out-of-domain check with a target
-  from a different patch family. (The determinism test of `stkpatch` is done: `tests/stkpatch-determinism-test.js`, 2026-12-04.)
-- Augmentation and a wider training range; more data (100k to 500k examples) if the model is data-limited.
-- A multi-resolution STFT/MFCC distance; the nearest-neighbour baseline over all examples.
+The numbered list with all pending tasks is in `TODO.md` (Inverse synth, pending tasks). In short:
+
+- **Organ engine**: why labsound differs from Chrome (10.11), then a Chrome engine for `tools/eval-synth.js` and
+  `tools/match-synth.js`, or fix labsound.
+- **Training** of the glassloom-organ model (Chrome dataset) and the BeeThree model (qjsm dataset), when the user says so;
+  eval, match and the page with those models.
+- **Browser page**: the file input and the Save button by hand; native and browser searches on equal targets.
+- **Case 4 model quality**: a listening check (A/B) of 20 held-out synthetic targets and the cello matches; an
+  out-of-domain check with a target from a different patch family; augmentation and a wider training range; more data
+  (100k to 500k examples) if the model is data-limited; a multi-resolution STFT/MFCC distance; the nearest-neighbour baseline
+  over all examples. (The determinism test of `stkpatch` is done: `tests/stkpatch-determinism-test.js`, 2026-12-04.)
 - `--refine` on the playground server (Match runs the model's guess only).
 - A second synth or effect, then effect chains; Case 7 of the use-case document (a GA-bred instrument controlled
   through a DNN) builds on this.
@@ -541,4 +548,15 @@ the dropped `Echo` and `JCRev` are freed, `tick(frames)` sees what JS wrote and 
 400 STK patches rendered in wasm without the budget (80 s, 0.2 s each; the old build died at about 300), and a search of
 400 renders in the page runs uncapped: 3.146 to 2.180 dB (it was 2.880 dB when capped at 120). The page budget is a guard
 now, 1000 renders. The renderer still ticks one sample per call (works on both builds); `StkFrames` could be used again.
+
+### 10.11 Is labsound not WebAudio compatible? (question of the user, 2026-12-04)
+
+Labsound implements the WebAudio API, so the code of the organ (`keys.js`) runs on both engines unchanged. The output is
+not the same: for one patch the log-mel distance between labsound and Chrome is 44.5 dB (10.9), labsound has about 26 dB
+more energy in most bins during the note and keeps a residual of about -23 dB after it, where Chrome is silent. The cause is
+not found. A guess, not tested: labsound's oscillators or waveshaper are not band-limited. A gap this size looks more like a
+bug than a legitimate difference, so the first pending task is to render the parts of the voice one at a time in both
+engines (oscillator types and `PeriodicWave`, the waveshaper, the filters, the gain chain, the tail) and compare their
+spectra. If the cause is a labsound bug, it is fixed in qjs-sound (the command line then renders the organ on labsound again
+and the Chrome dataset tool stays an option); if not, the tools get a Chrome engine (10.10).
 

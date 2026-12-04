@@ -76,3 +76,7 @@
 
 > do  Case 4: determinism test
 
+## 2026-12-04 10:10 - roman
+
+> record all pending tasks, update TODO.md and doc/
+

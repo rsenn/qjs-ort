@@ -52,7 +52,7 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
 - **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
   and in the browser, IN PLANNING: plan and order in `doc/models/inverse-synth.md` section 10. Order: BeeThree first, then the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
-  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) is started, see below; the two models follow once the user says to train. Waiting on qjs-sound-2 (BeeThree in the wasm build, offline labsound limits).
+  async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) works, the pending tasks are listed below; the two models follow once the user says to train.
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -142,17 +142,39 @@ Facts verified against this tree, so you do not have to rediscover them:
   repository wiring (`ORT:OFF` in `add_quickjs_modules_subdirs()`, `.gitmodules`) is done but uncommitted there.
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
 
-- **Inverse synth browser page, step 5 (IN PROGRESS 2026-12-04)**, details in `doc/models/inverse-synth.md` 10.9:
-  1. (A real recording in the page, pitch and preset: done 2026-12-04, see 10.9. Still untried: the file input and the Save
-     button in a real browser window by hand.) The search in the page works (same candidate spread as native, `doc/models/inverse-synth.md` 10.9). The wasm heap
-     problem is fixed in the 2026-12-04 08:48 build of qjs-sound (not committed there yet; rebuild em-sound.js to get it): the
-     page budget (`RENDER_LIMIT` in `web/inverse-synth.js`) is 1000 now. To compare on equal targets, feed the native
-     render's samples to the page.
-  2. Organ engine decided 2026-12-04: Chrome renders (option a), `tools/render-dataset-browser.mjs` is built (10.10). Left:
-     `tools/eval-synth.js` and `tools/match-synth.js` still render the organ with labsound; give them a Chrome engine (or
-     match the organ only in the page); the organ model is trained on a Chrome dataset once the user says so.
-- Later: a refine step in a worker so the page does not block; `stkpatch.js` could use `StkFrames` blocks again (qjs-sound fixed the slowdown; per-sample ticking works on both builds, so only if it is worth the change);
-  record the glassloom commit again when the organ voice changes.
+- **Inverse synth, pending tasks (recorded 2026-12-04; details in `doc/models/inverse-synth.md` 8, 10.9 to 10.11)**
+
+  Organ engine (decided 2026-12-04: the dataset comes from Chrome, `tools/render-dataset-browser.mjs`, 10.10):
+  1. Find out why labsound differs from Chrome for the organ (44.5 dB mean log-mel, against 10.1 dB between two patches).
+     Labsound implements the WebAudio API, so the cause may be a labsound bug (`doc/models/inverse-synth.md` 10.11). Render the
+     building blocks of `keys.js` one at a time in both engines and compare spectra: oscillator types and `PeriodicWave`,
+     the waveshaper (drive), the filters, the gain chain, the residual after the note. If it is a bug: fix it in qjs-sound
+     (option b) and the command line can use labsound again; otherwise item 2.
+  2. `tools/eval-synth.js` and `tools/match-synth.js` render the organ with labsound: give them a Chrome engine
+     (`web/chrome-cdp.mjs`, `web/render-dataset.html`), or match the organ only in the page.
+  3. Training (only when the user says so): the glassloom-organ model on a Chrome dataset (50 000 examples take about
+     25 minutes), the BeeThree model on a `tools/render-dataset.js` dataset on qjsm. Then eval, match, and the page with the
+     organ model (`web/inverse-synth.json` lists no organ model yet).
+
+  Browser page (`web/inverse-synth.html`):
+  4. Try the file input and the Save button by hand in a real browser window (only the functions were called in headless Chrome).
+  5. Compare native and browser searches on equal targets: feed the native render's samples to the page.
+  6. The page is not committed to a place yet: `web/` pages and the playground (`doc/playground.md`) could link to it.
+
+  Case 4 model quality (`doc/models/inverse-synth.md` 8):
+  7. A listening check (A/B) of 20 held-out synthetic targets and the cello matches; an out-of-domain check with a target from
+     a different patch family.
+  8. Augmentation and a wider training range; more data (100k to 500k examples) if the model is data-limited.
+  9. A multi-resolution STFT/MFCC distance; the nearest-neighbour baseline over all examples.
+  10. `--refine` on the playground server (Match runs the model's guess only).
+  11. A second synth or effect, then effect chains; Case 7 of `doc/AM-DNN-CASES.md` builds on this.
+
+  Later, small:
+  - A refine step in a worker so the page does not block.
+  - `stkpatch.js` could use `StkFrames` blocks again (qjs-sound fixed the slowdown, per-sample ticking works on both builds).
+  - Record the glassloom commit in `nn/synths/glassloom-organ.json` again when the organ voice changes (now ea0bbea).
+  - Not committed in other repos, rebuild to get them: qjs-sound `FmX` setters, the wasm heap and `StkFrames` fixes
+    (qjs-sound-2, js-engines `qjs-api-wrap`).
 
 ## Browser: `onnxruntime-web` + pure JS shim (decided 2026-12-03)
 
