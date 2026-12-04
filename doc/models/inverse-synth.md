@@ -467,3 +467,18 @@ State (2026-12-04, later): `stkpatch.js` ticks every sample per call. Native out
 1361.9430, `tests/stkpatch-test.js` passes). In the browser a render takes 0.25 to 0.7 s (15 to 45 s before). The page
 self-test (`node web/inverse-synth-browser-test.mjs 24`) passes: model load, a random patch, predict, search; distance
 3.15 dB, which equals the guess because 24 renders are less than one search generation.
+
+Item 2, the search in the page (2026-12-04): same patch (seed 5, MIDI 74), native pure-JS model against the page on
+onnxruntime-web. Native: 30 renders 4.276 to 3.914 dB, 200 renders to 2.736 dB (288 s on a loaded machine). Page: guess
+3.146 dB, no candidate beat it in 27 or 100 renders; the candidate distances are spread as natively (3.7 to 17.7 dB), so
+the search is not broken: the page's target is its own render, whose noise differs from the native one (another libc), so
+the model's guess differs (3.146 against 4.276). A 200-render search on the page aborts with `Aborted(OOM)`: the wasm heap
+is fixed at 64 MB and fills after about 338 renders (about 190 KB per render; qjsm stays flat at 14.8 MB RSS over 300
+renders). qjs-sound-2 was told (2026-12-04). Until the heap grows, a search in the page is limited to about 250 renders.
+
+The page counts every render against one budget of 120 (`rendersLeft()` in `web/inverse-synth.js`), shared by all synths,
+caps a search to what is left and says so in the status line; at zero it asks to reload. The first heap failure moved
+between runs (render 293, then 197; 338 for random patches), so the limit keeps a wide margin. A search asked for 400
+renders is capped and ends cleanly: guess 3.146 to 2.880 dB (twice, same result). The search swallows a failing render as a
+bad score (1e3), so without the budget a dead heap looked like "no improvement".
+

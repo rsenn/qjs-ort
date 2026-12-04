@@ -143,17 +143,16 @@ Facts verified against this tree, so you do not have to rediscover them:
 - Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
 
 - **Inverse synth browser page, step 5 (IN PROGRESS 2026-12-04)**, details in `doc/models/inverse-synth.md` 10.9:
-  1. Done 2026-12-04: the final `stkpatch.js` is native-identical and the self-test passes in headless Chrome.
-     The dataset (12 examples, seed 3) is identical to the one from the committed renderer: features, labels and midi.
-  2. Run the self-test with a real search (`node web/inverse-synth-browser-test.mjs 200`) and compare the distance with
-     `tools/match-synth.js` on the same patch.
-  3. Test `?selftest&synth=beethree` and `synth=glassloom-organ` (they have no model yet, so the self-test needs a model
+  1. The search in the page works (same candidate spread as native, `doc/models/inverse-synth.md` 10.9). The wasm heap
+     (64 MB, fixed) fills after 197 to 338 renders; the page has a budget of 120 renders (`RENDER_LIMIT` in
+     `web/inverse-synth.js`); raise it once qjs-sound allows memory growth (qjs-sound-2 told 2026-12-04). To compare on equal targets, feed the native
+     render's samples to the page.
+  2. Test `?selftest&synth=beethree` and `synth=glassloom-organ` (they have no model yet, so the self-test needs a model
      entry or a spec-only variant that renders and checks the checksum).
-  4. Drop a real file: a recording in, a preset out; check the pitch estimate on the MI2 clips (local only, not a fixture).
-  5. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (peak 1.197 against 1.932), so
+  3. Drop a real file: a recording in, a preset out; check the pitch estimate on the MI2 clips (local only, not a fixture).
+  4. Decide the organ question: the browser's `OfflineAudioContext` differs from labsound (peak 1.197 against 1.932), so
      train the organ model on one of them or compare both first.
-  6. Tell qjs-sound-2 about the wasm findings (`tick(frames)` reads zeros with the copy off, `.buffer` views slow every call).
-  7. Not committed: `nn/synths/stkpatch.js`, `web/stk-wasm.mjs`, the records of 2026-12-04.
+  5. Done 2026-12-04: qjs-sound-2 was told the wasm findings (fixed heap, `tick(frames)`, `.buffer` views).
 - Later: a refine step in a worker so the page does not block; a `StkFrames`-free wasm path if qjs-sound fixes the slowdown;
   record the glassloom commit again when the organ voice changes.
 

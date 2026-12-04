@@ -59,3 +59,11 @@
 
 > record the current progress (ChangeLog and doc/)  and remaining tasks in TODO.md
 
+
+## 2026-12-04 08:00 - roman
+
+> continue with step 1 of the browser page
+
+## 2026-12-04 08:10 - roman
+
+> yes, run the self-test with 200

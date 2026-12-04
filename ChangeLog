@@ -1259,3 +1259,35 @@
 	* TODO.md: the open steps of the page.
 	* PROMPTS.md.
 
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Checked that the final stkpatch renderer is native-identical.
+
+	* TODO.md: step 1 of the browser page is done and deleted, the
+	steps are renumbered. Re-checked with seed 7: 12 examples from
+	`tools/render-dataset.js` with the committed renderer (HEAD) and the
+	working-tree one have byte-identical features, labels and midi (only
+	the header differs, it holds the renderer path).
+	* PROMPTS.md.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Record the search check of the browser page.
+
+	* doc/models/inverse-synth.md (10.9), TODO.md: native and page searches
+	on the same patch behave alike; the wasm heap (64 MB, fixed) runs out
+	after about 338 renders, reported to qjs-sound-2.
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Give the browser page a render budget, because the wasm heap runs out.
+
+	* web/inverse-synth.js (counted, rendersLeft, selftest): every render
+	counts against a budget of 120; a failing render is logged with its
+	number. The search turns a failing render into a bad score, so a dead
+	heap looked like no improvement.
+	* web/inverse-synth.html: a search is capped to the renders left and the
+	status line says so; the random patch button asks to reload at zero.
+	* doc/models/inverse-synth.md (10.9), TODO.md.
+

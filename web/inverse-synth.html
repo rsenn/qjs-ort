@@ -93,7 +93,11 @@ $('match').onclick = async () => {
 
     status(`note ${Math.round(note.midi)}, searching`);
 
-    const r = await page.matchNoteAsync(m.model, note.samples, note.midi, { refine: +$('refine').value, onGeneration: g => status(`note ${Math.round(note.midi)}: ${g.evals} renders, ${g.best.toFixed(2)} dB`) });
+    const want = +$('refine').value, refine = Math.max(0, Math.min(want, page.rendersLeft() - 3));
+
+    if(refine < want) status(`only ${refine} renders left in this page (a limit of the wasm build): reload for more`);
+
+    const r = await page.matchNoteAsync(m.model, note.samples, note.midi, { refine, render: m.render, onGeneration: g => status(`note ${Math.round(note.midi)}: ${g.evals} renders, ${g.best.toFixed(2)} dB`) });
 
     status(`distance ${r.distance.toFixed(2)} dB (the model's guess: ${r.guess.toFixed(2)} dB)`);
     show(r, note.midi);
@@ -104,6 +108,8 @@ $('match').onclick = async () => {
 };
 
 $('random').onclick = async () => {
+  if(page.rendersLeft() < 1) return status('no renders left in this page (a limit of the wasm build): reload');
+
   const t = await page.randomPatch(m, 1 + Math.floor(Math.random() * 1e6));
 
   status(`random patch, note ${t.midi}`);

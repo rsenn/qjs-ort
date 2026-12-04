@@ -18,6 +18,29 @@ import { denormalize, sampleLabels, rng } from '../nn/synths/params.js';
 
 export { matchNoteAsync };
 
+/*
+ * The wasm build of qjs-sound has a fixed 64 MB heap and does not give back what a render allocates: a page runs out
+ * after 197 to 338 renders (about 190 KB each, 2026-12-04; search candidates are the heavy ones), and a search would then score every candidate as bad and
+ * return its start without a word. So every render of the page counts against one budget, shared by all synths.
+ */
+const RENDER_LIMIT = 120;
+let rendersUsed = 0;
+
+export const rendersLeft = () => RENDER_LIMIT - rendersUsed;
+
+const counted = render => async (...a) => {
+  if(rendersUsed >= RENDER_LIMIT) throw new Error('render budget used up: reload the page');
+
+  rendersUsed++;
+
+  try {
+    return await render(...a);
+  } catch(e) {
+    console.log(`render ${rendersUsed} failed: ${String(e.message).slice(0, 60)}`);
+    throw e;
+  }
+};
+
 const json = async url => {
   const r = await fetch(url);
 
@@ -31,14 +54,14 @@ export async function loadModel(entry) {
   const [meta, bytes] = await Promise.all([json(entry.meta), fetch(entry.onnx).then(r => r.arrayBuffer())]);
   const model = await SynthParamsOrt.load(new Uint8Array(bytes), meta);
 
-  return { model, spec: meta.spec, render: await loadRenderer(meta.spec) };
+  return { model, spec: meta.spec, render: counted(await loadRenderer(meta.spec)) };
 }
 
 /* the spec of a list entry without a model, to audition the synth */
 export async function loadSpec(entry) {
   const spec = await json(entry.spec);
 
-  return { model: null, spec, render: await loadRenderer(spec) };
+  return { model: null, spec, render: counted(await loadRenderer(spec)) };
 }
 
 /* a random patch of the spec, rendered; seed picks it */
@@ -109,7 +132,7 @@ export function play(samples, sr) {
 export async function selftest(m, { refine = 24, seed = 5 } = {}) {
   const t = await randomPatch(m, seed);
   const checksum = t.audio.reduce((s, x) => s + Math.abs(x), 0);
-  const r = await matchNoteAsync(m.model, t.audio, t.midi, { refine });
+  const r = await matchNoteAsync(m.model, t.audio, t.midi, { refine: Math.min(refine, rendersLeft() - 2), render: m.render });
 
   return { synth: m.spec.name, midi: t.midi, samples: t.audio.length, checksum, guess: r.guess, distance: r.distance };
 }
