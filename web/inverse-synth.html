@@ -73,6 +73,10 @@ cfg = await (await fetch('./inverse-synth.json')).json();
 
 for(const e of [...cfg.models, ...cfg.specs]) $('synth').add(new Option(e.label, e.name));
 
+const want = new URLSearchParams(location.search).get('synth');
+
+if(want) $('synth').value = want;
+
 $('synth').onchange = select;
 
 $('match').onclick = async () => {
