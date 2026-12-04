@@ -80,3 +80,7 @@
 
 > record all pending tasks, update TODO.md and doc/
 
+
+## 2026-12-04 13:08 - roman
+
+> some synths (organ you told me?) don't give the same output in labsound/qjsm and browser/webaudio.... please coordinate with the 'glassloom' and 'qjs-sound' sessions to fix this

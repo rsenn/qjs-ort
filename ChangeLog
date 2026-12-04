@@ -1372,3 +1372,16 @@
 	output no, the cause not found) and makes the diagnosis the first task.
 	* PROMPTS.md.
 
+
+2026-12-04  Roman Senn  <roman.l.senn@gmail.com>
+
+	Find why labsound renders the glassloom organ differently from Chrome.
+
+	* tools/engine-blocks-core.js, tools/engine-blocks.js,
+	tools/engine-blocks.mjs, web/engine-blocks.html: the building blocks of
+	the organ rendered one at a time and measured (peak, head and tail
+	level, band energies, harmonics) on labsound and in headless Chrome.
+	* doc/models/inverse-synth.md (10.11), TODO.md: the cause is labsound's
+	WaveShaper with oversample '2x' (aliasing above 3 kHz, a tone after
+	silence); reported to the qjs-sound and glassloom sessions.
+	* PROMPTS.md.

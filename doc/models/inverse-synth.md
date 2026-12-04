@@ -560,3 +560,13 @@ engines (oscillator types and `PeriodicWave`, the waveshaper, the filters, the g
 spectra. If the cause is a labsound bug, it is fixed in qjs-sound (the command line then renders the organ on labsound again
 and the Chrome dataset tool stays an option); if not, the tools get a Chrome engine (10.10).
 
+
+Result (2026-12-04, `node tools/engine-blocks.mjs`: nine blocks of the voice, each on labsound and in Chrome, 440 Hz at
+22050 Hz): oscillator, `setTargetAtTime` envelope, band-pass, low-pass, detune vibrato and `stop()` agree within 1 to 2 dB.
+The WaveShaper with `oversample = '2x'` does not: 3 to 6 kHz at -28.6 dB re the fundamental against -63 dB in Chrome, 6 to
+11 kHz -26.5 against -123 dB, peak 1.21 against 1.03; with `'none'` labsound agrees with Chrome. Fed silence the 2x shaper
+outputs a tone (peak 0.21, -30 dB tail, Chrome -128 dB), which is the residual after the note. The whole chain (envelope,
+band-pass, gain, shaper 2x, low-pass) has a tail of -32.8 dB against -128 dB. So the cause is a labsound bug in the 2x
+oversampling, not the voice. Also seen, not isolated: a gain with `setValueAtTime(0.5, 0)` and `setTargetAtTime(0, 0, 0.025)`
+peaks at 0.8775 on labsound against 0.488 in Chrome. Reported to qjs-sound (fix in the bundled labsound) and glassloom
+(keys.js stays as it is). After a fix: rerun `engine-blocks.mjs` and the 30-patch measurement of 10.9.

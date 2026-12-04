@@ -145,7 +145,8 @@ Facts verified against this tree, so you do not have to rediscover them:
 - **Inverse synth, pending tasks (recorded 2026-12-04; details in `doc/models/inverse-synth.md` 8, 10.9 to 10.11)**
 
   Organ engine (decided 2026-12-04: the dataset comes from Chrome, `tools/render-dataset-browser.mjs`, 10.10):
-  1. Find out why labsound differs from Chrome for the organ (44.5 dB mean log-mel, against 10.1 dB between two patches).
+  1. (in progress: cause found 2026-12-04, labsound WaveShaper oversample '2x', see 10.11; qjs-sound was told, waiting for a fixed
+     build, then rerun `node tools/engine-blocks.mjs` and the 30-patch log-mel measurement) Find out why labsound differs from Chrome for the organ (44.5 dB mean log-mel, against 10.1 dB between two patches).
      Labsound implements the WebAudio API, so the cause may be a labsound bug (`doc/models/inverse-synth.md` 10.11). Render the
      building blocks of `keys.js` one at a time in both engines and compare spectra: oscillator types and `PeriodicWave`,
      the waveshaper (drive), the filters, the gain chain, the residual after the note. If it is a bug: fix it in qjs-sound

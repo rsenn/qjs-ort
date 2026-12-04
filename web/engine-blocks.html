@@ -1,0 +1,11 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<title>Engine blocks</title>
+<p>Page of tools/engine-blocks.mjs: the building blocks of the glassloom organ on the browser's OfflineAudioContext.</p>
+<script type="module">
+import { runBlocks } from '/tools/engine-blocks-core.js';
+
+window.runBlocks = () => runBlocks(OfflineAudioContext);
+window.ready = true;
+</script>
