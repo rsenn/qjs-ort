@@ -5,6 +5,7 @@
 import * as std from 'std';
 import * as os from 'os';
 import { saveWav } from '../audio.js';
+import * as smf from '../smf.js';
 
 /* results go to out/demo/ of the current directory (the demo runner starts in the project root, or where you started
  * an installed shell), never into the install prefix */
@@ -45,35 +46,16 @@ export function options(defaults) {
  * @param {number} bpm */
 export function writeMidi(file, notes, bpm = 120) {
   const tick = s => Math.round((s * bpm * 480) / 60);
+  const us = Math.round(60000000 / bpm);
   const ev = [];
 
   for(const n of notes) {
-    ev.push([tick(n.start), 1, n.pitch, n.vel || 90]);
-    ev.push([tick(n.end), 0, n.pitch, 0]);
+    ev.push({ tick: tick(n.start), bytes: [0x90, n.pitch, n.vel || 90] });
+    ev.push({ tick: tick(n.end), bytes: [0x80, n.pitch, 0] });
   }
 
-  ev.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-
-  const t = [0x00, 0xff, 0x51, 0x03];
-  const us = Math.round(60000000 / bpm);
-  let last = 0;
-
-  t.push((us >> 16) & 255, (us >> 8) & 255, us & 255);
-
-  for(const [at, on, p, v] of ev) {
-    let d = at - last;
-    const vl = [d & 127];
-
-    last = at;
-    while((d >>= 7)) vl.unshift((d & 127) | 128);
-    t.push(...vl, on ? 0x90 : 0x80, p, v);
-  }
-
-  t.push(0, 0xff, 0x2f, 0);
-
-  const head = [0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, 1, 0xe0];
-  const len = t.length;
-  const bytes = Uint8Array.from([...head, 0x4d, 0x54, 0x72, 0x6b, len >>> 24, (len >> 16) & 255, (len >> 8) & 255, len & 255, ...t]);
+  const events = [{ tick: 0, meta: 0x51, data: Uint8Array.of((us >> 16) & 255, (us >> 8) & 255, us & 255) }, ...smf.sortEvents(ev)];
+  const bytes = smf.write({ format: 0, ppq: 480, tracks: [{ end: 0, events }] });
   const f = std.open(file, 'wb');
 
   f.write(bytes.buffer, 0, bytes.length);

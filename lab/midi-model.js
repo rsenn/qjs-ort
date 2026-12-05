@@ -20,6 +20,7 @@ import fs from 'fs';
 import process from 'process';
 import path from 'path';
 import { execSync } from 'child_process';
+import * as smf from './smf.js';
 import { Session, Tensor } from 'ort';
 import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from 'sndfile';
 
@@ -193,45 +194,24 @@ export function detokenize(rows) {
 
 /* ---- standard MIDI file ---- */
 
-const varlen = n => {
-  const b = [n & 127];
-
-  while((n >>= 7)) b.unshift((n & 127) | 128);
-
-  return b;
-};
-
 /* Write a score as a format 0 file.
  * @param {string} file
  * @param {{ticks: number, events: object[]}} score */
 export function writeMidi(file, score) {
-  const ev = [];
+  const events = [];
 
   for(const e of score.events) {
     if(e.name == 'note') {
-      ev.push({ t: e.t, o: 2, d: [0x90 | e.channel, e.pitch, Math.max(1, e.vel)] });
-      ev.push({ t: e.t + e.dur, o: 0, d: [0x80 | e.channel, e.pitch, 0] });
-    } else if(e.name == 'patch_change') ev.push({ t: e.t, o: 1, d: [0xc0 | e.channel, e.patch] });
-    else if(e.name == 'control_change') ev.push({ t: e.t, o: 1, d: [0xb0 | e.channel, e.controller, e.value] });
-    else if(e.name == 'set_tempo') ev.push({ t: e.t, o: 1, d: [0xff, 0x51, 3, (e.tempo >> 16) & 255, (e.tempo >> 8) & 255, e.tempo & 255] });
-    else if(e.name == 'time_signature') ev.push({ t: e.t, o: 1, d: [0xff, 0x58, 4, e.nn, e.dd, 24, 8] });
-    else if(e.name == 'key_signature') ev.push({ t: e.t, o: 1, d: [0xff, 0x59, 2, e.sf & 255, e.mi] });
+      events.push({ tick: e.t, bytes: [0x90 | e.channel, e.pitch, Math.max(1, e.vel)] });
+      events.push({ tick: e.t + e.dur, bytes: [0x80 | e.channel, e.pitch, 0] });
+    } else if(e.name == 'patch_change') events.push({ tick: e.t, bytes: [0xc0 | e.channel, e.patch] });
+    else if(e.name == 'control_change') events.push({ tick: e.t, bytes: [0xb0 | e.channel, e.controller, e.value] });
+    else if(e.name == 'set_tempo') events.push({ tick: e.t, meta: 0x51, data: Uint8Array.of((e.tempo >> 16) & 255, (e.tempo >> 8) & 255, e.tempo & 255) });
+    else if(e.name == 'time_signature') events.push({ tick: e.t, meta: 0x58, data: Uint8Array.of(e.nn, e.dd, 24, 8) });
+    else if(e.name == 'key_signature') events.push({ tick: e.t, meta: 0x59, data: Uint8Array.of(e.sf & 255, e.mi) });
   }
 
-  ev.sort((a, b) => a.t - b.t || a.o - b.o);
-
-  const track = [];
-  let last = 0;
-
-  for(const e of ev) {
-    track.push(...varlen(e.t - last), ...e.d);
-    last = e.t;
-  }
-
-  track.push(0, 0xff, 0x2f, 0);
-
-  const n = track.length;
-  const bytes = Uint8Array.from([0x4d, 0x54, 0x68, 0x64, 0, 0, 0, 6, 0, 0, 0, 1, score.ticks >> 8, score.ticks & 255, 0x4d, 0x54, 0x72, 0x6b, n >>> 24, (n >> 16) & 255, (n >> 8) & 255, n & 255, ...track]);
+  const bytes = smf.write({ format: 0, ppq: score.ticks, tracks: [{ end: 0, events: smf.sortEvents(events) }] });
 
   fs.mkdirSync(path.dirname(path.resolve(file)), { recursive: true });
   fs.writeFileSync(file, bytes);
@@ -254,86 +234,27 @@ export function readMidi(file) {
   f.read(buf, 0, size);
   f.close();
 
-  const b = new Uint8Array(buf);
-  const u32 = i => ((b[i] << 24) | (b[i + 1] << 16) | (b[i + 2] << 8) | b[i + 3]) >>> 0;
-  const u16 = i => (b[i] << 8) | b[i + 1];
+  let song;
 
-  if(u32(0) != 0x4d546864) throw new Error(`${file} is not a MIDI file`);
+  try {
+    song = smf.parse(new Uint8Array(buf)).song;
+  } catch(e) {
+    throw new Error(`${file} is not a MIDI file`);
+  }
 
-  const ticks = u16(12);
+  if(song.smpte) throw new Error('SMPTE time division is not supported');
+
+  const ticks = song.ppq;
   const notes = [];
   const patches = new Map();
   let bpm = 0;
-  let pos = 8 + u32(4);
 
-  if(ticks & 0x8000) throw new Error('SMPTE time division is not supported');
+  for(const track of song.tracks) {
+    for(const n of smf.notes(track.events)) notes.push({ start: (n.tick * 16) / ticks, pitch: n.note, vel: n.vel, channel: n.ch, end: ((n.tick + n.dur) * 16) / ticks });
 
-  while(pos + 8 <= b.length) {
-    /* the chunk length is the file's word: never read past the file, a forged one must not spin the loop */
-    const end = Math.min(b.length, pos + 8 + u32(pos + 4));
-    const open = new Map();
-    let i = pos + 8;
-    let t = 0;
-    let run = 0;
-
-    pos = end;
-
-    while(i < end) {
-      let d = 0;
-
-      do d = (d << 7) | (b[i] & 127);
-      while(b[i++] & 128);
-      t += d;
-
-      let s = b[i];
-
-      if(s == 0xff) {
-        const type = b[i + 1];
-        let len = 0;
-        let j = i + 2;
-
-        do len = (len << 7) | (b[j] & 127);
-        while(b[j++] & 128);
-
-        if(type == 0x51 && !bpm) bpm = Math.round(60000000 / ((b[j] << 16) | (b[j + 1] << 8) | b[j + 2]));
-
-        i = j + len;
-        continue;
-      }
-
-      if(s == 0xf0 || s == 0xf7) {
-        let len = 0;
-        let j = i + 1;
-
-        do len = (len << 7) | (b[j] & 127);
-        while(b[j++] & 128);
-        i = j + len;
-        continue;
-      }
-
-      if(s & 128) {
-        run = s;
-        i++;
-      } else s = run;
-
-      const c = s & 15;
-      const kind = s >> 4;
-      const sixteenths = (t * 16) / ticks;
-
-      if(kind == 9 && b[i + 1] > 0) {
-        open.set(c * 128 + b[i], { start: sixteenths, pitch: b[i], vel: b[i + 1], channel: c });
-      } else if(kind == 8 || kind == 9) {
-        const n = open.get(c * 128 + b[i]);
-
-        if(n) {
-          open.delete(c * 128 + b[i]);
-          notes.push({ ...n, end: sixteenths });
-        }
-      } else if(kind == 12) {
-        if(!patches.has(c)) patches.set(c, b[i]);
-      }
-
-      i += kind == 12 || kind == 13 ? 1 : 2;
+    for(const e of track.events) {
+      if(e.meta == 0x51 && e.data.length == 3 && !bpm) bpm = Math.round(60000000 / ((e.data[0] << 16) | (e.data[1] << 8) | e.data[2]));
+      else if(e.bytes && e.bytes[0] >> 4 == 12 && !patches.has(e.bytes[0] & 15)) patches.set(e.bytes[0] & 15, e.bytes[1]);
     }
   }
 

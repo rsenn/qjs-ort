@@ -1475,3 +1475,17 @@
 	lab/demos/common.js stay untouched until qjs-sound migrates them.
 	* doc/AM-DNN-CASES.md (Case 9): milestone 0 points at the shared module.
 	* PROMPTS.md.
+
+2026-12-05  Roman Senn  <roman.l.senn@gmail.com>
+
+	MIDI files are read and written through a shared SMF module.
+
+	* lab/smf.js: copy of qjs-sound/lib/smf.js (pure JS, no imports); the
+	canonical source is in qjs-sound, do not edit the copy.
+	* lab/midi-model.js (writeMidi, readMidi): use smf.write / smf.parse /
+	smf.notes; same results as before on valid files, a damaged file is read
+	as far as it goes instead of by luck (chunks are no longer taken for
+	tracks).
+	* lab/demos/common.js (writeMidi): uses smf.write, output unchanged.
+	* TODO.md (use case 9), doc/AM-DNN-CASES.md (Case 9), doc/midi-model.md:
+	the musical analysis is unblocked, the notes on the module's contract.

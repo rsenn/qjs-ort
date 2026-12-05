@@ -105,20 +105,18 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
       a note for any later block with audio-rate parameter modulation).
    **Use case 9 (one model for accompaniment, answers and inpainting on multi-channel MIDI)**: idea only, written up in
    `doc/AM-DNN-CASES.md` (Case 9). Ordered:
-   1. **SMF reading and writing is not ours to write** (decided 2026-12-04 with the qjs-sound session): the shared module is
-      `qjs-sound/lib/smf.js` (pure JS, built from glassloom's `app/music/midifile.js` and `smf-time.js`; contract and tasks in
-      `qjs-sound/TODO.md` item 23 and `qjs-sound/doc/plans/smf.md`): `parse`, `write`, `channelView`, `merged`, `timeline`,
-      `notes`, `songInfo` (tempo map, time signature, key, track names, control changes, format 0 and 1, SMPTE). qjs-sound will
-      migrate our copies. **Do not edit `readMidi`/`writeMidi` in `lab/midi-model.js` or `writeMidi` in `lab/demos/common.js`**
-      until qjs-sound says the migration is done (it captures golden outputs first).
-   2. **Musical analysis on top of `channelView`/`songInfo`, ours** (BLOCKED on `qjs-sound/lib/smf.js`): a bar and beat grid, key,
+   1. **Musical analysis, ours, can start now** on the shared SMF module (`lab/smf.js`, a verbatim copy of `qjs-sound/lib/smf.js`: never
+      edit the copy, `diff ../qjs-sound/lib/smf.js lab/smf.js` shows drift; `parse`, `channelView`, `songInfo`, `notes`, `timeline`;
+      the Song has no track name field, names are meta 0x03 events, `songInfo(song).names`; `ppq` is undefined under SMPTE; bar length in
+      ticks = ppq * num * 4 / den, 4/4 without a time signature; `notes` of a track come in the order they end): a bar and beat grid, key,
       chords, a role per channel (melody, bass, chords, drums; channel 10 is drums, otherwise program and note statistics),
       polyphony, range and density. Not SMF code. It feeds the inventory script and the tokeniser; a module under `nn/` or `lab/`.
-   3. An inventory script over the author's MIDI files (files, bars, channels, programs, roles, polyphony, tempo, how many files
+   2. An inventory script over the author's MIDI files (files, bars, channels, programs, roles, polyphony, tempo, how many files
       have a usable melody plus accompaniment split).
-   4. The tokeniser with channels and a lossless round trip (shared with use case 1), the task sampler, then a small model on
+   3. The tokeniser with channels and a lossless round trip (shared with use case 1), the task sampler, then a small model on
       accompaniment. Read the Multi-Track Music Machine and Anticipatory Music Transformer papers before fixing the format.
-   Needs from the author: how many files, which genre, a GPU or not.
+   Needs from the author: how many files, which genre, a GPU or not. (`lab/midi-model.js` `readMidi`/`writeMidi` and `lab/demos/common.js`
+   `writeMidi` use the shared module since 2026-12-05; `readMidi` still throws on SMPTE timing.)
 6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here

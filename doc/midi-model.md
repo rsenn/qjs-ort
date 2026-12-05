@@ -9,7 +9,8 @@ Written 2026-11-29. Code: `lab/midi-model.js`, `examples/midi-model.js`, the `.c
   next event's type and parameters.
 - **Port.** The tokenizer (MIDITokenizerV2, rows of 8 tokens, vocabulary 3406) and the generation loop of SkyTNT's
   `app_onnx.py` are ported to `lab/midi-model.js`, with the key/value caches fed back between steps. It also has a
-  small MIDI file reader and writer. The model runs at about 10 events per second on the CPU.
+  small MIDI file reader and writer, which since 2026-12-05 go through the shared SMF module `lab/smf.js` (a verbatim copy of
+  `qjs-sound/lib/smf.js`, do not edit it). The model runs at about 10 events per second on the CPU.
 - **Download.** The model files are about 940 MB (`onnx/model_base.onnx` 822 MB, `onnx/model_token.onnx` 117 MB) and go
   to `models/skytnt--midi-model-tv2o-medium/` (git-ignored).
 - **On the web.** The [playground](playground.md#music) runs the same code as its "Make music" task
