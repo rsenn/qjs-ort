@@ -204,7 +204,8 @@ const mb = n => (n / 1048576).toFixed(1);
 const replHelp = {
   search: `.search [words] [--task T] [--audio] [--music] [--author A] [--sort S] [--limit N] [--max-mb N] [--fp32] [--no-desc]
     search the Hub for ONNX models; the hits are numbered, a number can stand for the id in later directives.
-    Text without a leading dot is a search too. Options not given come from .set.`,
+    Options not given come from .set. Lines without a dot are JavaScript, not a search:
+    search({ q: 'segmentation', fp32: true }) or .search segmentation do the same.`,
   list: '.list\n    print the last search result again',
   files: '.files ID|N\n    the .onnx files of a model: size, precision guess, +data for external weights',
   describe: '.describe ID|N\n    first paragraph of the model card',
@@ -224,7 +225,7 @@ const replHelp = {
   inspect: '.inspect NAME\n    tensors and meta of an .nnw model, inputs and outputs of an .onnx one',
   register: '.register NAME weights=PATH [description=TEXT] [train=CMD] [use=CMD] ...\n    add or change an entry of lab/mine.json; STEP=CMD makes a step, STEP+=CMD a background step (CMD in one word or quoted with ")',
   forget: '.forget NAME\n    remove an entry from lab/mine.json (files stay)',
-  source: '.source FILE\n    run the directives of a script file, one per line, # starts a comment; stops at the first error.\n    A bare name is looked up in lab/hf-scripts/ (with or without .hf), so  .source music  runs lab/hf-scripts/music.hf',
+  source: '.source FILE\n    run a script file: directives, or JavaScript on lines without a dot; # starts a comment; stops at the first error.\n    A bare name is looked up in lab/hf-scripts/ (with or without .hf), so  .source music  runs lab/hf-scripts/music.hf',
   set: '.set [NAME VALUE]\n    default options for .search: fp32 (true/false), maxMb, limit, sort, author, desc, out (download dir); no argument shows them',
   help: '.help [DIRECTIVE]\n    this list, or the details of one directive',
   quit: '.quit\n    leave (also .exit and ^D)'
@@ -629,7 +630,7 @@ async function repl(o = {}) {
   const rl = o.script ? { closed: true, on() {}, close() {}, prompt() {} } : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: 'ort> ', completer: complete, history: loadHistory(), historySize, removeHistoryDuplicates: true });
   let chain = Promise.resolve();
 
-  /* one input line: a directive or a search; returns false after an error */
+  /* one input line: a directive or JavaScript; returns false after an error */
   const run = async line => {
     const words = line.trim().split(/\s+/).filter(Boolean);
 
@@ -637,8 +638,13 @@ async function repl(o = {}) {
       if(words.length) {
         const first = words[0].startsWith('.') ? words[0].slice(1) : null;
 
-        if(first === null) await directives.search(words);
-        else if(directives[first]) await directives[first](words.slice(1));
+        if(first === null) {
+          /* direct eval, so module functions (search, download, ...) and the shell state are in scope */
+          let v = eval(line.trim());
+
+          if(v instanceof Promise) v = await v;
+          if(v !== undefined) console.log(v);
+        } else if(directives[first]) await directives[first](words.slice(1));
         else throw new Error(`unknown directive ${words[0]}, try .help`);
       }
     } catch(e) {
@@ -674,7 +680,7 @@ async function repl(o = {}) {
     return;
   }
 
-  console.log('ort-shell: search the Hugging Face Hub for ONNX models, run them, train your own. .help lists the directives.');
+  console.log('ort-shell: search the Hugging Face Hub for ONNX models, run them, train your own. .help lists the directives; a line without a dot is JavaScript.');
   rl.prompt();
 }
 
