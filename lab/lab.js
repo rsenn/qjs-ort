@@ -91,5 +91,8 @@ images open in $LAB_VIEWER (default xdg-open), files go to $LAB_OUT (default out
 
 Object.assign(globalThis, { hf, image, audio, tasks, trace: tracing.trace, saveSvg: tracing.saveSvg, Model, openModel, stats, topK, softmax, find, fetchModel, info, probe, help });
 
-if(process.argv[2]) await import(new URL(process.argv[2], 'file://' + process.cwd() + '/').href);
-else console.log('lab ready, help() lists the helpers');
+/* only as the main script: ort-shell.js imports this file for the globals alone */
+if(import.meta.main) {
+  if(process.argv[2]) await import(new URL(process.argv[2], 'file://' + process.cwd() + '/').href);
+  else console.log('lab ready, help() lists the helpers');
+}

@@ -10,6 +10,11 @@ import fs from 'fs';
 import path from 'path';
 import process from 'process';
 
+/* the lab helpers (openModel, image, help, ...) become globals for the
+ * JavaScript lines; a static import, a dynamic one from the running
+ * main module waits forever (lab.js imports this file back) */
+import './lab.js';
+
 if(typeof fetch == 'undefined') await import('fetch');
 
 export const API = 'https://huggingface.co';
@@ -640,7 +645,13 @@ async function repl(o = {}) {
 
         if(first === null) {
           /* direct eval, so module functions (search, download, ...) and the shell state are in scope */
-          let v = eval(line.trim());
+          let src = line.trim();
+          /* module code is strict: `m = ...` on an undeclared name would throw, so it becomes a global like in the plain qjsm REPL */
+          const assign = /^([A-Za-z_$][\w$]*)\s*=(?![=>])/.exec(src);
+
+          if(assign && eval(`typeof ${assign[1]}`) == 'undefined') src = 'globalThis.' + src;
+
+          let v = eval(src);
 
           if(v instanceof Promise) v = await v;
           if(v !== undefined) console.log(v);

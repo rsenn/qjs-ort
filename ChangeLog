@@ -1489,3 +1489,20 @@
 	* lab/demos/common.js (writeMidi): uses smf.write, output unchanged.
 	* TODO.md (use case 9), doc/AM-DNN-CASES.md (Case 9), doc/midi-model.md:
 	the musical analysis is unblocked, the notes on the module's contract.
+
+2026-12-10  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell has the lab helpers as globals in its JavaScript lines.
+
+	* lab/ort-shell.js: imports lab.js statically (a dynamic import from the
+	main module deadlocks, lab.js imports the shell back), which assigns
+	openModel, stats, image, tasks, help and the rest to globalThis; before, only
+	`qjsm lab/lab.js` did, so `openModel(...)` in ort-shell failed with
+	"not defined".
+	* lab/lab.js: the script-or-banner tail runs only when lab.js is the
+	main module (import.meta.main), so importing it from the shell does
+	not treat the shell's own argument as a script.
+
+	* lab/ort-shell.js (repl): a line `name = value` on an undeclared name
+	becomes `globalThis.name = value`; module code is strict, so the
+	direct eval threw "not defined", unlike the plain qjsm REPL.

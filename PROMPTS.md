@@ -108,3 +108,11 @@
 ## 2026-12-04 16:10 - roman
 
 > do we already have means to extract musical information from MIDI files, or put musical information (from models) back into a MIDI file?
+
+## 2026-12-10 00:00 - roman
+
+> the line assigning functions to globalThis doesn't seem to be in effect in ort-shell:   lab/lab.js:92:Object.assign(globalThis, { hf, image, audio, tasks, trace: tracing.trace, saveSvg: tracing.saveSvg, Model, openModel, stats, topK, softmax, find, fetchModel, info, probe, help });
+
+## 2026-12-10 00:00 - roman
+
+> in the plain qjsm shell an assignment like this works, make it also work in ort-shell: m = openModel('models/mispeech--ced-tiny/model.onnx')
