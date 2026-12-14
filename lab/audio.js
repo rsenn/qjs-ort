@@ -1,9 +1,9 @@
 /*
  * audio.js - load and save audio for the lab (sndfile and samplerate, quickjs only).
  */
-import * as snd from 'sndfile';
-import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from 'sndfile';
-import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from 'samplerate';
+import * as snd from "sndfile";
+import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from "sndfile";
+import { SampleRateConverter, SRC_SINC_BEST_QUALITY } from "samplerate";
 
 /* @param {string} file  any format libsndfile reads
  * @param {number} [sr]  resample to this rate, default: keep the file's
@@ -57,13 +57,39 @@ export function saveWav(file, data, rate) {
 /* container and sample format names of a libsndfile format word */
 function formatNames(format) {
   const name = (mask, prefix) => {
-    for(const k in snd) if(k.startsWith('SF_FORMAT_') && !/MASK$/.test(k) && snd[k] == (format & mask) && (prefix(k) || false)) return k.slice(10);
+    for(const k in snd) if(k.startsWith("SF_FORMAT_") && !/MASK$/.test(k) && snd[k] == (format & mask) && (prefix(k) || false)) return k.slice(10);
   };
-  const types = new Set(['WAV', 'AIFF', 'AU', 'RAW', 'PAF', 'SVX', 'NIST', 'VOC', 'IRCAM', 'W64', 'MAT4', 'MAT5', 'PVF', 'XI', 'HTK', 'SDS', 'AVR', 'WAVEX', 'SD2', 'FLAC', 'CAF', 'WVE', 'OGG', 'MPC2K', 'RF64']);
+  const types = new Set([
+    "WAV",
+    "AIFF",
+    "AU",
+    "RAW",
+    "PAF",
+    "SVX",
+    "NIST",
+    "VOC",
+    "IRCAM",
+    "W64",
+    "MAT4",
+    "MAT5",
+    "PVF",
+    "XI",
+    "HTK",
+    "SDS",
+    "AVR",
+    "WAVEX",
+    "SD2",
+    "FLAC",
+    "CAF",
+    "WVE",
+    "OGG",
+    "MPC2K",
+    "RF64",
+  ]);
 
   return {
     container: name(snd.SF_FORMAT_TYPEMASK, k => types.has(k.slice(10))),
-    subtype: name(snd.SF_FORMAT_SUBMASK, k => !types.has(k.slice(10)))
+    subtype: name(snd.SF_FORMAT_SUBMASK, k => !types.has(k.slice(10))),
   };
 }
 
@@ -87,7 +113,7 @@ const byExt = {
   aiff: () => snd.SF_FORMAT_AIFF | snd.SF_FORMAT_PCM_16,
   aif: () => snd.SF_FORMAT_AIFF | snd.SF_FORMAT_PCM_16,
   w64: () => snd.SF_FORMAT_W64 | snd.SF_FORMAT_PCM_16,
-  caf: () => snd.SF_FORMAT_CAF | snd.SF_FORMAT_PCM_16
+  caf: () => snd.SF_FORMAT_CAF | snd.SF_FORMAT_PCM_16,
 };
 
 /**
@@ -110,9 +136,9 @@ export function convert(input, output, o = {}) {
 
   f.close();
 
-  const ext = output.replace(/^.*\./, '').toLowerCase();
+  const ext = output.replace(/^.*\./, "").toLowerCase();
 
-  if(!byExt[ext]) throw new Error(`${output}: unknown extension, use ${Object.keys(byExt).join(', ')}`);
+  if(!byExt[ext]) throw new Error(`${output}: unknown extension, use ${Object.keys(byExt).join(", ")}`);
 
   const from = Math.min(got, Math.round((o.from ?? 0) * samplerate));
   const to = o.seconds === undefined ? got : Math.min(got, from + Math.round(o.seconds * samplerate));

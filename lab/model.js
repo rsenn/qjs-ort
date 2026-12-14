@@ -5,16 +5,16 @@
  * file (config.json labels, preprocessor_config.json sizes) and helpers
  * for the first look at a model nobody documented.
  */
-import { Session, Tensor } from 'ort';
-import { performance } from 'perf_hooks';
-import fs from 'fs';
-import path from 'path';
+import { Session, Tensor } from "ort";
+import { performance } from "perf_hooks";
+import fs from "fs";
+import path from "path";
 
 const ctor = { float32: Float32Array, float64: Float64Array, int32: Int32Array, int64: BigInt64Array, uint8: Uint8Array, bool: Uint8Array };
 
 function readJSON(file) {
   try {
-    return JSON.parse(fs.readFileSync(file, 'utf8'));
+    return JSON.parse(fs.readFileSync(file, "utf8"));
   } catch(e) {
     return null;
   }
@@ -71,10 +71,10 @@ export class Model {
     this.file = file;
     this.session = new Session(file, options);
     /* a repository with an onnx/ folder keeps its config files at the root, one level up */
-    const find = name => readJSON(path.join(dir, name)) || (path.basename(dir) == 'onnx' ? readJSON(path.join(dir, '..', name)) : null);
+    const find = name => readJSON(path.join(dir, name)) || (path.basename(dir) == "onnx" ? readJSON(path.join(dir, "..", name)) : null);
 
-    this.config = find('config.json');
-    this.preprocessor = find('preprocessor_config.json');
+    this.config = find("config.json");
+    this.preprocessor = find("preprocessor_config.json");
   }
 
   get inputs() {
@@ -101,9 +101,9 @@ export class Model {
   /* One line per input and output, as a string.
    * @returns {string} */
   describe() {
-    const line = (kind, v) => `${kind} ${v.name}: ${v.type ?? '?'} [${(v.dims ?? []).map(d => (d < 0 ? '?' : d)).join(', ')}]`;
+    const line = (kind, v) => `${kind} ${v.name}: ${v.type ?? "?"} [${(v.dims ?? []).map(d => (d < 0 ? "?" : d)).join(", ")}]`;
 
-    return [path.basename(this.file), ...this.inputs.map(v => line('in ', v)), ...this.outputs.map(v => line('out', v))].join('\n');
+    return [path.basename(this.file), ...this.inputs.map(v => line("in ", v)), ...this.outputs.map(v => line("out", v))].join("\n");
   }
 
   /* Inputs filled with zeros or random values, for a first run.
@@ -118,8 +118,8 @@ export class Model {
       const d = (o.dims && o.dims[name]) || dims.map(x => (x < 0 ? 1 : x));
       const n = d.reduce((a, b) => a * b, 1);
 
-      if(type == 'string') {
-        feed[name] = new Tensor('string', Array(n).fill(''), d);
+      if(type == "string") {
+        feed[name] = new Tensor("string", Array(n).fill(""), d);
         continue;
       }
 
@@ -127,7 +127,7 @@ export class Model {
 
       const data = new ctor[type](n);
 
-      if(o.random && type.startsWith('float')) for(let i = 0; i < n; i++) data[i] = Math.random();
+      if(o.random && type.startsWith("float")) for(let i = 0; i < n; i++) data[i] = Math.random();
 
       feed[name] = new Tensor(type, data, d);
     }
@@ -162,9 +162,9 @@ export class Model {
 
     for(const name in outputs) {
       const t = outputs[name];
-      const dims = `[${t.dims.join(', ')}]`;
+      const dims = `[${t.dims.join(", ")}]`;
 
-      if(t.type == 'string') {
+      if(t.type == "string") {
         rows.push(`${name}: string ${dims} ${JSON.stringify(t.data.slice(0, 4))}`);
         continue;
       }
@@ -174,7 +174,7 @@ export class Model {
       rows.push(`${name}: ${t.type} ${dims}  min ${s.min.toPrecision(4)}  max ${s.max.toPrecision(4)}  mean ${s.mean.toPrecision(4)}`);
     }
 
-    return rows.join('\n');
+    return rows.join("\n");
   }
 }
 

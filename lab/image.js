@@ -5,13 +5,13 @@
  * PNG into the lab cache and opens it with the desktop viewer, so it works
  * from the REPL without a window system binding.
  */
-import * as cv from 'opencv';
-import fs from 'fs';
-import path from 'path';
-import process from 'process';
-import { execSync } from 'child_process';
+import * as cv from "opencv";
+import fs from "fs";
+import path from "path";
+import process from "process";
+import { execSync } from "child_process";
 
-export const cacheDir = process.env.LAB_OUT || 'out/lab';
+export const cacheDir = process.env.LAB_OUT || "out/lab";
 
 let shown = 0;
 
@@ -29,7 +29,7 @@ export function load(file) {
  * @param {string} file  extension picks the format (.png, .jpg, .webp)
  * @returns {string} file */
 export function save(img, file) {
-  fs.mkdirSync(path.dirname(file) || '.', { recursive: true });
+  fs.mkdirSync(path.dirname(file) || ".", { recursive: true });
   cv.imwrite(file, img);
 
   return file;
@@ -41,7 +41,7 @@ export function save(img, file) {
  * @returns {string}  the PNG path */
 export function show(img, name = `show-${++shown}`) {
   const file = save(img, path.join(cacheDir, `${name}.png`));
-  const viewer = process.env.LAB_VIEWER || 'xdg-open';
+  const viewer = process.env.LAB_VIEWER || "xdg-open";
 
   try {
     execSync(`setsid ${viewer} '${file.replace(/'/g, "'\\''")}' >/dev/null 2>&1 &`);
@@ -119,8 +119,8 @@ export function overlay(img, mask, mw, mh, alpha = 0.5) {
  * @param {string} [o.layout]   'nchw' (default) or 'nhwc'
  * @returns {{ data: Float32Array, dims: number[] }}  feed to new Tensor('float32', data, dims) */
 export function toBlob(img, o = {}) {
-  const { scale = 1 / 255, rgb = true, layout = 'nchw', mean = [0, 0, 0], std = [1, 1, 1] } = o;
-  const size = o.size === undefined ? [img.cols, img.rows] : typeof o.size == 'number' ? [o.size, o.size] : o.size;
+  const { scale = 1 / 255, rgb = true, layout = "nchw", mean = [0, 0, 0], std = [1, 1, 1] } = o;
+  const size = o.size === undefined ? [img.cols, img.rows] : typeof o.size == "number" ? [o.size, o.size] : o.size;
   const [w, h] = size;
   const blob = cv.blobFromImage(img, scale, new cv.Size(w, h), new cv.Scalar(0, 0, 0), rgb, false);
   const src = blob.data32F;
@@ -132,9 +132,9 @@ export function toBlob(img, o = {}) {
     for(let i = 0; i < plane; i++) {
       const v = (src[c * plane + i] - mean[c]) / std[c];
 
-      if(layout == 'nhwc') data[i * 3 + c] = v;
+      if(layout == "nhwc") data[i * 3 + c] = v;
       else data[c * plane + i] = v;
     }
 
-  return { data, dims: layout == 'nhwc' ? [1, h, w, 3] : [1, 3, h, w] };
+  return { data, dims: layout == "nhwc" ? [1, h, w, 3] : [1, 3, h, w] };
 }

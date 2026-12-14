@@ -7,11 +7,11 @@
  * input says, else from the ImageNet defaults; every one can be
  * overridden in the options.
  */
-import { Tensor } from 'ort';
-import { toBlob, load, overlay, plane } from './image.js';
-import { loadMono } from './audio.js';
-import { trace } from './trace.js';
-import { topK, softmax, stats } from './model.js';
+import { Tensor } from "ort";
+import { toBlob, load, overlay, plane } from "./image.js";
+import { loadMono } from "./audio.js";
+import { trace } from "./trace.js";
+import { topK, softmax, stats } from "./model.js";
 
 const imagenet = { mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225] };
 
@@ -25,23 +25,23 @@ export function imageSettings(model, o = {}) {
 
   return {
     name,
-    layout: o.layout ?? (nhwc ? 'nhwc' : 'nchw'),
-    size: o.size ?? (fixed[0] > 0 && fixed[1] > 0 ? fixed : size ?? 224),
+    layout: o.layout ?? (nhwc ? "nhwc" : "nchw"),
+    size: o.size ?? (fixed[0] > 0 && fixed[1] > 0 ? fixed : (size ?? 224)),
     mean: o.mean ?? p.image_mean ?? imagenet.mean,
     std: o.std ?? p.image_std ?? imagenet.std,
     rgb: o.rgb ?? true,
-    scale: o.scale ?? p.rescale_factor ?? 1 / 255
+    scale: o.scale ?? p.rescale_factor ?? 1 / 255,
   };
 }
 
 /* An image file as the model's first input.
  * @returns {{ feed: Object<string, Tensor>, img: cv.Mat, settings: object }} */
 export function imageFeed(model, file, o = {}) {
-  const img = typeof file == 'string' ? load(file) : file;
+  const img = typeof file == "string" ? load(file) : file;
   const s = imageSettings(model, o);
   const { data, dims } = toBlob(img, s);
 
-  return { feed: { [s.name]: new Tensor('float32', data, dims) }, img, settings: s };
+  return { feed: { [s.name]: new Tensor("float32", data, dims) }, img, settings: s };
 }
 
 /* Classify an image.
@@ -114,7 +114,7 @@ export function classifyAudio(model, file, o = {}) {
     wave = cut;
   }
 
-  const { outputs } = model.run({ [name]: new Tensor('float32', wave, dims.length == 1 ? [wave.length] : [1, wave.length]) });
+  const { outputs } = model.run({ [name]: new Tensor("float32", wave, dims.length == 1 ? [wave.length] : [1, wave.length]) });
   const logits = outputs[model.outputs[o.output ?? 0].name].data;
   const labels = model.labels;
   const probs = stats(logits).min >= 0 && stats(logits).max <= 1 ? logits : softmax(logits);

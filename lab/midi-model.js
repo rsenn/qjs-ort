@@ -15,27 +15,27 @@
  *   writeMidi('out.mid', detokenize([...rows, ...generated]));
  *   renderWav('out.mid', 'out.wav');
  */
-import * as std from 'std';
-import fs from 'fs';
-import process from 'process';
-import path from 'path';
-import { execSync } from 'child_process';
-import * as smf from './smf.js';
-import { Session, Tensor } from 'ort';
-import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from 'sndfile';
+import * as std from "std";
+import fs from "fs";
+import process from "process";
+import path from "path";
+import { execSync } from "child_process";
+import * as smf from "./smf.js";
+import { Session, Tensor } from "ort";
+import { SndFile, SFM_READ, SFM_WRITE, SF_FORMAT_WAV, SF_FORMAT_PCM_16 } from "sndfile";
 
 /* ---- tokenizer (MIDITokenizerV2) ---- */
 
-export const REPO = 'skytnt/midi-model-tv2o-medium';
-export const FILES = ['onnx/model_base.onnx', 'onnx/model_token.onnx'];
+export const REPO = "skytnt/midi-model-tv2o-medium";
+export const FILES = ["onnx/model_base.onnx", "onnx/model_token.onnx"];
 
 const events = {
-  note: ['time1', 'time2', 'track', 'channel', 'pitch', 'velocity', 'duration'],
-  patch_change: ['time1', 'time2', 'track', 'channel', 'patch'],
-  control_change: ['time1', 'time2', 'track', 'channel', 'controller', 'value'],
-  set_tempo: ['time1', 'time2', 'track', 'bpm'],
-  time_signature: ['time1', 'time2', 'track', 'nn', 'dd'],
-  key_signature: ['time1', 'time2', 'track', 'sf', 'mi']
+  note: ["time1", "time2", "track", "channel", "pitch", "velocity", "duration"],
+  patch_change: ["time1", "time2", "track", "channel", "patch"],
+  control_change: ["time1", "time2", "track", "channel", "controller", "value"],
+  set_tempo: ["time1", "time2", "track", "bpm"],
+  time_signature: ["time1", "time2", "track", "nn", "dd"],
+  key_signature: ["time1", "time2", "track", "sf", "mi"],
 };
 const sizes = { time1: 128, time2: 16, duration: 2048, track: 128, channel: 16, pitch: 128, velocity: 128, patch: 128, controller: 128, value: 128, bpm: 384, nn: 16, dd: 4, sf: 15, mi: 2 };
 
@@ -84,13 +84,13 @@ export function event2row(name, params) {
 export function promptRows(o = {}) {
   const rows = [[BOS, ...Array(ROW - 1).fill(PAD)]];
 
-  if(o.timeSig) rows.push(event2row('time_signature', [0, 0, 0, o.timeSig[0] - 1, { 2: 1, 4: 2, 8: 3 }[o.timeSig[1]] ?? 2]));
-  if(o.key !== undefined) rows.push(event2row('key_signature', [0, 0, 0, o.key + 7, o.minor ? 1 : 0]));
-  if(o.bpm) rows.push(event2row('set_tempo', [0, 0, 0, Math.min(383, o.bpm)]));
+  if(o.timeSig) rows.push(event2row("time_signature", [0, 0, 0, o.timeSig[0] - 1, { 2: 1, 4: 2, 8: 3 }[o.timeSig[1]] ?? 2]));
+  if(o.key !== undefined) rows.push(event2row("key_signature", [0, 0, 0, o.key + 7, o.minor ? 1 : 0]));
+  if(o.bpm) rows.push(event2row("set_tempo", [0, 0, 0, Math.min(383, o.bpm)]));
 
   let track = 1;
 
-  for(const [c, p] of Object.entries(o.patches || {})) rows.push(event2row('patch_change', [0, 0, track++, +c, p % 128]));
+  for(const [c, p] of Object.entries(o.patches || {})) rows.push(event2row("patch_change", [0, 0, track++, +c, p % 128]));
 
   return rows;
 }
@@ -109,12 +109,17 @@ export function notesToRows(notes, patches = [], bpm = 0) {
     return track.get(c);
   };
 
-  if(bpm) timed.push({ t: 0, order: 0, name: 'set_tempo', rest: [0, Math.min(383, bpm)] });
-  for(const p of patches) timed.push({ t: 0, order: 1, name: 'patch_change', rest: [trackOf(p.channel), p.channel, p.patch % 128] });
+  if(bpm) timed.push({ t: 0, order: 0, name: "set_tempo", rest: [0, Math.min(383, bpm)] });
+  for(const p of patches) timed.push({ t: 0, order: 1, name: "patch_change", rest: [trackOf(p.channel), p.channel, p.patch % 128] });
   for(const n of notes) {
     const c = n.channel ?? 0;
 
-    timed.push({ t: Math.round(n.start), order: 2, name: 'note', rest: [trackOf(c), c, Math.max(0, Math.min(127, n.pitch)), Math.max(1, Math.min(127, n.vel ?? 90)), Math.max(1, Math.min(2047, Math.round(n.end - n.start)))] });
+    timed.push({
+      t: Math.round(n.start),
+      order: 2,
+      name: "note",
+      rest: [trackOf(c), c, Math.max(0, Math.min(127, n.pitch)), Math.max(1, Math.min(127, n.vel ?? 90)), Math.max(1, Math.min(2047, Math.round(n.end - n.start)))],
+    });
   }
 
   timed.sort((a, b) => a.t - b.t || a.order - b.order);
@@ -128,13 +133,13 @@ export function notesToRows(notes, patches = [], bpm = 0) {
     /* time1 is the number of beats since the previous event, time2 the sixteenth inside the beat */
     while(b - beat > 127) {
       beat += 127;
-      rows.push(event2row('set_tempo', [127, 0, 0, Math.max(1, bpm || 120)]));
+      rows.push(event2row("set_tempo", [127, 0, 0, Math.max(1, bpm || 120)]));
     }
 
     const dt = b - beat;
 
     beat = b;
-    rows.push(event2row(e.name, e.name == 'set_tempo' ? [dt, e.t % 16, 0, ...e.rest.slice(1)] : [dt, e.t % 16, ...e.rest]));
+    rows.push(event2row(e.name, e.name == "set_tempo" ? [dt, e.t % 16, 0, ...e.rest.slice(1)] : [dt, e.t % 16, ...e.rest]));
   }
 
   return rows;
@@ -164,11 +169,11 @@ export function detokenize(rows) {
     const t = Math.round(((t1 * 16 + v[1]) * 480) / 16);
     const e = { t, name, track: v[2] };
 
-    if(name == 'note') Object.assign(e, { channel: v[3], pitch: v[4], vel: v[5], dur: Math.round((v[6] * 480) / 16) });
-    else if(name == 'patch_change') Object.assign(e, { channel: v[3], patch: v[4] });
-    else if(name == 'control_change') Object.assign(e, { channel: v[3], controller: v[4], value: v[5] });
-    else if(name == 'set_tempo') e.tempo = Math.floor(60000000 / Math.max(1, v[3]));
-    else if(name == 'time_signature') Object.assign(e, { nn: v[3] + 1, dd: v[4] + 1 });
+    if(name == "note") Object.assign(e, { channel: v[3], pitch: v[4], vel: v[5], dur: Math.round((v[6] * 480) / 16) });
+    else if(name == "patch_change") Object.assign(e, { channel: v[3], patch: v[4] });
+    else if(name == "control_change") Object.assign(e, { channel: v[3], controller: v[4], value: v[5] });
+    else if(name == "set_tempo") e.tempo = Math.floor(60000000 / Math.max(1, v[3]));
+    else if(name == "time_signature") Object.assign(e, { nn: v[3] + 1, dd: v[4] + 1 });
     else Object.assign(e, { sf: v[3] - 7, mi: v[4] });
 
     out.push(e);
@@ -180,7 +185,7 @@ export function detokenize(rows) {
   for(let i = out.length - 1; i >= 0; i--) {
     const e = out[i];
 
-    if(e.name != 'note') continue;
+    if(e.name != "note") continue;
 
     const key = e.channel * 128 + e.pitch;
 
@@ -189,7 +194,7 @@ export function detokenize(rows) {
     next.set(key, e.t);
   }
 
-  return { ticks: 480, events: out.filter(e => e.name != 'note' || e.dur > 0).sort((a, b) => a.t - b.t) };
+  return { ticks: 480, events: out.filter(e => e.name != "note" || e.dur > 0).sort((a, b) => a.t - b.t) };
 }
 
 /* ---- standard MIDI file ---- */
@@ -201,14 +206,14 @@ export function writeMidi(file, score) {
   const events = [];
 
   for(const e of score.events) {
-    if(e.name == 'note') {
+    if(e.name == "note") {
       events.push({ tick: e.t, bytes: [0x90 | e.channel, e.pitch, Math.max(1, e.vel)] });
       events.push({ tick: e.t + e.dur, bytes: [0x80 | e.channel, e.pitch, 0] });
-    } else if(e.name == 'patch_change') events.push({ tick: e.t, bytes: [0xc0 | e.channel, e.patch] });
-    else if(e.name == 'control_change') events.push({ tick: e.t, bytes: [0xb0 | e.channel, e.controller, e.value] });
-    else if(e.name == 'set_tempo') events.push({ tick: e.t, meta: 0x51, data: Uint8Array.of((e.tempo >> 16) & 255, (e.tempo >> 8) & 255, e.tempo & 255) });
-    else if(e.name == 'time_signature') events.push({ tick: e.t, meta: 0x58, data: Uint8Array.of(e.nn, e.dd, 24, 8) });
-    else if(e.name == 'key_signature') events.push({ tick: e.t, meta: 0x59, data: Uint8Array.of(e.sf & 255, e.mi) });
+    } else if(e.name == "patch_change") events.push({ tick: e.t, bytes: [0xc0 | e.channel, e.patch] });
+    else if(e.name == "control_change") events.push({ tick: e.t, bytes: [0xb0 | e.channel, e.controller, e.value] });
+    else if(e.name == "set_tempo") events.push({ tick: e.t, meta: 0x51, data: Uint8Array.of((e.tempo >> 16) & 255, (e.tempo >> 8) & 255, e.tempo & 255) });
+    else if(e.name == "time_signature") events.push({ tick: e.t, meta: 0x58, data: Uint8Array.of(e.nn, e.dd, 24, 8) });
+    else if(e.name == "key_signature") events.push({ tick: e.t, meta: 0x59, data: Uint8Array.of(e.sf & 255, e.mi) });
   }
 
   const bytes = smf.write({ format: 0, ppq: score.ticks, tracks: [{ end: 0, events: smf.sortEvents(events) }] });
@@ -221,7 +226,7 @@ export function writeMidi(file, score) {
  * @param {string} file
  * @returns {{notes: object[], patches: object[], bpm: number, ticks: number}}  notes in 16ths of a beat */
 export function readMidi(file) {
-  const f = std.open(file, 'rb');
+  const f = std.open(file, "rb");
 
   if(!f) throw new Error(`cannot open ${file}`);
 
@@ -242,7 +247,7 @@ export function readMidi(file) {
     throw new Error(`${file} is not a MIDI file`);
   }
 
-  if(song.smpte) throw new Error('SMPTE time division is not supported');
+  if(song.smpte) throw new Error("SMPTE time division is not supported");
 
   const ticks = song.ppq;
   const notes = [];
@@ -266,7 +271,16 @@ export function readMidi(file) {
 /* ---- fluidsynth ---- */
 
 /* FluidR3_GS.sf2 last: some systems ship a 3 MB file under that name with no presets in it */
-const soundfonts = ['/usr/share/sounds/sf3/default-GM.sf3', '/usr/share/sounds/sf2/default-GM.sf2', '/usr/share/sounds/sf2/TimGM6mb.sf2', '/usr/share/sounds/sf3/MuseScore_General.sf3', '/usr/share/soundfonts/FluidR3_GM.sf2', '/usr/share/soundfonts/default.sf2', '/usr/share/sounds/sf2/FluidR3_GM.sf2', '/usr/share/sounds/sf2/FluidR3_GS.sf2'];
+const soundfonts = [
+  "/usr/share/sounds/sf3/default-GM.sf3",
+  "/usr/share/sounds/sf2/default-GM.sf2",
+  "/usr/share/sounds/sf2/TimGM6mb.sf2",
+  "/usr/share/sounds/sf3/MuseScore_General.sf3",
+  "/usr/share/soundfonts/FluidR3_GM.sf2",
+  "/usr/share/soundfonts/default.sf2",
+  "/usr/share/sounds/sf2/FluidR3_GM.sf2",
+  "/usr/share/sounds/sf2/FluidR3_GS.sf2",
+];
 
 /* @returns {string|null} $SOUNDFONT or the first General MIDI soundfont found in the usual places */
 export function findSoundfont() {
@@ -312,7 +326,7 @@ function normalize(file, peakDb) {
 export function renderWav(mid, wav, o = {}) {
   const sf = o.soundfont || findSoundfont();
 
-  if(!sf) throw new Error('no soundfont found: install fluid-soundfont-gm or set $SOUNDFONT to a .sf2 file');
+  if(!sf) throw new Error("no soundfont found: install fluid-soundfont-gm or set $SOUNDFONT to a .sf2 file");
 
   const log = `${wav}.log`;
 
@@ -324,7 +338,8 @@ export function renderWav(mid, wav, o = {}) {
     throw new Error(`fluidsynth failed, see ${log}`);
   }
 
-  if(/No preset found/.test(fs.readFileSync(log, 'utf8'))) throw new Error(`${sf} has no instruments in it (fluidsynth: No preset found), the ${wav} is silent: set $SOUNDFONT or .set soundfont to another General MIDI .sf2/.sf3`);
+  if(/No preset found/.test(fs.readFileSync(log, "utf8")))
+    throw new Error(`${sf} has no instruments in it (fluidsynth: No preset found), the ${wav} is silent: set $SOUNDFONT or .set soundfont to another General MIDI .sf2/.sf3`);
 
   fs.unlinkSync(log);
   normalize(wav, o.peakDb ?? -1);
@@ -335,19 +350,19 @@ export function renderWav(mid, wav, o = {}) {
 /* play a sound file with the first player installed
  * @returns {string} the command used */
 export function play(file) {
-  for(const cmd of ['paplay', 'aplay -q', 'ffplay -nodisp -autoexit -loglevel quiet']) {
+  for(const cmd of ["paplay", "aplay -q", "ffplay -nodisp -autoexit -loglevel quiet"]) {
     try {
-      execSync(`command -v ${cmd.split(' ')[0]} > /dev/null`);
+      execSync(`command -v ${cmd.split(" ")[0]} > /dev/null`);
     } catch(e) {
       continue;
     }
 
     execSync(`${cmd} ${quote(file)} > /dev/null 2>&1`);
 
-    return cmd.split(' ')[0];
+    return cmd.split(" ")[0];
   }
 
-  throw new Error('no player found (paplay, aplay, ffplay)');
+  throw new Error("no player found (paplay, aplay, ffplay)");
 }
 
 /* ---- the model ---- */
@@ -369,7 +384,9 @@ const rng = seed => {
 /* the ids a step may produce: the event types and eos for the first token, then the range of the next parameter */
 const allowedIds = (name, i, disable) => {
   if(i == 0) {
-    const ids = Object.entries(eventId).filter(([n]) => !disable.has(n)).map(([, id]) => id);
+    const ids = Object.entries(eventId)
+      .filter(([n]) => !disable.has(n))
+      .map(([, id]) => id);
 
     return [...ids, EOS];
   }
@@ -381,7 +398,7 @@ const allowedIds = (name, i, disable) => {
   const p = params[i - 1];
   const ids = Array.from({ length: sizes[p] }, (_, k) => paramBase[p] + k);
 
-  return p == 'channel' && disable.has('channels') ? ids.filter(id => !disable.get('channels').has(id - paramBase.channel)) : ids;
+  return p == "channel" && disable.has("channels") ? ids.filter(id => !disable.get("channels").has(id - paramBase.channel)) : ids;
 };
 
 /* softmax over the logits, zero outside the allowed ids, top-p then top-k, then a draw (app_onnx.py sample_top_p_k) */
@@ -414,10 +431,10 @@ function sample(logits, allowed, temp, topP, topK, r) {
 
 /* the key/value cache of one session: names of the past inputs, empty tensors to start from */
 function cacheInfo(session) {
-  return session.inputs.filter(i => i.name.startsWith('past_key_values')).map(i => ({ name: i.name, present: i.name.replace('past_key_values', 'present'), heads: i.dims[1], dim: i.dims[3] }));
+  return session.inputs.filter(i => i.name.startsWith("past_key_values")).map(i => ({ name: i.name, present: i.name.replace("past_key_values", "present"), heads: i.dims[1], dim: i.dims[3] }));
 }
 
-const empty = c => new Tensor('float32', new Float32Array(0), [1, c.heads, 0, c.dim]);
+const empty = c => new Tensor("float32", new Float32Array(0), [1, c.heads, 0, c.dim]);
 
 export class MidiModel {
   /* @param {string} basePath  model_base.onnx
@@ -430,7 +447,7 @@ export class MidiModel {
     this.token = new Session(tokenPath, so);
     this.baseCache = cacheInfo(this.base);
     this.tokenCache = cacheInfo(this.token);
-    this.hiddenSize = this.base.outputs.find(x => x.name == 'hidden')?.dims[2] ?? 1024;
+    this.hiddenSize = this.base.outputs.find(x => x.name == "hidden")?.dims[2] ?? 1024;
   }
 
   /**
@@ -451,9 +468,9 @@ export class MidiModel {
     const r = rng(seed);
     const disable = new Map();
 
-    if(o.noPatchChange) disable.set('patch_change', 1);
-    if(o.noControlChange) disable.set('control_change', 1);
-    if(o.channels) disable.set('channels', new Set(Array.from({ length: 16 }, (_, c) => c).filter(c => !o.channels.includes(c))));
+    if(o.noPatchChange) disable.set("patch_change", 1);
+    if(o.noControlChange) disable.set("control_change", 1);
+    if(o.channels) disable.set("channels", new Set(Array.from({ length: 16 }, (_, c) => c).filter(c => !o.channels.includes(c))));
 
     const rows = prompt.slice(-4096);
     let past = this.baseCache.map(empty);
@@ -466,7 +483,7 @@ export class MidiModel {
 
       fresh.forEach((row, i) => row.forEach((v, j) => (x[i * ROW + j] = BigInt(v))));
 
-      const inputs = { x: new Tensor('int64', x, [1, fresh.length, ROW]) };
+      const inputs = { x: new Tensor("int64", x, [1, fresh.length, ROW]) };
 
       this.baseCache.forEach((c, i) => (inputs[c.name] = past[i]));
 
@@ -478,14 +495,14 @@ export class MidiModel {
       const h = out.hidden.data;
       const hidden = Float32Array.from(h.subarray(h.length - this.hiddenSize));
       let tpast = this.tokenCache.map(empty);
-      let name = '';
+      let name = "";
       let seq = [];
 
       for(let i = 0; i < ROW; i++) {
         const allowed = allowedIds(name, i, disable);
         const ti = {
-          hidden: new Tensor('float32', i == 0 ? hidden : new Float32Array(0), [1, i == 0 ? 1 : 0, this.hiddenSize]),
-          x: i == 0 ? new Tensor('int64', new BigInt64Array(0), [1, 0]) : new Tensor('int64', BigInt64Array.of(BigInt(seq[i - 1])), [1, 1])
+          hidden: new Tensor("float32", i == 0 ? hidden : new Float32Array(0), [1, i == 0 ? 1 : 0, this.hiddenSize]),
+          x: i == 0 ? new Tensor("int64", new BigInt64Array(0), [1, 0]) : new Tensor("int64", BigInt64Array.of(BigInt(seq[i - 1])), [1, 1]),
         };
 
         this.tokenCache.forEach((c, k) => (ti[c.name] = tpast[k]));
@@ -520,7 +537,7 @@ export class MidiModel {
 
 /* @param {string} dir  where `.download skytnt/midi-model-tv2o-medium` put the files, default models/skytnt--midi-model-tv2o-medium
  * @returns {{base: string, token: string}|null}  paths, null when a file is missing */
-export function modelFiles(dir = 'models/skytnt--midi-model-tv2o-medium') {
+export function modelFiles(dir = "models/skytnt--midi-model-tv2o-medium") {
   const base = path.join(dir, FILES[0]);
   const token = path.join(dir, FILES[1]);
 
@@ -533,7 +550,7 @@ export function modelFiles(dir = 'models/skytnt--midi-model-tv2o-medium') {
 export function openMidiModel(dir, o) {
   const f = modelFiles(dir);
 
-  if(!f) throw new Error(`the model files are not in ${dir || 'models/skytnt--midi-model-tv2o-medium'}: .download ${REPO} ${FILES[0]} and ${FILES[1]}`);
+  if(!f) throw new Error(`the model files are not in ${dir || "models/skytnt--midi-model-tv2o-medium"}: .download ${REPO} ${FILES[0]} and ${FILES[1]}`);
 
   return new MidiModel(f.base, f.token, o);
 }
@@ -575,7 +592,7 @@ export function compose(o = {}) {
  * @returns {Generator<{made: number, total: number, row: number[]}, object>} */
 export function* composeSteps(o = {}) {
   const model = o.loaded || openMidiModel(o.model, { threads: o.threads });
-  const out = o.out || 'out/midi-model/compose';
+  const out = o.out || "out/midi-model/compose";
   const n = o.events ?? 256;
   let prompt;
   let channels;
@@ -622,14 +639,14 @@ export function* composeSteps(o = {}) {
   writeMidi(mid, score);
 
   const wav = o.render === false ? null : renderWav(mid, `${out}.wav`, { soundfont: o.soundfont, rate: o.rate });
-  const notes = score.events.filter(e => e.name == 'note');
+  const notes = score.events.filter(e => e.name == "note");
   const last = notes.reduce((a, e) => Math.max(a, e.t + e.dur), 0);
 
   return { mid, wav, model, prompt: prompt.length - 1, made, notes: notes.length, beats: last / 480, seconds: (Date.now() - t0) / 1000 };
 }
 
-const flagNames = new Set(['drums', 'no-render', 'play', 'fetch']);
-const optionNames = new Set([...flagNames, 'patch', 'from', 'bpm', 'events', 'temp', 'top-p', 'top-k', 'seed', 'out', 'model', 'soundfont', 'threads']);
+const flagNames = new Set(["drums", "no-render", "play", "fetch"]);
+const optionNames = new Set([...flagNames, "patch", "from", "bpm", "events", "temp", "top-p", "top-k", "seed", "out", "model", "soundfont", "threads"]);
 
 /**
  * The words of a command line (--patch 0,33 --drums --events 300 ...) as the options of compose(). Also gives
@@ -640,10 +657,10 @@ export function parseComposeArgs(words) {
   const o = {};
 
   for(let i = 0; i < words.length; i++) {
-    const k = words[i].replace(/^--/, '');
+    const k = words[i].replace(/^--/, "");
     const camel = k.replace(/-(\w)/g, (m, c) => c.toUpperCase());
 
-    if(!words[i].startsWith('--') || !optionNames.has(k)) throw new Error(`unknown argument ${words[i]}`);
+    if(!words[i].startsWith("--") || !optionNames.has(k)) throw new Error(`unknown argument ${words[i]}`);
 
     if(flagNames.has(k)) o[camel] = true;
     else if(i + 1 < words.length) o[camel] = words[++i];
@@ -651,10 +668,10 @@ export function parseComposeArgs(words) {
   }
 
   if(o.noRender) o.render = false;
-  if(o.patch !== undefined) o.patches = String(o.patch).split(',').map(Number);
+  if(o.patch !== undefined) o.patches = String(o.patch).split(",").map(Number);
   if(!o.from && !o.patches && !o.drums) o.patches = [0];
 
-  for(const k of ['bpm', 'events', 'temp', 'topP', 'topK', 'seed', 'threads']) if(o[k] !== undefined) o[k] = +o[k];
+  for(const k of ["bpm", "events", "temp", "topP", "topK", "seed", "threads"]) if(o[k] !== undefined) o[k] = +o[k];
 
   return o;
 }

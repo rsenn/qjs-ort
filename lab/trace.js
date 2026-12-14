@@ -7,10 +7,10 @@
  * written as SVG paths, a hole becoming a sub path of its parent (use
  * fill-rule evenodd, the paths carry it).
  */
-import * as cv from 'opencv';
-import fs from 'fs';
-import path from 'path';
-import { range } from './image.js';
+import * as cv from "opencv";
+import fs from "fs";
+import path from "path";
+import { range } from "./image.js";
 
 /* polygon area, positive whatever the winding */
 function area(pts) {
@@ -74,9 +74,9 @@ const num = v => String(Math.round(v * 10) / 10);
 function subPath(pts, smooth) {
   const n = pts.length;
 
-  if(!smooth || n < 4) return 'M' + pts.map(([x, y]) => `${num(x)} ${num(y)}`).join('L') + 'Z';
+  if(!smooth || n < 4) return "M" + pts.map(([x, y]) => `${num(x)} ${num(y)}`).join("L") + "Z";
 
-  const k = typeof smooth == 'number' ? smooth : 1;
+  const k = typeof smooth == "number" ? smooth : 1;
   let d = `M${num(pts[0][0])} ${num(pts[0][1])}`;
 
   for(let i = 0; i < n; i++) {
@@ -88,7 +88,7 @@ function subPath(pts, smooth) {
     d += `C${num(p1[0] + ((p2[0] - p0[0]) / 6) * k)} ${num(p1[1] + ((p2[1] - p0[1]) / 6) * k)} ${num(p2[0] - ((p3[0] - p1[0]) / 6) * k)} ${num(p2[1] - ((p3[1] - p1[1]) / 6) * k)} ${num(p2[0])} ${num(p2[1])}`;
   }
 
-  return d + 'Z';
+  return d + "Z";
 }
 
 /* outlines of one binary image: outer contours with their holes */
@@ -201,7 +201,7 @@ export function trace(mask, w, h, o = {}) {
     for(const { outer, holes } of outlines(bin, epsilon / (o.labels ? sx : 1), minArea / (sx * sy), sx, sy)) {
       const polygons = [outer, ...holes];
 
-      paths.push({ d: polygons.map(p => subPath(p, smooth)).join(''), area: area(outer) - holes.reduce((a, p) => a + area(p), 0), label, polygons });
+      paths.push({ d: polygons.map(p => subPath(p, smooth)).join(""), area: area(outer) - holes.reduce((a, p) => a + area(p), 0), label, polygons });
     }
   }
 
@@ -213,10 +213,10 @@ export function trace(mask, w, h, o = {}) {
     paths,
     svg({ fill, opacity = 1, href, stroke } = {}) {
       const hue = l => `hsl(${Math.round(l * 137.5) % 360} 70% 50%)`;
-      const body = paths.map(p => `<path d="${p.d}" fill="${fill ?? (o.labels ? hue(p.label) : '#000')}" fill-rule="evenodd"${stroke ? ` stroke="${stroke}"` : ''}/>`);
+      const body = paths.map(p => `<path d="${p.d}" fill="${fill ?? (o.labels ? hue(p.label) : "#000")}" fill-rule="evenodd"${stroke ? ` stroke="${stroke}"` : ""}/>`);
 
-      return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n${href ? `<image href="${href}" width="${W}" height="${H}"/>\n` : ''}<g opacity="${opacity}">\n${body.join('\n')}\n</g>\n</svg>\n`;
-    }
+      return `<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink" width="${W}" height="${H}" viewBox="0 0 ${W} ${H}">\n${href ? `<image href="${href}" width="${W}" height="${H}"/>\n` : ""}<g opacity="${opacity}">\n${body.join("\n")}\n</g>\n</svg>\n`;
+    },
   };
 }
 
@@ -224,7 +224,7 @@ export function trace(mask, w, h, o = {}) {
  * @param {string} svg
  * @returns {string} file */
 export function saveSvg(file, svg) {
-  fs.mkdirSync(path.dirname(file) || '.', { recursive: true });
+  fs.mkdirSync(path.dirname(file) || ".", { recursive: true });
   fs.writeFileSync(file, svg);
 
   return file;

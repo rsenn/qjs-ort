@@ -6,35 +6,35 @@
  *
  * Type help() in the REPL. Everything is also importable from lab/*.js.
  */
-import * as hf from './ort-shell.js';
-import * as image from './image.js';
-import * as audio from './audio.js';
-import * as tasks from './tasks.js';
-import * as tracing from './trace.js';
-import { open as openModel, Model, stats, topK, softmax } from './model.js';
-import process from 'process';
+import * as hf from "./ort-shell.js";
+import * as image from "./image.js";
+import * as audio from "./audio.js";
+import * as tasks from "./tasks.js";
+import * as tracing from "./trace.js";
+import { open as openModel, Model, stats, topK, softmax } from "./model.js";
+import process from "process";
 
 const mb = n => (n / 1048576).toFixed(1);
 
 /* print a search result like tools/hf-search.js */
 function print(found) {
   for(const m of found) {
-    console.log(`${m.id}  [${m.task || '-'}]  ${m.downloads} downloads, ${m.likes} likes`);
+    console.log(`${m.id}  [${m.task || "-"}]  ${m.downloads} downloads, ${m.likes} likes`);
     console.log(`    ${m.url}`);
 
     if(m.description) console.log(`    ${m.description}`);
 
-    for(const f of m.files.slice(0, 6)) console.log(`    ${mb(f.size).padStart(8)} MB  ${f.file}${f.data ? '  +data' : ''}`);
+    for(const f of m.files.slice(0, 6)) console.log(`    ${mb(f.size).padStart(8)} MB  ${f.file}${f.data ? "  +data" : ""}`);
 
     if(m.files.length > 6) console.log(`    ... ${m.files.length - 6} more`);
   }
 
-  return found.length + ' models';
+  return found.length + " models";
 }
 
 /* search the Hub and print: find('segmentation', { fp32: true, maxMb: 50 }) or find({ music: true }) */
 async function find(q, o = {}) {
-  if(typeof q == 'object') [q, o] = [undefined, q];
+  if(typeof q == "object") [q, o] = [undefined, q];
 
   return print(await hf.search({ q, ...o }));
 }
@@ -43,7 +43,7 @@ async function find(q, o = {}) {
 async function fetchModel(id, o = {}) {
   const r = await hf.download(id, o);
 
-  console.log(r.files.join('\n'));
+  console.log(r.files.join("\n"));
 
   return openModel(r.path);
 }
@@ -52,7 +52,7 @@ async function fetchModel(id, o = {}) {
 function info(m) {
   console.log(m.describe());
 
-  if(m.labels) console.log(`${m.labels.length} labels, e.g. ${m.labels.slice(0, 5).join(', ')}`);
+  if(m.labels) console.log(`${m.labels.length} labels, e.g. ${m.labels.slice(0, 5).join(", ")}`);
 
   return m;
 }
@@ -93,6 +93,6 @@ Object.assign(globalThis, { hf, image, audio, tasks, trace: tracing.trace, saveS
 
 /* only as the main script: ort-shell.js imports this file for the globals alone */
 if(import.meta.main) {
-  if(process.argv[2]) await import(new URL(process.argv[2], 'file://' + process.cwd() + '/').href);
-  else console.log('lab ready, help() lists the helpers');
+  if(process.argv[2]) await import(new URL(process.argv[2], "file://" + process.cwd() + "/").href);
+  else console.log("lab ready, help() lists the helpers");
 }

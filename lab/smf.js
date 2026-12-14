@@ -47,9 +47,9 @@ export function text(data) {
   const b = Uint8Array.from(data);
 
   try {
-    return new TextDecoder('utf-8', { fatal: true }).decode(b);
+    return new TextDecoder("utf-8", { fatal: true }).decode(b);
   } catch(e) {
-    let s = '';
+    let s = "";
 
     for(let i = 0; i < b.length; i++) s += String.fromCharCode(b[i]);
 
@@ -79,7 +79,7 @@ export function parse(input, { strict = false } = {}) {
   const b = bytesOf(input);
   const warnings = [];
 
-  if(b.length < 14 || ascii(b, 0, 4) !== 'MThd') throw new Error('not a MIDI file');
+  if(b.length < 14 || ascii(b, 0, 4) !== "MThd") throw new Error("not a MIDI file");
 
   const d = new DataView(b.buffer, b.byteOffset, b.byteLength);
   const format = d.getUint16(8);
@@ -105,13 +105,13 @@ export function parse(input, { strict = false } = {}) {
   while(p + 8 <= b.length) {
     const len = d.getUint32(p + 4);
 
-    if(ascii(b, p, 4) !== 'MTrk') {
+    if(ascii(b, p, 4) !== "MTrk") {
       /* an unknown chunk is skipped; garbage (a stray byte between tracks) is searched past for the next MTrk */
       if(/^[\x20-\x7e]{4}$/.test(ascii(b, p, 4)) && p + 8 + len <= b.length) p += 8 + len;
       else {
         let n = p + 1;
 
-        while(n + 4 <= b.length && ascii(b, n, 4) !== 'MTrk') n++;
+        while(n + 4 <= b.length && ascii(b, n, 4) !== "MTrk") n++;
         warn(`garbage before byte ${n}`);
         p = n;
       }
@@ -133,7 +133,7 @@ export function parse(input, { strict = false } = {}) {
     p = q + len;
 
     /* a chunk length longer than the track: the next track starts right after its end-of-track event */
-    if(tr.pos < end && ascii(b, tr.pos, 4) === 'MTrk') {
+    if(tr.pos < end && ascii(b, tr.pos, 4) === "MTrk") {
       warn(`track ${song.tracks.length - 1}: chunk length ${len} is longer than the track`);
       p = tr.pos;
     }
@@ -155,7 +155,7 @@ function parseTrack(b, q, end, index, warn) {
     let c;
 
     do {
-      if(q >= end) throw new Error('truncated');
+      if(q >= end) throw new Error("truncated");
       c = b[q++];
       v = v * 128 + (c & 127);
     } while(c & 128);
@@ -176,7 +176,7 @@ function parseTrack(b, q, end, index, warn) {
 
         q += 2;
         n = rd();
-        if(q + n > end) throw new Error('truncated');
+        if(q + n > end) throw new Error("truncated");
         if(m === 0x2f) ended = true;
         else events.push({ tick: t, meta: m, data: b.slice(q, q + n) });
         q += n;
@@ -188,7 +188,7 @@ function parseTrack(b, q, end, index, warn) {
 
         q++;
         n = rd();
-        if(q + n > end) throw new Error('truncated');
+        if(q + n > end) throw new Error("truncated");
         events.push({ tick: t, bytes: [s, ...b.subarray(q, q + n)] });
         q += n;
         continue;
@@ -216,12 +216,12 @@ function parseTrack(b, q, end, index, warn) {
       const hi = s >> 4;
       const n = hi === 12 || hi === 13 ? 1 : 2;
 
-      if(q + n > end) throw new Error('truncated');
+      if(q + n > end) throw new Error("truncated");
       events.push({ tick: t, bytes: [s, ...b.subarray(q, q + n)] });
       q += n;
     }
   } catch(e) {
-    if(e.message !== 'truncated') throw e;
+    if(e.message !== "truncated") throw e;
     warn(`track ${index}: event cut off at byte ${q}`);
   }
 
@@ -276,11 +276,11 @@ export function write(song) {
 
     out.push(...vlq(Math.max(0, (tr.end || 0) - t)), 0xff, 0x2f, 0);
 
-    return { head: [...tag('MTrk'), ...u32(out.length)], out };
+    return { head: [...tag("MTrk"), ...u32(out.length)], out };
   });
   const division = song.smpte ? ((256 - (Object.keys(SMPTE_FPS).find(k => SMPTE_FPS[k] === song.smpte.fps) || 25)) << 8) | song.smpte.tpf : song.ppq;
 
-  const bytes = [...tag('MThd'), ...u32(6), ...u16(song.format), ...u16(chunks.length), ...u16(division)];
+  const bytes = [...tag("MThd"), ...u32(6), ...u16(song.format), ...u16(chunks.length), ...u16(division)];
 
   for(const c of chunks) {
     bytes.push(...c.head);
@@ -298,7 +298,7 @@ export function write(song) {
  *   returns  a new sorted array
  */
 export function sortEvents(events) {
-  const rank = e => (e.bytes ? ((e.bytes[0] >> 4) === 8 || ((e.bytes[0] >> 4) === 9 && !e.bytes[2]) ? 0 : (e.bytes[0] >> 4) === 9 ? 2 : 1) : 1);
+  const rank = e => (e.bytes ? (e.bytes[0] >> 4 === 8 || (e.bytes[0] >> 4 === 9 && !e.bytes[2]) ? 0 : e.bytes[0] >> 4 === 9 ? 2 : 1) : 1);
 
   return [...events].sort((a, b) => a.tick - b.tick || rank(a) - rank(b));
 }
@@ -322,8 +322,8 @@ export function fromTracks(tracks, { ppq = 960, bpm = 120, end = 0, format = 1 }
   const us = Math.round(60000000 / bpm);
   const name = s => ({ tick: 0, meta: 0x03, data: new TextEncoder().encode(s) });
   const list = [
-    { end, events: [name('tempo'), { tick: 0, meta: 0x51, data: Uint8Array.of(us >> 16, (us >> 8) & 255, us & 255) }, { tick: 0, meta: 0x58, data: Uint8Array.of(4, 2, 24, 8) }] },
-    ...tracks.map(t => ({ end, events: [name(t.name || 'track'), ...(t.meta || []), ...sortEvents(t.events)] }))
+    { end, events: [name("tempo"), { tick: 0, meta: 0x51, data: Uint8Array.of(us >> 16, (us >> 8) & 255, us & 255) }, { tick: 0, meta: 0x58, data: Uint8Array.of(4, 2, 24, 8) }] },
+    ...tracks.map(t => ({ end, events: [name(t.name || "track"), ...(t.meta || []), ...sortEvents(t.events)] })),
   ];
 
   return { format, ppq, tracks: list };
@@ -387,7 +387,7 @@ const tempoUs = e => (e.meta === 0x51 && e.data.length === 3 ? (e.data[0] << 16)
 export function channelView(song) {
   const tempos = [];
   const tracks = song.tracks.map(tr => {
-    const out = { name: '', notes: notes(tr.events), ccs: [], end: tr.end };
+    const out = { name: "", notes: notes(tr.events), ccs: [], end: tr.end };
     let named = false;
 
     for(const e of tr.events) {
@@ -554,10 +554,10 @@ export function songInfo(song) {
       else if(e.meta === 0x58 && e.data.length >= 4) info.timeSignatures.push({ tick: e.tick, num: e.data[0], den: 2 ** e.data[1], clocks: e.data[2], thirtyseconds: e.data[3] });
       else if(e.meta === 0x59 && e.data.length >= 2) info.keySignatures.push({ tick: e.tick, sf: (e.data[0] << 24) >> 24, minor: e.data[1] === 1 });
     }
-    if(!named) info.names.push('');
+    if(!named) info.names.push("");
   }
 
-  for(const k of ['tempos', 'timeSignatures', 'keySignatures']) info[k].sort((a, b) => a.tick - b.tick);
+  for(const k of ["tempos", "timeSignatures", "keySignatures"]) info[k].sort((a, b) => a.tick - b.tick);
 
   return info;
 }
