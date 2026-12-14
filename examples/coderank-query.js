@@ -2,8 +2,9 @@
  * examples/coderank-query.js - query an existing .coderank-index.json
  *
  * Usage:
- *   qjsm examples/coderank-query.js <index.json> <function-file.js> <functionName> [--top N]
- *   qjsm examples/coderank-query.js <index.json> --text "function card text" [--top N]
+ *   qjsm examples/coderank-query.js <index.json> --text-file=FILE [--model DIR] [--top N]
+ *   qjsm examples/coderank-query.js <index.json> --text "function card" [--model DIR] [--top N]
+ *   qjsm examples/coderank-query.js <index.json> <file.js> <fnName> [--model DIR] [--top N]
  */
 import fs from 'fs';
 import path from 'path';
@@ -11,33 +12,74 @@ import process from 'process';
 import { Session, Tensor } from 'ort';
 
 const argv = scriptArgs.slice(1);
-let indexPath, fnFile, fnName, rawText, textFile, TOP = 10;
+let indexPath = null, fnFile = null, fnName = null;
+let rawText = null, textFile = null, modelDir = null, TOP = 10;
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
+
   if (a === '--top') TOP = +argv[++i] || 10;
+  else if (a.startsWith('--top=')) TOP = +a.slice(6) || 10;
   else if (a === '--text') rawText = argv[++i];
-    else if (a === '--text-file') textFile = argv[++i];
-  else if (a === '--text-file=') textFile = a.slice(12);
+  else if (a.startsWith('--text=')) rawText = a.slice(7);
+  else if (a === '--text-file') textFile = argv[++i];
   else if (a.startsWith('--text-file=')) textFile = a.slice(12);
-  else if (!indexPath) indexPath = argv[i];
-  else if (!fnFile) fnFile = argv[i];
-  else if (!fnName) fnName = argv[i];
+  else if (a === '--model') modelDir = argv[++i];
+  else if (a.startsWith('--model=')) modelDir = a.slice(8);
+  else if (!a.startsWith('--')) {
+    if (!indexPath) indexPath = a;
+    else if (!fnFile) fnFile = a;
+    else if (!fnName) fnName = a;
+  }
 }
 
-if (textFile) rawText = fs.readFileSync(textFile, 'utf8');
-
-if (!indexPath || (!rawText && (!fnFile || !fnName))) {
-  process.stderr.write('usage: qjsm examples/coderank-query.js <index.json> (<file.js> <fnName> | --text TEXT) [--top N]\n');
+if (!indexPath) {
+  process.stderr.write(
+    'usage: qjsm examples/coderank-query.js <index.json> (--text-file=FILE | --text TEXT | <file.js> <fnName>) [--model DIR] [--top N]\n'
+  );
   process.exit(2);
 }
 
-const MODEL_DIR = path.resolve('models/sirasagi62--code-rank-embed-onnx');
+/* resolve model directory: --model > script-relative ../models/... > cwd models/... */
+function resolveModelDir() {
+  const candidates = [];
+  if (modelDir) candidates.push(path.resolve(modelDir));
+
+  const scriptUrl = import.meta.url || '';
+  const scriptDir = scriptUrl.startsWith('file://')
+    ? path.dirname(scriptUrl.slice(7))
+    : path.dirname(path.resolve(scriptUrl || '.'));
+
+  candidates.push(path.resolve(scriptDir, '../models/sirasagi62--code-rank-embed-onnx'));
+  candidates.push(path.resolve(scriptDir, '../../models/sirasagi62--code-rank-embed-onnx'));
+  candidates.push(path.resolve('models/sirasagi62--code-rank-embed-onnx'));
+
+  for (const c of candidates) {
+    if (fs.existsSync(path.join(c, 'model.onnx'))) return c;
+  }
+
+  process.stderr.write(`coderank-query: model.onnx not found; tried:\n  ${candidates.join('\n  ')}\n`);
+  process.exit(2);
+}
+
+const MODEL_DIR = resolveModelDir();
+const modelPath = path.join(MODEL_DIR, 'model.onnx');
+const tokPath = path.join(MODEL_DIR, 'tokenizer.json');
+
+if (!fs.existsSync(modelPath)) {
+  process.stderr.write(`coderank-query: missing ${modelPath}\n`);
+  process.exit(2);
+}
+if (!fs.existsSync(tokPath)) {
+  process.stderr.write(`coderank-query: missing ${tokPath}\n`);
+  process.exit(2);
+}
+
 const index = JSON.parse(fs.readFileSync(indexPath, 'utf8'));
 
-/* --- model + WordPiece tokenizer (same as coderank.js) --- */
-const session = new Session(path.join(MODEL_DIR, 'model.onnx'));
-const tokJson = JSON.parse(fs.readFileSync(path.join(MODEL_DIR, 'tokenizer.json'), 'utf8'));
+/* model + WordPiece tokenizer (same as coderank.js) */
+const session = new Session(modelPath);
+const tokJson = JSON.parse(fs.readFileSync(tokPath, 'utf8'));
 const vocab = tokJson.model.vocab;
 const unkId = vocab['[UNK]'] ?? 100;
 const clsId = vocab['[CLS]'] ?? 101;
@@ -55,6 +97,7 @@ function basicTokenize(text) {
   const out = [];
   let cur = '';
   const flush = () => { if (cur) { out.push(cur); cur = ''; } };
+
   for (const ch of text) {
     const c = ch.charCodeAt(0);
     if (c === 0 || c === 0xFFFD || (c < 0x20 && ch !== '\t' && ch !== '\n' && ch !== '\r')) continue;
@@ -71,9 +114,9 @@ function wordpiece(word) {
   const ids = [];
   let start = 0;
   const n = word.length;
+
   while (start < n) {
-    let end = n;
-    let foundId = -1;
+    let end = n, foundId = -1;
     while (start < end) {
       let sub = word.slice(start, end);
       if (start > 0) sub = '##' + sub;
@@ -120,12 +163,13 @@ function cosine(a, b) {
   return dot / (Math.sqrt(na) * Math.sqrt(nb));
 }
 
-/* --- build the function card --- */
+/* build card from file + function name if no --text/--text-file */
 function extractFunctionCard(file, name) {
   const src = fs.readFileSync(file, 'utf8');
-
-  /* simple brace matcher from `function <name>(` or `const <name> = (` / `<name> = (` */
-  const re = new RegExp(`(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=\\s*(?:async\\s*)?(?:function|\\())`, 'm');
+  const re = new RegExp(
+    `(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=\\s*(?:async\\s*)?(?:function|\\())`,
+    'm'
+  );
   const m = re.exec(src);
   if (!m) throw new Error(`function ${name} not found in ${file}`);
 
@@ -144,17 +188,22 @@ function extractFunctionCard(file, name) {
   return header + body.slice(0, 1800);
 }
 
-const card = rawText ?? extractFunctionCard(fnFile, fnName);
+if (textFile) rawText = fs.readFileSync(textFile, 'utf8');
+if (!rawText) {
+  if (!fnFile || !fnName) {
+    process.stderr.write('missing query: pass --text-file=FILE, --text TEXT, or <file.js> <fnName>\n');
+    process.exit(2);
+  }
+  rawText = extractFunctionCard(fnFile, fnName);
+}
 
-/* --- embed and rank --- */
-const vec = encode(card);
+const vec = encode(rawText);
 const all = [
-  ...index.files.map(e => ({ kind: 'file', path: e.path, sim: cosine(vec, Float32Array.from(e.vec)) })),
-  ...index.dirs.map(e => ({ kind: 'dir', path: e.path, sim: cosine(vec, Float32Array.from(e.vec)) })),
+  ...(index.files || []).map(e => ({ kind: 'file', path: e.path, sim: cosine(vec, Float32Array.from(e.vec)) })),
+  ...(index.dirs || []).map(e => ({ kind: 'dir', path: e.path, sim: cosine(vec, Float32Array.from(e.vec)) })),
 ].sort((a, b) => b.sim - a.sim);
 
-console.log(`Query card (${card.length} chars):\n${card.slice(0, 200)}${card.length > 200 ? '\n…' : ''}\n`);
-console.log(`Top ${TOP} candidate destinations:`);
 for (const r of all.slice(0, TOP)) {
-  console.log(`  ${r.sim.toFixed(4)}  [${r.kind}]  ${r.path}`);
+  const p = r.kind === 'dir' || r.path.endsWith('.js') ? r.path : r.path + '.js';
+  console.log(`  ${r.sim.toFixed(4)}  [${r.kind}]  ${p}`);
 }
