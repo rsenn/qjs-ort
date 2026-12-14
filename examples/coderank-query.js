@@ -11,16 +11,21 @@ import process from 'process';
 import { Session, Tensor } from 'ort';
 
 const argv = scriptArgs.slice(1);
-let indexPath, fnFile, fnName, rawText, TOP = 10;
+let indexPath, fnFile, fnName, rawText, textFile, TOP = 10;
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
   if (a === '--top') TOP = +argv[++i] || 10;
   else if (a === '--text') rawText = argv[++i];
+    else if (a === '--text-file') textFile = argv[++i];
+  else if (a === '--text-file=') textFile = a.slice(12);
+  else if (a.startsWith('--text-file=')) textFile = a.slice(12);
   else if (!indexPath) indexPath = argv[i];
   else if (!fnFile) fnFile = argv[i];
   else if (!fnName) fnName = argv[i];
 }
+
+if (textFile) rawText = fs.readFileSync(textFile, 'utf8');
 
 if (!indexPath || (!rawText && (!fnFile || !fnName))) {
   process.stderr.write('usage: qjsm examples/coderank-query.js <index.json> (<file.js> <fnName> | --text TEXT) [--top N]\n');
