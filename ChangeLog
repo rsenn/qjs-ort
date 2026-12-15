@@ -1523,3 +1523,14 @@
 	`<sim> [export] <path>#<name>` rows after the file/dir rows (best
 	--top-exports N, default 8; --internal includes non-exported).
 	File and dir rows and v1 indexes are unchanged.
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell: .download shows a progress bar.
+
+	* lab/ort-shell.js (readBody, download): the response body is read
+	chunk by chunk from fetch().body and, on a terminal, a bar from
+	terminal/widgets progressBar with percent, MB and MB/s is redrawn
+	every 100 ms (not for files under 256 KB, or when stdout is not a
+	tty); a plain # bar stands in when terminal/widgets is not
+	installed.

@@ -145,6 +145,66 @@ export async function search(o = {}) {
 
 const mb = n => (n / 1048576).toFixed(1);
 
+/* terminal/widgets is optional, a plain bar stands in when it is not installed */
+let widgetBar;
+
+try {
+  ({ progressBar: widgetBar } = await import("terminal/widgets"));
+} catch(e) {}
+
+const bar = (fraction, width) => (widgetBar ? widgetBar(fraction, width, { style: { fg: "green" } }) : "#".repeat(Math.round(fraction * width)).padEnd(width, "."));
+
+/* Read a response body chunk by chunk; on a terminal draw a progress bar.
+ * @param {Response} res
+ * @param {number} [expect]  size in bytes when the server sends no content-length
+ * @returns {Promise<Uint8Array>} */
+async function readBody(res, expect = 0) {
+  const total = +(res.headers.get("content-length") || 0) || expect;
+  const tty = process.stdout.isTTY && (!total || total > 262144);
+  const reader = res.body && res.body.getReader ? res.body.getReader() : null;
+  const t0 = Date.now();
+  const chunks = [];
+  let got = 0,
+    last = 0;
+
+  if(!reader) return new Uint8Array(await res.arrayBuffer());
+
+  const draw = () => {
+    const sec = Math.max((Date.now() - t0) / 1000, 0.001);
+    const cols = process.stdout.columns || 80;
+    const tail = `${total ? `${Math.min(100, Math.floor((got * 100) / total))}%  ` : ""}${mb(got)}${total ? `/${mb(total)}` : ""} MB  ${mb(got / sec)} MB/s`;
+    const width = Math.max(10, Math.min(50, cols - tail.length - 4));
+
+    process.stdout.write(`\r\x1b[K  ${total ? bar(got / total, width) : ""} ${tail}`);
+  };
+
+  for(;;) {
+    const { done, value } = await reader.read();
+
+    if(done) break;
+
+    chunks.push(value);
+    got += value.length;
+
+    if(tty && Date.now() - last > 100) {
+      last = Date.now();
+      draw();
+    }
+  }
+
+  if(tty) process.stdout.write("\r\x1b[K");
+
+  const buf = new Uint8Array(got);
+  let at = 0;
+
+  for(const c of chunks) {
+    buf.set(c, at);
+    at += c.length;
+  }
+
+  return buf;
+}
+
 /* Fetch one model file, its external data and the small config/tokenizer files next to it.
  * @param {string} id  owner/name
  * @param {object} [o]
@@ -199,7 +259,7 @@ export async function download(id, o = {}) {
       throw e;
     }
 
-    const buf = new Uint8Array(await res.arrayBuffer());
+    const buf = await readBody(res, f == pick.file ? pick.size : 0);
 
     console.log(`fetched  ${mb(buf.length).padStart(8)} MB  ${f}`);
     console.log(`  url: ${url}`);
