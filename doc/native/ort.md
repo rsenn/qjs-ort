@@ -30,8 +30,8 @@ new Tensor(type, data, dims)
 
 | Argument | |
 |---|---|
-| `type` | Element type name. Supported: `'float32'`, `'float64'`, `'int32'`, `'int64'`, `'uint8'`, `'bool'`, `'string'`. Planned: `'float16'`. |
-| `data` | The matching typed array (`Float32Array` for `'float32'`; `Float64Array` for `'float64'`; `Int32Array` for `'int32'`; `BigInt64Array` for `'int64'`; `Uint8Array` for `'uint8'` and `'bool'`). It is **not copied**: writing to it changes the tensor, and the tensor keeps it alive. For `'bool'` the data is a `Uint8Array` with values 0 or 1. For `'int64'` the data is a `BigInt64Array`. |
+| `type` | Element type name. Supported: `'float32'`, `'float64'`, `'int32'`, `'int64'`, `'uint8'`, `'int8'`, `'int16'`, `'uint16'`, `'uint32'`, `'uint64'`, `'bool'`, `'string'`. Planned: `'float16'`. |
+| `data` | The matching typed array (`Float32Array` for `'float32'`; `Float64Array` for `'float64'`; `Int32Array` for `'int32'`; `BigInt64Array` for `'int64'`; `Uint8Array` for `'uint8'` and `'bool'`; `Int8Array` for `'int8'`; `Int16Array`, `Uint16Array`, `Uint32Array` for `'int16'`, `'uint16'`, `'uint32'`; `BigUint64Array` for `'uint64'`). It is **not copied**: writing to it changes the tensor, and the tensor keeps it alive. For `'bool'` the data is a `Uint8Array` with values 0 or 1. For `'int64'` the data is a `BigInt64Array`. |
 | | `'string'` is the exception: `data` is an `Array` of strings (UTF-8 in the tensor), one per element, and it **is copied**; the tensor keeps no reference to the array. A non-string element or a string with a NUL byte is a `TypeError`, a length that does not match `dims` a `RangeError`. |
 | `dims` | Array of non-negative integers. The product must equal `data.length`, else `RangeError`. `[]` is a scalar (one element). |
 

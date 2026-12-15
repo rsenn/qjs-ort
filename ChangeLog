@@ -1555,3 +1555,18 @@
 	dotfile, README or LICENSE (tokenizer.json, vocab.txt,
 	special_tokens_map.json, spiece.model, labels, ...). The old fixed
 	list stays as the fallback when the listing cannot be read.
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
+	Tensor: int8, int16, uint16, uint32 and uint64 element types.
+
+	* quickjs-ort.c (js_ort_types): five rows for the types a quantized
+	model may take or return, backed by Int8Array, Int16Array,
+	Uint16Array, Uint32Array and BigUint64Array.
+
+	* doc/native/ort.md (Tensor): lists the new types.
+
+	* lab/ort-shell.js (lowPrecision): comment corrected, quantized
+	models run now (RMBG-1.4 model_quantized.onnx, 42 MB: 9.6 s against
+	11.6 s, mask IoU 0.958 and mean alpha difference 0.6% against the
+	fp32 model); they stay out of the default pick.
