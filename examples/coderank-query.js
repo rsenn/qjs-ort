@@ -3,6 +3,7 @@
  *
  * Usage:
  *   qjsm examples/coderank-query.js <index.json> --text-file=FILE [--model DIR] [--top N]
+ *   --top-exports N: rows for a version 2 index, --internal adds non-exported
  *   qjsm examples/coderank-query.js <index.json> --text "function card" [--model DIR] [--top N]
  *   qjsm examples/coderank-query.js <index.json> <file.js> <fnName> [--model DIR] [--top N]
  */
@@ -13,13 +14,16 @@ import { Session, Tensor } from 'ort';
 
 const argv = scriptArgs.slice(1);
 let indexPath = null, fnFile = null, fnName = null;
-let rawText = null, textFile = null, modelDir = null, TOP = 10;
+let rawText = null, textFile = null, modelDir = null, TOP = 10, TOP_EXPORTS = 8, INTERNAL = false;
 
 for (let i = 0; i < argv.length; i++) {
   const a = argv[i];
 
   if (a === '--top') TOP = +argv[++i] || 10;
   else if (a.startsWith('--top=')) TOP = +a.slice(6) || 10;
+  else if (a === '--top-exports') TOP_EXPORTS = +argv[++i] || 8;
+  else if (a.startsWith('--top-exports=')) TOP_EXPORTS = +a.slice(14) || 8;
+  else if (a === '--internal') INTERNAL = true;
   else if (a === '--text') rawText = argv[++i];
   else if (a.startsWith('--text=')) rawText = a.slice(7);
   else if (a === '--text-file') textFile = argv[++i];
@@ -35,7 +39,7 @@ for (let i = 0; i < argv.length; i++) {
 
 if (!indexPath) {
   process.stderr.write(
-    'usage: qjsm examples/coderank-query.js <index.json> (--text-file=FILE | --text TEXT | <file.js> <fnName>) [--model DIR] [--top N]\n'
+    'usage: qjsm examples/coderank-query.js <index.json> (--text-file=FILE | --text TEXT | <file.js> <fnName>) [--model DIR] [--top N] [--top-exports N] [--internal]\n'
   );
   process.exit(2);
 }
@@ -206,4 +210,15 @@ const all = [
 for (const r of all.slice(0, TOP)) {
   const p = r.kind === 'dir' || r.path.endsWith('.js') ? r.path : r.path + '.js';
   console.log(`  ${r.sim.toFixed(4)}  [${r.kind}]  ${p}`);
+}
+
+/* version 2 index: one row per exported function or class, best first */
+if (index.version >= 2 && Array.isArray(index.exports)) {
+  const ex = index.exports
+    .filter(e => INTERNAL || !e.internal)
+    .map(e => ({ path: e.path, name: e.name, sim: cosine(vec, Float32Array.from(e.vec)) }))
+    .sort((a, b) => b.sim - a.sim);
+
+  for (const r of ex.slice(0, TOP_EXPORTS))
+    console.log(`  ${r.sim.toFixed(4)}  [export]  ${r.path}#${r.name}`);
 }

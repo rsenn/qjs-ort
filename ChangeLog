@@ -1506,3 +1506,20 @@
 	* lab/ort-shell.js (repl): a line `name = value` on an undeclared name
 	becomes `globalThis.name = value`; module code is strict, so the
 	direct eval threw "not defined", unlike the plain qjsm REPL.
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
+	coderank: per-export index (version 2), requested by phalanx
+	extract-js to pick the lib/ file a function should move to.
+
+	* examples/coderank.js: the index gets "version": 2 and an "exports"
+	array with one vector per top-level function/class (leading comment,
+	signature, body); non-exported ones carry "internal": true
+	(--no-internal drops them). File vectors are built from a card
+	(path, banner, exports with first comment line, imports) instead of
+	raw code. Added a small JS declaration scanner for this.
+
+	* examples/coderank-query.js: for a version 2 index, prints
+	`<sim> [export] <path>#<name>` rows after the file/dir rows (best
+	--top-exports N, default 8; --internal includes non-exported).
+	File and dir rows and v1 indexes are unchanged.
