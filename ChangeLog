@@ -1534,3 +1534,24 @@
 	every 100 ms (not for files under 256 KB, or when stdout is not a
 	tty); a plain # bar stands in when terminal/widgets is not
 	installed.
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell: .download no longer fails on a missing merges.txt.
+
+	* lab/ort-shell.js (download): every optional extra file (config,
+	preprocessor, tokenizer files, merges.txt) is skipped with "not in
+	repo" when the Hub answers an error; before, only names ending in
+	.json were, so merges.txt turned a 404 into a failed download.
+
+2026-12-15  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-shell: .download fetches every companion file of a model.
+
+	* lab/ort-shell.js (repoFiles, companions, download): the list of
+	extra files comes from the repository listing instead of a fixed
+	six names: every file up to 64 MB at the repository root and in the
+	directory of the .onnx file that is not weights, code, media, a
+	dotfile, README or LICENSE (tokenizer.json, vocab.txt,
+	special_tokens_map.json, spiece.model, labels, ...). The old fixed
+	list stays as the fallback when the listing cannot be read.

@@ -15,8 +15,3 @@
 
       const ws = new WebSocket('ws://127.0.0.1:18780/'); ws.binaryType = 'arraybuffer';
       ws.addEventListener('open', () => ws.send(new Uint8Array(3 * 1048576).buffer));   // no 'message' event arrives
-
-
-- hf-download-optional-text: download() in lab/ort-shell.js only treats a missing `.json` extra as "not in repo"; merges.txt, also in the list of optional files, makes the whole download fail with a 404 for any repository that has no BPE merges, after the model itself was already fetched.
-
-    .download mispeech/ced-tiny

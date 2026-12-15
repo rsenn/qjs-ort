@@ -37,6 +37,36 @@ export async function get(url, token = process.env.HF_TOKEN) {
   return res;
 }
 
+/* every file of a repository with its size
+ * @param {string} id  owner/name
+ * @returns {Promise<{file: string, size: number}[]>} */
+export async function repoFiles(id) {
+  const info = await (await get(`${API}/api/models/${id}?blobs=true`)).json();
+
+  return (info.siblings || []).map(s => ({ file: s.rfilename, size: s.size || 0 }));
+}
+
+/* files that are not model weights, code, images, audio or video */
+const heavy = /\.(onnx|onnx_data|bin|safetensors|pt|pth|ckpt|h5|msgpack|gguf|ggml|ot|tflite|pb|npz|npy|zip|tar|gz|py|png|jpe?g|gif|webp|mp[34]|wav|flac|ogg|mid|git[a-z]*)$/i;
+
+/* the files that belong to a model next to the weights: config, tokenizer, vocabulary, labels, processor
+ * settings, ... - everything small at the repository root and in the directory of the .onnx file
+ * @param {{file: string, size: number}[]} all  repoFiles(id)
+ * @param {string} onnx  repository path of the .onnx file
+ * @returns {string[]} */
+export function companions(all, onnx) {
+  const sub = path.dirname(onnx);
+
+  return all
+    .filter(({ file, size }) => {
+      const d = path.dirname(file);
+      const b = path.basename(file);
+
+      return (d == "." || d == sub) && !heavy.test(b) && !/^(\.|README|LICENSE|NOTICE)/i.test(b) && size <= 64 * 1048576;
+    })
+    .map(f => f.file);
+}
+
 /* .onnx files of a repository with size, precision guess and external data flag
  * @param {string} id  owner/name
  * @returns {Promise<{file: string, size: number, fp32: boolean, data: boolean}[]>} */
@@ -223,12 +253,14 @@ export async function download(id, o = {}) {
 
   const dir = path.join(out, id.replace("/", "--"));
   const need = [pick.file];
+  const all2 = await repoFiles(id).catch(() => []);
+  const extras = all2.length ? companions(all2, pick.file) : ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt"];
   const written = [];
 
   if(pick.data) need.push(pick.file + "_data");
 
   /* labels, preprocessing settings and tokenizer files, when the repository has them */
-  for(const extra of ["config.json", "preprocessor_config.json", "tokenizer.json", "tokenizer_config.json", "vocab.json", "merges.txt"]) if(!fs.existsSync(path.join(dir, extra))) need.push(extra);
+  for(const extra of extras) if(extra != pick.file && !need.includes(extra) && !fs.existsSync(path.join(dir, extra))) need.push(extra);
 
   for(const f of need) {
     const to = path.join(dir, f);
@@ -249,7 +281,7 @@ export async function download(id, o = {}) {
     try {
       res = await get(url);
     } catch(e) {
-      if(/\.json$/.test(f)) {
+      if(extras.includes(f)) {
         console.log(`skip     ${f} (not in repo)`);
         continue;
       }
@@ -287,8 +319,9 @@ Sound directives need qjs-sound (sndfile, samplerate), .classify also ort.
 This file is a library: import { search, files, describe, download } from './ort-shell.js'.
   search(o)          o: q, task, tag, author, sort, limit, maxMb, fp32, desc, audio, music
   files(id)          [{ file, size, fp32, data }]
+  repoFiles(id)      [{ file, size }] every file of the repository
   describe(id)       first paragraph of the model card
-  download(id, o)    o: file, out; also fetches _data, config.json, preprocessor_config.json, tokenizer files
+  download(id, o)    o: file, out; also fetches _data, config.json, preprocessor_config.json, tokenizer files and every other small file next to the model (companions())
   get(url, token)    authenticated fetch, token defaults to $HF_TOKEN
 Searching and downloading from the command line: tools/hf-search.js --help.
 `;
