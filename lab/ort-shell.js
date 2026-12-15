@@ -23,8 +23,8 @@ export const API = "https://huggingface.co";
 export const audioTasks = ["audio-classification", "audio-to-audio", "text-to-audio", "voice-activity-detection", "automatic-speech-recognition", "text-to-speech"];
 export const musicTasks = ["audio-classification", "audio-to-audio", "text-to-audio"];
 
-/* variants that are not the default pick: float16 cannot be fed yet, the
- * quantized ones (int8 and friends) run but lose some accuracy */
+/* variants that are not the default pick: they run, but are half precision
+ * or quantized (int8 and friends) and lose some accuracy */
 const lowPrecision = /(fp16|float16|f16|int8|uint8|q4|q8|bnb4|quantized|_q\b)/i;
 
 /* @param {string} url

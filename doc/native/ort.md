@@ -30,8 +30,8 @@ new Tensor(type, data, dims)
 
 | Argument | |
 |---|---|
-| `type` | Element type name. Supported: `'float32'`, `'float64'`, `'int32'`, `'int64'`, `'uint8'`, `'int8'`, `'int16'`, `'uint16'`, `'uint32'`, `'uint64'`, `'bool'`, `'string'`. Planned: `'float16'`. |
-| `data` | The matching typed array (`Float32Array` for `'float32'`; `Float64Array` for `'float64'`; `Int32Array` for `'int32'`; `BigInt64Array` for `'int64'`; `Uint8Array` for `'uint8'` and `'bool'`; `Int8Array` for `'int8'`; `Int16Array`, `Uint16Array`, `Uint32Array` for `'int16'`, `'uint16'`, `'uint32'`; `BigUint64Array` for `'uint64'`). It is **not copied**: writing to it changes the tensor, and the tensor keeps it alive. For `'bool'` the data is a `Uint8Array` with values 0 or 1. For `'int64'` the data is a `BigInt64Array`. |
+| `type` | Element type name. Supported: `'float32'`, `'float64'`, `'float16'`, `'bfloat16'`, `'int32'`, `'int64'`, `'uint8'`, `'int8'`, `'int16'`, `'uint16'`, `'uint32'`, `'uint64'`, `'bool'`, `'string'`. |
+| `data` | The matching typed array (`Float32Array` for `'float32'`; `Float64Array` for `'float64'`; `Float16Array` for `'float16'`; `Uint16Array` holding the raw bits for `'bfloat16'` (there is no bfloat16 array); `Int32Array` for `'int32'`; `BigInt64Array` for `'int64'`; `Uint8Array` for `'uint8'` and `'bool'`; `Int8Array` for `'int8'`; `Int16Array`, `Uint16Array`, `Uint32Array` for `'int16'`, `'uint16'`, `'uint32'`; `BigUint64Array` for `'uint64'`). It is **not copied**: writing to it changes the tensor, and the tensor keeps it alive. For `'bool'` the data is a `Uint8Array` with values 0 or 1. For `'int64'` the data is a `BigInt64Array`. |
 | | `'string'` is the exception: `data` is an `Array` of strings (UTF-8 in the tensor), one per element, and it **is copied**; the tensor keeps no reference to the array. A non-string element or a string with a NUL byte is a `TypeError`, a length that does not match `dims` a `RangeError`. |
 | `dims` | Array of non-negative integers. The product must equal `data.length`, else `RangeError`. `[]` is a scalar (one element). |
 
@@ -59,7 +59,7 @@ const session = new Session('u2netp.onnx');
 | `Session.create(pathOrBuffer, options?)` | Static. Same arguments and checks as the constructor, returns a `Promise` of the `Session`. The model loads synchronously and the `Promise` is settled at once; every failure the constructor throws is a rejection instead. Works detached (`const { create } = Session`) and on a subclass. It exists so one script can `await Session.create(...)` here and with the browser shim (`doc/web.md`). |
 | `session.inputNames` | `Array` of strings, in model order. |
 | `session.outputNames` | `Array` of strings, in model order. |
-| `session.inputs` | `Array` of objects `{ name, type, dims }` in model order, one per input. `name` is the input name string. `type` is the element type name from the known type table, or `undefined` when the element type has no row in the table (e.g. `float16`, ...) or the value is not a tensor (a sequence or a map). `dims` is an `Array` of numbers, a dynamic dimension is `-1` as ONNX Runtime reports it, a scalar is `[]`; `undefined` when the value is not a tensor. A new `Array` is returned each time the property is read. |
+| `session.inputs` | `Array` of objects `{ name, type, dims }` in model order, one per input. `name` is the input name string. `type` is the element type name from the known type table, or `undefined` when the element type has no row in the table (e.g. `float8e4m3fn`, ...) or the value is not a tensor (a sequence or a map). `dims` is an `Array` of numbers, a dynamic dimension is `-1` as ONNX Runtime reports it, a scalar is `[]`; `undefined` when the value is not a tensor. A new `Array` is returned each time the property is read. |
 | `session.outputs` | `Array` of objects `{ name, type, dims }` in model order, one per output. Same semantics as `inputs`. |
 | `session.run(feeds, outputNames?)` | Runs the model, synchronously. `feeds` is an object, input name to `Tensor`; every model input must be present, no others. `outputNames` is an array of output names, default all. Returns an object, output name to `Tensor`. |
 | `session.release()` | Frees the native session now. Later `run()`, `inputs` and `outputs` throw `Error('session released')`; calling `release()` twice is fine. Without it the garbage collector frees the session. `inputNames` and `outputNames` keep working after release. |
@@ -86,7 +86,7 @@ Planned:
 | Member | |
 |---|---|
 | `session.runAsync(feeds, outputNames?)` | `Promise` version, the model runs on a worker thread; ORT never calls into JS. |
-| `'float16'` tensors, `IoBinding` | Half precision (QuickJS has no half-float typed array) and reuse of output buffers in a realtime loop. |
+| `IoBinding` | Reuse of output buffers in a realtime loop. |
 
 The model path is UTF-8; on Windows it is converted to the wide string ONNX Runtime wants (compiled, not yet run
 there).

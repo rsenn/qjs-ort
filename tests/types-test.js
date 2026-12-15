@@ -105,7 +105,11 @@ const ElemType = {
     INT32: 6,
     INT64: 7,
     BOOL: 9,
-    DOUBLE: 11
+    DOUBLE: 11,
+    INT8: 3,
+    INT16: 5,
+    FLOAT16: 10,
+    BFLOAT16: 16
 };
 
 /* test helpers */
@@ -331,6 +335,20 @@ throwsErrorWithCode(() => {
     const b = new Tensor('float32', new Float32Array([10, 20, 30]), [3]);
     int64Session.run({ a, b });
 }, 'int64 model with float32 input throws Error with code');
+
+/* int8, int16, float16 and bfloat16 round trip through an Identity model */
+for (const [name, elem, array, values] of [
+    ['int8', ElemType.INT8, Int8Array, [-128, -1, 127]],
+    ['int16', ElemType.INT16, Int16Array, [-32768, -1, 32767]],
+    ['float16', ElemType.FLOAT16, Float16Array, [1.5, -2, 65504]],
+    ['bfloat16', ElemType.BFLOAT16, Uint16Array, [0x3fc0, 0xc000, 0x7f7f]],
+]) {
+    const s = new Session(makeModel(elem, 'Identity', 13));
+    check(name + ' model input type', s.inputs[0].type === name);
+    const out = s.run({ a: new Tensor(name, array.from(values), [3]) }).c;
+    check(name + ' round trip', out.type === name && out.data instanceof array && same(out.data, array.from(values)));
+}
+throwsTypeError(() => new Tensor('float16', new Float32Array(3), [3]), 'float16 with a Float32Array throws TypeError');
 
 /* summary */
 console.log('\nPassed: ' + passed + ', Failed: ' + failed);

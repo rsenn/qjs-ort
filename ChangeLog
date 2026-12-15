@@ -1570,3 +1570,33 @@
 	models run now (RMBG-1.4 model_quantized.onnx, 42 MB: 9.6 s against
 	11.6 s, mask IoU 0.958 and mean alpha difference 0.6% against the
 	fp32 model); they stay out of the default pick.
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-imgproc: RMBG cutout backend for opencv-imgproc clients.
+
+	* tools/ort-imgproc.js: new. Same command line as opencv-imgproc;
+	cutout with --quality fast|normal|accurate or --dnn-model rmbg-<1.4|2.0>
+	[-variant] runs the RMBG model with qjs-ort, writes the matte as a
+	16 bit png and calls opencv-imgproc cutout --matte. Everything else
+	is passed through to opencv-imgproc. Moved here from wild-beauty.
+
+	* CMakeLists.txt (INSTALL_LAB): installs the script and the
+	bin/ort-imgproc launcher.
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
+	Tensor: float16 and bfloat16 element types.
+
+	* quickjs-ort.c (js_ort_types): float16 on a Float16Array, bfloat16
+	on a Uint16Array of raw bits (QuickJS has no bfloat16 array). A
+	float16 model input is fed and an output read back like the others.
+
+	* tests/types-test.js: int8, int16, float16 and bfloat16 round trips
+	through an Identity model, and the TypeError for a Float32Array.
+
+	* doc/native/ort.md, TODO.md: the types are listed, the planned entry
+	is removed.
+
+	* tools/ort-imgproc.js: the fp16 file variants are allowed; a
+	float16 model input gets a Float16Array.

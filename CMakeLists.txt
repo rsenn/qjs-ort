@@ -71,7 +71,7 @@ foreach(_t qjs-ort qjs-ort-static)
   endif(TARGET ${_t})
 endforeach(_t)
 
-# The lab (lab/*.js), its command line tools and the playground server. The scripts go to <prefix>/share/qjs-ort, bin/ort-shell, bin/hf-search and
+# The lab (lab/*.js), its command line tools and the playground server. The scripts go to <prefix>/share/qjs-ort, bin/ort-shell, bin/hf-search, bin/ort-imgproc and
 # bin/ort-playground are small launchers that run them with qjsm; they are written at install time so that
 # `cmake --install --prefix DIR` and DESTDIR installs point at the place the files really went.
 option(INSTALL_LAB "Install lab/ and the ort-shell, hf-search commands" ON)
@@ -90,12 +90,12 @@ if(INSTALL_LAB)
     install(FILES out/synth-params.nnw DESTINATION "${LAB_SHARE_DIR}/out")
   endif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out/synth-params.nnw")
 
-  install(FILES tools/hf-search.js DESTINATION "${LAB_SHARE_DIR}/tools")
+  install(FILES tools/hf-search.js tools/ort-imgproc.js DESTINATION "${LAB_SHARE_DIR}/tools")
 
   # dump-nnw.js is a command of its own: in bin/, its imports pointing at the installed nn/
   install_script_rewrite(tools/dump-nnw.js "${CMAKE_INSTALL_BINDIR}" REPLACE "'../nn/" "'../${LAB_SHARE_DIR}/nn/")
 
-  foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js ort-playground:lab/playground/server.js)
+  foreach(_cmd ort-shell:lab/ort-shell.js hf-search:tools/hf-search.js ort-imgproc:tools/ort-imgproc.js ort-playground:lab/playground/server.js)
     string(REPLACE ":" ";" _cmd "${_cmd}")
     list(GET _cmd 0 _name)
     list(GET _cmd 1 _script)

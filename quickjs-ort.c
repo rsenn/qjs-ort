@@ -21,6 +21,8 @@ static OrtMemoryInfo* ort_cpu;     /* CreateCpuMemoryInfo(OrtArenaAllocator, Ort
 static const struct { const char* name; ONNXTensorElementDataType onnx; size_t size; JSTypedArrayEnum array; }
 js_ort_types[] = {
   { "float32", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT, 4, JS_TYPED_ARRAY_FLOAT32 },
+  { "float16", ONNX_TENSOR_ELEMENT_DATA_TYPE_FLOAT16, 2, JS_TYPED_ARRAY_FLOAT16 },
+  { "bfloat16", ONNX_TENSOR_ELEMENT_DATA_TYPE_BFLOAT16, 2, JS_TYPED_ARRAY_UINT16 },  /* raw bits, no bfloat16 array */
   { "float64", ONNX_TENSOR_ELEMENT_DATA_TYPE_DOUBLE, 8, JS_TYPED_ARRAY_FLOAT64 },
   { "int32", ONNX_TENSOR_ELEMENT_DATA_TYPE_INT32, 4, JS_TYPED_ARRAY_INT32 },
   { "int64", ONNX_TENSOR_ELEMENT_DATA_TYPE_INT64, 8, JS_TYPED_ARRAY_BIG_INT64 },

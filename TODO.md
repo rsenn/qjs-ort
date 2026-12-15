@@ -224,7 +224,7 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 - The shim is a plain ES module: typed arrays in and out, no QuickJS C API layer.
 - Done 2026-12-03: `web/ort-web.mjs`, see `doc/web.md`. Left to do:
   - Use it in the playground: a page that runs a model in the browser (the models in `nn/` and the curated ones).
-  - Not covered by the shim yet: `float16` (same open question as native), `IoBinding`, `runAsync`.
+  - Not covered by the shim yet: `float16` and `bfloat16` (native has them since 2026-12-16), `IoBinding`, `runAsync`.
 
 ## midi-model (`lab/midi-model.js`, see `doc/midi-model.md`)
 
