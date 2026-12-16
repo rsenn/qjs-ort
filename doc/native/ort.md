@@ -111,6 +111,13 @@ chosen by the script from `uname`). `-DORT_PREFIX=<dir>` names an existing insta
 fetched CPU packages have no CUDA, XNNPACK or NNAPI provider: `options.providers` then throws the `Error` of
 ONNX Runtime for it, see `ort.providers` for what is there.
 
+For CUDA (and TensorRT) use the GPU package: `sh tools/fetch-onnxruntime.sh 1.32.0 linux-x64-gpu` unpacks it into
+`third_party/onnxruntime-linux-x64-gpu-1.32.0`, configure with `-DORT_PREFIX=` that directory; `cmake --install` then also
+installs `libonnxruntime_providers_cuda.so` and `_tensorrt.so` next to `ort.so`. Version 1.32.0 is built for CUDA 13 and
+cuDNN 9 (`libcudart.so.13`, `libcublas.so.13`, `libcudnn.so.9` must be found by the dynamic linker). `new Session(file,
+{ providers: ['cuda'] })` then runs on the GPU; a model that does not fit in the free video memory fails in `run()` with an
+ONNX Runtime allocation error.
+
 ## Threads
 
 ONNX Runtime is not used from other threads than the one running the `JSContext`; it runs its own worker

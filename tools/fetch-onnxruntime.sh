@@ -6,6 +6,7 @@
 # RUNTIME             source                       what is taken
 #   linux-x64         NuGet package                runtimes/<rt>/native/*.so
 #   linux-arm64       NuGet package                same
+#   linux-x64-gpu     NuGet package (Gpu.Linux)    same, with the CUDA and TensorRT providers (about 235 MB)
 #   android-arm64     Maven Central AAR            jni/arm64-v8a/libonnxruntime.so
 #   android-arm       Maven Central AAR            jni/armeabi-v7a/...
 #   android-x86_64    Maven Central AAR            jni/x86_64/...
@@ -55,6 +56,16 @@ case $rt in
     inc=$tmp/x/build/native/include
     lib=$tmp/x/runtimes/$rt/native
     ;;
+  linux-x64-gpu)
+    # the CUDA build: libonnxruntime_providers_cuda.so and _tensorrt.so next to the library, they need the CUDA
+    # runtime and cuDNN 9 of the machine (CUDA 13 for 1.32.0)
+    curl -fL --retry 2 -o "$tmp/ort.nupkg" \
+      "https://api.nuget.org/v3-flatcontainer/microsoft.ml.onnxruntime.gpu.linux/$ver/microsoft.ml.onnxruntime.gpu.linux.$ver.nupkg"
+    unzip -q -o "$tmp/ort.nupkg" 'build/native/include/*' 'runtimes/linux-x64/native/*' -d "$tmp/x"
+    lib=$tmp/x/runtimes/linux-x64/native
+    # the Gpu package has no headers: they are the ones of the CPU package of the same version
+    inc=$("$0" "$ver" linux-x64)/include
+    ;;
   android-*)
     case $rt in
       android-arm64) abi=arm64-v8a ;;
@@ -70,7 +81,7 @@ case $rt in
     lib=$tmp/x/jni/$abi
     ;;
   *)
-    echo "fetch-onnxruntime.sh: unknown RUNTIME $rt (linux-x64, linux-arm64, android-arm64, android-arm, android-x86_64, android-x86)" >&2
+    echo "fetch-onnxruntime.sh: unknown RUNTIME $rt (linux-x64, linux-x64-gpu, linux-arm64, android-arm64, android-arm, android-x86_64, android-x86)" >&2
     exit 1
     ;;
 esac

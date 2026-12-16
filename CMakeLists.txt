@@ -62,6 +62,14 @@ if(INSTALL_ORT_LIBRARY AND BUILD_SHARED)
   if(EXISTS "${ORT_LIBRARY_DIR}/libonnxruntime_providers_shared.so")
     install(FILES "${ORT_LIBRARY_DIR}/libonnxruntime_providers_shared.so" DESTINATION "${QUICKJS_C_MODULE_DIR}")
   endif(EXISTS "${ORT_LIBRARY_DIR}/libonnxruntime_providers_shared.so")
+
+  # a CUDA build (tools/fetch-onnxruntime.sh 1.32.0 linux-x64-gpu) has its providers as libraries of their own
+  file(GLOB _ort_providers "${ORT_LIBRARY_DIR}/libonnxruntime_providers_*.so")
+  list(FILTER _ort_providers EXCLUDE REGEX "providers_shared\\.so$")
+
+  if(_ort_providers)
+    install(FILES ${_ort_providers} DESTINATION "${QUICKJS_C_MODULE_DIR}")
+  endif(_ort_providers)
 endif(INSTALL_ORT_LIBRARY AND BUILD_SHARED)
 
 foreach(_t qjs-ort qjs-ort-static)

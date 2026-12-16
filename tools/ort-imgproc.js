@@ -14,12 +14,18 @@
  *
  *   fast      u2netp      320 px, 0.2 s, Apache-2.0
  *   normal    rmbg-1.4    1024 px, about 10 s on a cpu, bria non-commercial licence
- *   accurate  rmbg-2.0    1024 px, a bigger net (1 GB), same licence, falls back to rmbg-1.4 when absent
+ *   accurate  rmbg-1.4    the same net: RMBG-2.0 is a few percent sharper but 5 times slower on the cpu and does not
+ *             fit in the free video memory of the 8 GB card, so it is only used when named (--dnn-model rmbg-2.0
+ *             or WB_QUALITY_ACCURATE=rmbg-2.0)
  *
  * rmbg-<1.4|2.0>[-<variant>] with variant fp16, quantized, int8, uint8, q4, q4f16 or bnb4 names a file variant
  WB_QUALITY_FAST, _NORMAL and _ACCURATE
  * override the three names. Weights are looked up in the models directory (--models-dir, WB_MODELS_DIR) as
  * briaai--RMBG-<v>/onnx/model[_variant].onnx (what `ort-shell .download` writes) or rmbg-<v>[-variant].onnx.
+ *
+ * WB_ORT_PROVIDER picks the execution provider: auto (default, cuda when the library has it and the session loads,
+ * else cpu), cuda or cpu. The RMBG exports only run at 1024 x 1024 (their attention reshapes fail at 768 or 896), so there is no
+ * smaller input size.
  *
  * WB_OPENCV_IMGPROC names the opencv tool (default opencv-imgproc). Needs the ort and opencv modules.
  */
@@ -27,7 +33,9 @@ import * as cv from 'opencv';
 import * as fs from 'fs';
 import * as os from 'os';
 import * as std from 'std';
-import { Session, Tensor } from 'ort';
+import * as ort from 'ort';
+
+const { Session, Tensor } = ort;
 
 const OPENCV = std.getenv('WB_OPENCV_IMGPROC') || 'opencv-imgproc';
 const VARIANTS = { fp16: '_fp16', quantized: '_quantized', int8: '_int8', uint8: '_uint8', q4: '_q4', q4f16: '_q4f16', bnb4: '_bnb4' };
@@ -41,7 +49,7 @@ const SPECS = {
 const QUALITY = {
   fast: std.getenv('WB_QUALITY_FAST') || 'u2netp',
   normal: std.getenv('WB_QUALITY_NORMAL') || 'rmbg-1.4',
-  accurate: std.getenv('WB_QUALITY_ACCURATE') || 'rmbg-2.0',
+  accurate: std.getenv('WB_QUALITY_ACCURATE') || 'rmbg-1.4',
 };
 
 const emit = (obj, file = std.out) => {
@@ -95,9 +103,35 @@ function modelsDir(opts) {
 }
 
 // the matte of the model at its own resolution, CV_32F in 0..1
+function log(level, message) {
+  std.err.puts(JSON.stringify({ event: 'log', level, message }) + '\n');
+  std.err.flush();
+}
+
+// a session on the wanted provider, cpu when that fails (no CUDA build, no memory left on the card)
+function open(file, wanted) {
+  const cuda = (wanted == 'cuda' || wanted == 'auto') && ort.providers.includes('CUDAExecutionProvider');
+
+  if(wanted == 'cuda' && !cuda) fail('E_MODEL', 8, 'this onnxruntime has no CUDA provider');
+
+  if(cuda)
+    try {
+      return { session: new Session(file, { providers: ['cuda'] }), provider: 'cuda' };
+    } catch(e) {
+      if(wanted == 'cuda') fail('E_MODEL', 8, 'cuda session failed: ' + e.message);
+
+      log('warn', 'cuda session failed, using the cpu: ' + String(e.message).split('\n')[0]);
+    }
+
+  return { session: new Session(file), provider: 'cpu' };
+}
+
 function matte(found, file) {
   const { spec } = found;
-  const session = new Session(found.file);
+  const wanted = std.getenv('WB_ORT_PROVIDER') || 'auto';
+  const t0 = Date.now();
+  let { session, provider } = open(found.file, wanted);
+  const tLoad = Date.now() - t0;
   const img = cv.imdecode(new Uint8Array(fs.readFileSync(file)), cv.IMREAD_COLOR);
 
   if(!img || img.empty()) fail('E_INPUT', 3, 'cannot decode ' + file);
@@ -109,7 +143,22 @@ function matte(found, file) {
   for(let c = 0; c < 3; c++) for(let i = c * n * n, e = i + n * n; i < e; i++) data[i] = (data[i] - spec.mean[c]) / spec.std[c];
 
   const half = session.inputs[0].type == 'float16';
-  const out = session.run({ [session.inputNames[0]]: new Tensor(half ? 'float16' : 'float32', half ? Float16Array.from(data) : data, [1, 3, n, n]) });
+  const feed = () => ({ [session.inputNames[0]]: new Tensor(half ? 'float16' : 'float32', half ? Float16Array.from(data) : data, [1, 3, n, n]) });
+  let out;
+  let tRun = Date.now();
+
+  try {
+    out = session.run(feed());
+  } catch(e) {
+    // the card ran out of memory half way: the same model on the cpu
+    if(provider != 'cuda' || wanted == 'cuda') throw e;
+
+    log('warn', 'cuda run failed, using the cpu: ' + String(e.message).split('\n')[0]);
+    session.release();
+    ({ session, provider } = { session: new Session(found.file), provider: 'cpu' });
+    out = session.run(feed());
+  }
+
   const t = out[session.outputNames[0]];
   const [h, w] = t.dims.slice(-2);
   const prob = Float32Array.from(t.data);
@@ -125,7 +174,9 @@ function matte(found, file) {
   if(lo < 0 || hi > 1) for(let i = 0; i < prob.length; i++) prob[i] = 1 / (1 + Math.exp(-prob[i]));
   else if(spec.normalise) for(let i = 0, r = Math.max(hi - lo, 1e-6); i < prob.length; i++) prob[i] = (prob[i] - lo) / r;
 
+  tRun = Date.now() - tRun;
   session.release();
+  log('info', `${found.file.replace(/.*\//, '')} on ${provider} at ${n}x${n}: ${Date.now() - t0} ms (load ${tLoad}, run ${tRun})`);
 
   return new cv.Mat(h, w, cv.CV_32F, prob.buffer);
 }
@@ -181,7 +232,7 @@ function main() {
   if(found) {
     tmp = `${std.getenv('TMPDIR') || '/tmp'}/ort-imgproc-${os.getpid?.() ?? Date.now()}-matte.png`;
 
-    if(opts.progress) emit({ event: 'progress', command: 'cutout', stage: 'model', message: 'running ' + name + ' at ' + found.spec.size + 'x' + found.spec.size, percent: 1 });
+    if(opts.progress) emit({ event: 'progress', command: 'cutout', stage: 'model', message: 'running ' + name, percent: 1 });
 
     const m = matte(found, opts.in);
     const u16 = new cv.Mat();

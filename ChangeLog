@@ -1600,3 +1600,29 @@
 
 	* tools/ort-imgproc.js: the fp16 file variants are allowed; a
 	float16 model input gets a Float16Array.
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
+	CUDA build of ONNX Runtime, provider choice in ort-imgproc.
+
+	* tools/fetch-onnxruntime.sh: RUNTIME linux-x64-gpu, the NuGet
+	Gpu.Linux package (CUDA and TensorRT providers); it has no headers,
+	those are taken from the CPU package of the same version.
+
+	* CMakeLists.txt (INSTALL_ORT_LIBRARY): installs every
+	libonnxruntime_providers_*.so next to ort.so, not only the shared one.
+
+	* tools/ort-imgproc.js: WB_ORT_PROVIDER=auto|cuda|cpu, auto takes
+	CUDA when the library has it and falls back to the cpu when the
+	session or the first run fails (out of video memory); the load and
+	run times go to stderr as a log event.
+
+	* doc/native/ort.md: how to build against the GPU package.
+
+2026-12-16  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-imgproc: accurate is RMBG-1.4 as well.
+
+	* tools/ort-imgproc.js (QUALITY): accurate defaults to rmbg-1.4,
+	RMBG-2.0 runs only when named. It takes 23 s on the cpu and does not
+	fit in the free video memory, for a small gain over 1.4.
