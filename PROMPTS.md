@@ -116,3 +116,7 @@
 ## 2026-12-10 00:00 - roman
 
 > in the plain qjsm shell an assignment like this works, make it also work in ort-shell: m = openModel('models/mispeech--ced-tiny/model.onnx')
+
+## 2026-12-17 00:00 - roman
+
+> Handoff for qjs-ort (MASTER session): enforce the ort-imgproc / opencv-imgproc / wild-beauty ownership split with both slave sessions, commit and push ort-imgproc serve mode, verify installed serve and WB_ORT_PROVIDER=auto (CUDA with CPU fallback), keep only measured facts, and finish the AI Lounge bundle in /tmp/ailounge-post-qjs-ort/ (3-panel before/during/after composite, secret scan, update fact-sheet.md, captions.md, post.md).

@@ -28,6 +28,18 @@
  * smaller input size.
  *
  * WB_OPENCV_IMGPROC names the opencv tool (default opencv-imgproc). Needs the ort and opencv modules.
+ *
+ * serve [--preload MODEL]: a long-running process that keeps the sessions loaded, so a cutout does not pay the model load,
+ * the CUDA start-up and the first-run kernels again (about 3.4 s cold against 0.1 s warm for RMBG-1.4 on a GPU). It reads
+ * one json request per line on stdin and answers on stdout, one request at a time, in order:
+ *
+ *   {"id": "7", "args": ["cutout", "--in", "a.jpg", "--out", "cut.png", "--quality", "normal", "--progress"]}
+ *
+ * every line the tool prints for the request (progress events, the last `result` event, errors) is one json object with
+ * "id": "7" added; a request that fails gives {"id": "7", "event": "result", "ok": false, "error": {...}} and the server
+ * goes on. At start it prints {"event": "ready", "pid": N, "providers": [...], "preloaded": "rmbg-1.4"|null}; --preload
+ * (a model name or a quality) loads that model and runs it once so the first request is warm. Stdin closing ends the
+ * server. WB_ORT_KEEP (default 2) is how many sessions stay loaded; they hold their video memory until the process ends.
  */
 import * as cv from 'opencv';
 import * as fs from 'fs';
@@ -52,15 +64,22 @@ const QUALITY = {
   accurate: std.getenv('WB_QUALITY_ACCURATE') || 'rmbg-1.4',
 };
 
-const emit = (obj, file = std.out) => {
-  file.puts(JSON.stringify(obj) + '\n');
-  file.flush();
-};
+// a request that cannot go on: becomes the result event, the exit code of a one-shot run
+class Fail extends Error {
+  constructor(code, exit, message, detail) {
+    super(message);
+    Object.assign(this, { code, exit, detail });
+  }
+}
 
 const fail = (code, exit, message, detail) => {
-  emit({ event: 'result', ok: false, error: { code, message, detail } });
-  std.exit(exit);
+  throw new Fail(code, exit, message, detail);
 };
+
+function log(level, message) {
+  std.err.puts(JSON.stringify({ event: 'log', level, message }) + '\n');
+  std.err.flush();
+}
 
 // the arguments after the command, as opencv-imgproc parses them
 function parse(argv) {
@@ -102,11 +121,11 @@ function modelsDir(opts) {
   return opts['models-dir'] || std.getenv('WB_MODELS_DIR') || `${std.getenv('HOME')}/.local/share/opencv-imgproc/models`;
 }
 
-// the matte of the model at its own resolution, CV_32F in 0..1
-function log(level, message) {
-  std.err.puts(JSON.stringify({ event: 'log', level, message }) + '\n');
-  std.err.flush();
-}
+/* sessions: opened on demand, kept (the newest WB_ORT_KEEP of them) in serve mode, released after the run otherwise */
+
+const sessions = new Map();
+const keep = Math.max(1, Number(std.getenv('WB_ORT_KEEP') || 2));
+let serving = false;
 
 // a session on the wanted provider, cpu when that fails (no CUDA build, no memory left on the card)
 function open(file, wanted) {
@@ -126,59 +145,122 @@ function open(file, wanted) {
   return { session: new Session(file), provider: 'cpu' };
 }
 
-function matte(found, file) {
+function acquire(file, wanted) {
+  const key = file + '|' + wanted;
+  let entry = sessions.get(key);
+
+  if(entry) {
+    sessions.delete(key);
+    sessions.set(key, entry);
+
+    return entry;
+  }
+
+  entry = { key, ...open(file, wanted) };
+  sessions.set(key, entry);
+
+  for(const [k, old] of sessions) {
+    if(sessions.size <= keep) break;
+
+    old.session.release();
+    sessions.delete(k);
+  }
+
+  return entry;
+}
+
+// the entry after a failed run on the card: the same model on the cpu
+function downgrade(entry, file) {
+  entry.session.release();
+  entry.session = new Session(file);
+  entry.provider = 'cpu';
+}
+
+function release(entry) {
+  if(serving) return;
+
+  entry.session.release();
+  sessions.delete(entry.key);
+}
+
+// the input of the net: rgb, resized to its size, (x / 255 - mean) / std, planar. The arithmetic is done by opencv, a
+// loop over the 3 million values in qjs takes a second
+function preprocess(img, spec) {
+  const n = spec.size;
+  const blob = cv.blobFromImage(img, 1 / 255, new cv.Size(n, n), new cv.Scalar(...spec.mean.map(m => m * 255)), true, false);
+  const data = blob.data32F.slice();
+
+  for(let c = 0; c < 3; c++) {
+    if(spec.std[c] == 1) continue;
+
+    const plane = new cv.Mat(n, n, cv.CV_32F, data.buffer.slice(c * n * n * 4, (c + 1) * n * n * 4));
+
+    plane.convertTo(plane, cv.CV_32F, 1 / spec.std[c], 0);
+    data.set(plane.data32F, c * n * n);
+  }
+
+  return data;
+}
+
+// the probability map of the net as a CV_32F Mat in 0..1: a net that ends in logits is squashed (sigmoid), one that
+// ends in a sigmoid is stretched to its own range when the model asks for it (RMBG-1.4)
+function toMatte(t, spec) {
+  const [h, w] = t.dims.slice(-2);
+  const m = new cv.Mat(h, w, cv.CV_32F, t.data.slice().buffer);
+  const { minVal: lo, maxVal: hi } = cv.minMaxLoc(m);
+
+  if(lo < 0 || hi > 1) {
+    const e = new cv.Mat();
+
+    m.convertTo(e, cv.CV_32F, -1, 0);
+    cv.exp(e, e);
+    e.convertTo(e, cv.CV_32F, 1, 1);
+    cv.pow(e, -1, m);
+  } else if(spec.normalise) {
+    const r = Math.max(hi - lo, 1e-6);
+
+    m.convertTo(m, cv.CV_32F, 1 / r, -lo / r);
+  }
+
+  return m;
+}
+
+// the matte of the model at its own resolution, CV_32F in 0..1. img: a decoded photo, or null for a warm-up run
+function matte(found, img) {
   const { spec } = found;
   const wanted = std.getenv('WB_ORT_PROVIDER') || 'auto';
   const t0 = Date.now();
-  let { session, provider } = open(found.file, wanted);
+  const entry = acquire(found.file, wanted);
   const tLoad = Date.now() - t0;
-  const img = cv.imdecode(new Uint8Array(fs.readFileSync(file)), cv.IMREAD_COLOR);
-
-  if(!img || img.empty()) fail('E_INPUT', 3, 'cannot decode ' + file);
-
   const n = spec.size;
-  const blob = cv.blobFromImage(img, 1 / 255, new cv.Size(n, n), new cv.Scalar(0, 0, 0), true, false);
-  const data = blob.data32F.slice();
-
-  for(let c = 0; c < 3; c++) for(let i = c * n * n, e = i + n * n; i < e; i++) data[i] = (data[i] - spec.mean[c]) / spec.std[c];
-
+  const data = img ? preprocess(img, spec) : new Float32Array(3 * n * n);
+  const { session } = entry;
   const half = session.inputs[0].type == 'float16';
-  const feed = () => ({ [session.inputNames[0]]: new Tensor(half ? 'float16' : 'float32', half ? Float16Array.from(data) : data, [1, 3, n, n]) });
+  const feed = () => ({ [entry.session.inputNames[0]]: new Tensor(half ? 'float16' : 'float32', half ? Float16Array.from(data) : data, [1, 3, n, n]) });
   let out;
   let tRun = Date.now();
 
   try {
-    out = session.run(feed());
+    out = entry.session.run(feed());
   } catch(e) {
-    // the card ran out of memory half way: the same model on the cpu
-    if(provider != 'cuda' || wanted == 'cuda') throw e;
+    // the card ran out of memory half way
+    if(entry.provider != 'cuda' || wanted == 'cuda') {
+      release(entry);
+      throw e;
+    }
 
     log('warn', 'cuda run failed, using the cpu: ' + String(e.message).split('\n')[0]);
-    session.release();
-    ({ session, provider } = { session: new Session(found.file), provider: 'cpu' });
-    out = session.run(feed());
+    downgrade(entry, found.file);
+    out = entry.session.run(feed());
   }
 
-  const t = out[session.outputNames[0]];
-  const [h, w] = t.dims.slice(-2);
-  const prob = Float32Array.from(t.data);
-  let lo = Infinity;
-  let hi = -Infinity;
-
-  for(const v of prob) {
-    if(v < lo) lo = v;
-    if(v > hi) hi = v;
-  }
-
-  // a net that ends in logits is squashed, one that ends in a sigmoid is left alone
-  if(lo < 0 || hi > 1) for(let i = 0; i < prob.length; i++) prob[i] = 1 / (1 + Math.exp(-prob[i]));
-  else if(spec.normalise) for(let i = 0, r = Math.max(hi - lo, 1e-6); i < prob.length; i++) prob[i] = (prob[i] - lo) / r;
+  const result = toMatte(out[entry.session.outputNames[0]], spec);
 
   tRun = Date.now() - tRun;
-  session.release();
-  log('info', `${found.file.replace(/.*\//, '')} on ${provider} at ${n}x${n}: ${Date.now() - t0} ms (load ${tLoad}, run ${tRun})`);
+  log('info', `${found.file.replace(/.*\//, '')} on ${entry.provider} at ${n}x${n}: ${Date.now() - t0} ms (load ${tLoad}, run ${tRun})${img ? '' : ', warm-up'}`);
+  release(entry);
 
-  return new cv.Mat(h, w, cv.CV_32F, prob.buffer);
+  return result;
 }
 
 // run a child with its stdout read line by line, returns the exit code
@@ -198,12 +280,10 @@ function run(argv, onLine) {
   return os.waitpid(pid, 0)[1] >> 8;
 }
 
-function main() {
-  const args = scriptArgs.slice(1);
-  const { cmd, opts } = parse(args);
+// the model a request wants: { found, name } with found undefined for a model of opencv-imgproc (u2netp)
+function choose(cmd, opts) {
   const quality = opts.quality;
   let name = opts['dnn-model'] ?? (quality ? QUALITY[quality] : undefined);
-  const passthrough = args.filter((a, i) => a != '--quality' && args[i - 1] != '--quality' && !a.startsWith('--quality='));
   let found;
 
   if(quality && !QUALITY[quality]) fail('E_USAGE', 2, '--quality must be fast, normal or accurate');
@@ -226,38 +306,120 @@ function main() {
     if(!found) name = 'u2netp';
   }
 
-  const rest = passthrough.filter((a, i) => a != '--dnn-model' && passthrough[i - 1] != '--dnn-model');
+  return { found, name };
+}
+
+let serial = 0;
+
+// one request: args as on the command line, out(line) takes every line to print. Returns the exit code
+function handle(args, out, id) {
+  const send = obj => out(JSON.stringify(id === undefined ? obj : { id, ...obj }));
   let tmp;
 
-  if(found) {
-    tmp = `${std.getenv('TMPDIR') || '/tmp'}/ort-imgproc-${os.getpid?.() ?? Date.now()}-matte.png`;
+  try {
+    const { cmd, opts } = parse(args);
+    const { found, name } = choose(cmd, opts);
+    const passthrough = args.filter((a, i) => a != '--quality' && args[i - 1] != '--quality' && !a.startsWith('--quality=') && a != '--dnn-model' && args[i - 1] != '--dnn-model');
+    const rest = passthrough;
 
-    if(opts.progress) emit({ event: 'progress', command: 'cutout', stage: 'model', message: 'running ' + name, percent: 1 });
+    if(found) {
+      tmp = `${std.getenv('TMPDIR') || '/tmp'}/ort-imgproc-${Date.now()}-${serial++}-matte.png`;
 
-    const m = matte(found, opts.in);
-    const u16 = new cv.Mat();
+      if(opts.progress) send({ event: 'progress', command: 'cutout', stage: 'model', message: 'running ' + name, percent: 1 });
 
-    m.convertTo(u16, cv.CV_16U, 65535);
-    cv.imwrite(tmp, u16);
-    rest.push('--matte', tmp, '--dnn-model', name);
-  } else if(name) rest.push('--dnn-model', name);
+      const img = cv.imdecode(new Uint8Array(fs.readFileSync(opts.in ?? fail('E_USAGE', 2, 'missing --in'))), cv.IMREAD_COLOR);
 
-  // the progress of the opencv tool fills 20..100 %, the model run has the first 20
-  const code = run([OPENCV, ...rest], line => {
-    let ev;
+      if(!img || img.empty()) fail('E_INPUT', 3, 'cannot decode ' + opts.in);
 
-    if(found && opts.progress)
+      const u16 = new cv.Mat();
+
+      matte(found, img).convertTo(u16, cv.CV_16U, 65535);
+      cv.imwrite(tmp, u16);
+      rest.push('--matte', tmp, '--dnn-model', name);
+    } else if(name) rest.push('--dnn-model', name);
+
+    // the progress of the opencv tool fills 20..100 %, the model run has the first 20
+    return run([OPENCV, ...rest], line => {
+      let ev;
+
       try {
         ev = JSON.parse(line);
       } catch(e) {}
 
-    if(ev?.event == 'progress' && typeof ev.percent == 'number') line = JSON.stringify({ ...ev, percent: Math.round(20 + ev.percent * 0.8) });
+      if(!ev) send({ event: 'log', level: 'info', message: line });
+      else {
+        if(found && opts.progress && ev.event == 'progress' && typeof ev.percent == 'number') ev.percent = Math.round(20 + ev.percent * 0.8);
 
-    std.out.puts(line + '\n');
-    std.out.flush();
-  });
+        send(ev);
+      }
+    });
+  } catch(e) {
+    const known = e instanceof Fail;
 
-  if(tmp) os.remove(tmp);
+    send({ event: 'result', ok: false, error: { code: known ? e.code : 'E_INTERNAL', message: e.message, detail: e.detail } });
+
+    if(!known) log('error', e.stack ?? String(e));
+
+    return known ? e.exit : 70;
+  } finally {
+    if(tmp) os.remove(tmp);
+  }
+}
+
+const stdout = line => {
+  std.out.puts(line + '\n');
+  std.out.flush();
+};
+
+function serve(opts) {
+  let preloaded = null;
+
+  serving = true;
+
+  if(opts.preload)
+    try {
+      const { found, name } = choose('cutout', { quality: QUALITY[opts.preload] ? opts.preload : undefined, 'dnn-model': QUALITY[opts.preload] ? undefined : opts.preload, 'models-dir': opts['models-dir'] });
+
+      if(found) {
+        matte(found, null);
+        preloaded = name;
+      }
+    } catch(e) {
+      log('error', 'preload failed: ' + e.message);
+    }
+
+  stdout(JSON.stringify({ event: 'ready', pid: os.getpid?.() ?? null, providers: ort.providers, preloaded }));
+
+  let line;
+
+  while((line = std.in.getline()) !== null) {
+    let req;
+
+    if(!line.trim()) continue;
+
+    try {
+      req = JSON.parse(line);
+
+      if(!Array.isArray(req.args) || !req.args.every(a => typeof a == 'string')) throw new Error('args must be an array of strings');
+    } catch(e) {
+      stdout(JSON.stringify({ id: req?.id, event: 'result', ok: false, error: { code: 'E_USAGE', message: 'bad request line: ' + e.message } }));
+      continue;
+    }
+
+    handle(req.args, stdout, req.id ?? null);
+  }
+
+  return 0;
+}
+
+function main() {
+  const args = scriptArgs.slice(1);
+
+  if(args[0] == 'serve') return serve(parse(args.slice(1)).opts);
+
+  const code = handle(args, stdout);
+
+  for(const entry of [...sessions.values()]) release(entry);
 
   return code;
 }
