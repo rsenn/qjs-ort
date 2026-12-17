@@ -120,3 +120,7 @@
 ## 2026-12-17 00:00 - roman
 
 > Handoff for qjs-ort (MASTER session): enforce the ort-imgproc / opencv-imgproc / wild-beauty ownership split with both slave sessions, commit and push ort-imgproc serve mode, verify installed serve and WB_ORT_PROVIDER=auto (CUDA with CPU fallback), keep only measured facts, and finish the AI Lounge bundle in /tmp/ailounge-post-qjs-ort/ (3-panel before/during/after composite, secret scan, update fact-sheet.md, captions.md, post.md).
+
+## 2026-12-17 00:30 - roman
+
+> Handoff (MASTER, after /clear): (1) make the default models dir resolve RMBG-1.4 weights so ort-imgproc --quality normal runs RMBG-1.4 with no env vars, verify, record as MEASURED; (2) replace the hibiscus screenshots in the AI Lounge bundle with one of the user's own collage artworks (Chlini Wunder / Himmelgüegeli mit 6 Pünktli), coordinate with wild-beauty, rebuild the 3-panel composite and result, secret scan, fix stale lines in fact-sheet/captions/post; (3) then continue autonomously on open qjs-ort items (RMBG-2.0 SIGTERM exit 143, automated serve test, RMBG-2.0 cleanup), verify with installed binaries, MEASURED numbers only, commit and push with GNU ChangeLog, explicit git add, no trailers.

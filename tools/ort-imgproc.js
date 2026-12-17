@@ -20,7 +20,7 @@
  *
  * rmbg-<1.4|2.0>[-<variant>] with variant fp16, quantized, int8, uint8, q4, q4f16 or bnb4 names a file variant
  WB_QUALITY_FAST, _NORMAL and _ACCURATE
- * override the three names. Weights are looked up in the models directory (--models-dir, WB_MODELS_DIR) as
+ * override the three names. Weights are looked up in the models directory (--models-dir or WB_MODELS_DIR, else ~/.local/share/opencv-imgproc/models, then ~/.local/share/qjs-ort/models) as
  * briaai--RMBG-<v>/onnx/model[_variant].onnx (what `ort-shell .download` writes) or rmbg-<v>[-variant].onnx.
  *
  * WB_ORT_PROVIDER picks the execution provider: auto (default, cuda when the library has it and the session loads,
@@ -100,7 +100,7 @@ function parse(argv) {
 }
 
 // the file of a model name, or undefined
-function find(name, dir) {
+function find(name, dirs) {
   const m = /^rmbg(?:-(1\.4|2\.0))?(?:-(\w+))?$/.exec(name);
 
   if(!m) return;
@@ -111,14 +111,19 @@ function find(name, dir) {
   if(m[2] && !(m[2] in VARIANTS)) return;
 
   const suffix = variant ? VARIANTS[variant] : '';
-  const list = [`${dir}/${SPECS[ver].dir}/onnx/model${suffix}.onnx`, `${dir}/rmbg-${ver}${variant ? '-' + variant : ''}.onnx`];
+  const list = dirs.flatMap(dir => [`${dir}/${SPECS[ver].dir}/onnx/model${suffix}.onnx`, `${dir}/rmbg-${ver}${variant ? '-' + variant : ''}.onnx`]);
   const file = list.find(f => os.stat(f)[1] == 0);
 
   return file && { file, ver, spec: SPECS[ver] };
 }
 
-function modelsDir(opts) {
-  return opts['models-dir'] || std.getenv('WB_MODELS_DIR') || `${std.getenv('HOME')}/.local/share/opencv-imgproc/models`;
+// the directories searched for weights: the named one only, else the opencv-imgproc one, then the qjs-ort one
+// (what `ort-shell .download --out ~/.local/share/qjs-ort/models` fills, or a symlink to a models/ checkout)
+function modelsDirs(opts) {
+  const named = opts['models-dir'] || std.getenv('WB_MODELS_DIR');
+  const home = std.getenv('HOME');
+
+  return named ? [named] : [`${home}/.local/share/opencv-imgproc/models`, `${home}/.local/share/qjs-ort/models`];
 }
 
 /* sessions: opened on demand, kept (the newest WB_ORT_KEEP of them) in serve mode, released after the run otherwise */
@@ -295,12 +300,12 @@ function choose(cmd, opts) {
     for(const n of chain) {
       if(n == 'u2netp') break;
 
-      if((found = find(n, modelsDir(opts)))) {
+      if((found = find(n, modelsDirs(opts)))) {
         name = n;
         break;
       }
 
-      if(opts['dnn-model'] && /^rmbg/.test(n)) fail('E_MODEL', 8, 'model file missing for ' + n, { modelsDir: modelsDir(opts) });
+      if(opts['dnn-model'] && /^rmbg/.test(n)) fail('E_MODEL', 8, 'model file missing for ' + n, { modelsDirs: modelsDirs(opts) });
     }
 
     if(!found) name = 'u2netp';

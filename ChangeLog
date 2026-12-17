@@ -1643,3 +1643,19 @@
 	min and max and the sigmoid of the matte are done by opencv, not by
 	loops over 3 million values in qjs (about 1.5 s of every run). A warm
 	RMBG-1.4 matte on the GPU takes 74 ms instead of 2 s.
+
+2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-imgproc: RMBG weights are found without WB_MODELS_DIR.
+
+	* tools/ort-imgproc.js (modelsDirs, find): without --models-dir or
+	WB_MODELS_DIR the weights are looked up in
+	~/.local/share/opencv-imgproc/models and then in
+	~/.local/share/qjs-ort/models. --quality normal used to fall back to
+	u2netp silently when the first one had no RMBG files. The E_MODEL
+	error lists the directories searched (modelsDirs).
+
+	* tests/imgproc-serve-test.js: new. Runs "ort-imgproc serve" on three
+	requests (ok, missing input, ok) and checks the ready line, the ids,
+	the order, that the failed request does not end the server and that
+	the model is rmbg-1.4.
