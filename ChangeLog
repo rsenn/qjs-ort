@@ -1659,3 +1659,22 @@
 	requests (ok, missing input, ok) and checks the ready line, the ids,
 	the order, that the failed request does not end the server and that
 	the model is rmbg-1.4.
+
+2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-imgproc: refuse a run that the out-of-memory killer would end.
+
+	The SIGTERM (exit 143, no result line) of RMBG-2.0 on the cpu came
+	from earlyoom, which sends SIGTERM to the biggest process when less
+	than 10 % of the memory is free (journal: "sending SIGTERM to process
+	... qjsm, VmRSS 7561 MiB"). One run peaks at 8.36 to 8.46 GB resident
+	(5 runs, /usr/bin/time); turning off the memory pattern and the cpu
+	arena only lowered it to 7.97 GB, so that was not pursued.
+
+	* tools/ort-imgproc.js (memInfo, needMemory, matte, SPECS): a cpu run
+	of a model with cpuPeakMb (RMBG-2.0: 8500) needs that much plus 10 %
+	of MemTotal in MemAvailable, else the result is ok false, code
+	E_MEMORY, exit 9, with availableMb and neededMb. Checked with 5 GB
+	held by another process (7836 MB available, 11702 needed: exit 9
+	after 3.16 s) and without it (ok true). WB_ORT_MEMCHECK=0 turns it
+	off. RMBG-1.4 is not affected.

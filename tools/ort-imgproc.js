@@ -29,6 +29,10 @@
  *
  * WB_OPENCV_IMGPROC names the opencv tool (default opencv-imgproc). Needs the ort and opencv modules.
  *
+ * RMBG-2.0 on the cpu peaks at about 8.4 GB resident (measured). When less than that plus 10 % of the machine's memory is
+ * available, the run fails at once with E_MEMORY (exit 9) instead of being ended by the out-of-memory killer (earlyoom and
+ * systemd-oomd send SIGTERM, which shows as exit 143 without a result line). WB_ORT_MEMCHECK=0 turns the check off.
+ *
  * serve [--preload MODEL]: a long-running process that keeps the sessions loaded, so a cutout does not pay the model load,
  * the CUDA start-up and the first-run kernels again (about 3.4 s cold against 0.1 s warm for RMBG-1.4 on a GPU). It reads
  * one json request per line on stdin and answers on stdout, one request at a time, in order:
@@ -55,7 +59,8 @@ const VARIANTS = { fp16: '_fp16', quantized: '_quantized', int8: '_int8', uint8:
 // preprocessing of each RMBG generation (their preprocessor_config.json), input is rgb 0..1
 const SPECS = {
   '1.4': { dir: 'briaai--RMBG-1.4', size: 1024, mean: [0.5, 0.5, 0.5], std: [1, 1, 1], normalise: true },
-  '2.0': { dir: 'briaai--RMBG-2.0', size: 1024, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225], normalise: false },
+  // cpuPeakMb: the peak resident size of one run on the cpu (measured: 8360140 and 8464680 KB for model_quantized)
+  '2.0': { dir: 'briaai--RMBG-2.0', size: 1024, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225], normalise: false, cpuPeakMb: 8500 },
 };
 
 const QUALITY = {
@@ -230,6 +235,33 @@ function toMatte(t, spec) {
   return m;
 }
 
+// MemAvailable and MemTotal of /proc/meminfo in MB, or null
+function memInfo() {
+  const f = std.open('/proc/meminfo', 'r');
+  const text = f ? f.readAsString() : '';
+  const get = k => new RegExp(`^${k}:\\s+(\\d+) kB`, 'm').exec(text)?.[1] / 1024;
+
+  f?.close();
+
+  return get('MemAvailable') ? { available: get('MemAvailable'), total: get('MemTotal') } : null;
+}
+
+// a run of a model that needs gigabytes on the cpu is refused when the machine does not have them free: the out-of-memory
+// killer (earlyoom, systemd-oomd) would end the process with SIGTERM (exit 143) and no result line half way through.
+// earlyoom acts at 10 % free, so that much stays untouched. WB_ORT_MEMCHECK=0 turns the check off.
+function needMemory(spec, entry) {
+  const mem = spec.cpuPeakMb && entry.provider == 'cpu' && std.getenv('WB_ORT_MEMCHECK') != '0' ? memInfo() : null;
+
+  if(!mem) return;
+
+  const need = spec.cpuPeakMb + mem.total * 0.1;
+
+  if(mem.available < need) {
+    release(entry);
+    fail('E_MEMORY', 9, `not enough free memory for this model on the cpu: ${Math.round(mem.available)} MB available, ${Math.round(need)} MB needed`, { availableMb: Math.round(mem.available), neededMb: Math.round(need) });
+  }
+}
+
 // the matte of the model at its own resolution, CV_32F in 0..1. img: a decoded photo, or null for a warm-up run
 function matte(found, img) {
   const { spec } = found;
@@ -238,6 +270,9 @@ function matte(found, img) {
   const entry = acquire(found.file, wanted);
   const tLoad = Date.now() - t0;
   const n = spec.size;
+
+  needMemory(spec, entry);
+
   const data = img ? preprocess(img, spec) : new Float32Array(3 * n * n);
   const { session } = entry;
   const half = session.inputs[0].type == 'float16';
@@ -256,6 +291,7 @@ function matte(found, img) {
 
     log('warn', 'cuda run failed, using the cpu: ' + String(e.message).split('\n')[0]);
     downgrade(entry, found.file);
+    needMemory(spec, entry);
     out = entry.session.run(feed());
   }
 
