@@ -1678,3 +1678,23 @@
 	held by another process (7836 MB available, 11702 needed: exit 9
 	after 3.16 s) and without it (ok true). WB_ORT_MEMCHECK=0 turns it
 	off. RMBG-1.4 is not affected.
+
+2026-12-17  Roman Senn  <roman.l.senn@gmail.com>
+
+	ort-imgproc: RMBG-2.0 is no longer supported.
+
+	Only RMBG-1.4 is used: RMBG-2.0 peaks at about 8.4 GB resident on the
+	cpu (5 runs, 8463632 to 8464680 KB) and does not fit in the video
+	memory of the 8 GB card. The weights (models/briaai--RMBG-2.0, 1.8 GB)
+	were deleted, as was the link to them in
+	~/.local/share/wild-beauty/models.
+
+	* tools/ort-imgproc.js (SPECS, find, header): the 2.0 spec and the
+	version alternative of the model name are gone, "--dnn-model
+	rmbg-2.0" now fails with E_MODEL (model file missing).
+
+	* tools/ort-imgproc.js (memInfo, needMemory, matte): removed again,
+	the E_MEMORY guard of the previous entry only served RMBG-2.0.
+	WB_ORT_MEMCHECK no longer exists. Checked with the installed copy:
+	--quality normal without environment variables runs rmbg-1.4 on cuda
+	(1565 ms, load 763, run 790), tests/imgproc-serve-test.js passes.

@@ -3,7 +3,7 @@
  * ort-imgproc: opencv-imgproc with an ONNX Runtime backend for the cutout matte.
  *
  * A drop-in for WB_IMGPROC (installed as bin/ort-imgproc by qjs-ort) (same command line, same ndjson on stdout). `cutout` with an RMBG model
- * (RMBG-1.4, RMBG-2.0 and their quantized variants) runs the model with qjs-ort, writes the matte as a
+ * (RMBG-1.4 and its fp16 and quantized variants) runs the model with qjs-ort, writes the matte as a
  * 16 bit png and lets `opencv-imgproc cutout --matte` do everything else (refine, subjects, edge colour,
  * outlines, phases, files), so the result is the one of the opencv backend with a better matte. Every
  * other command, and `cutout` with u2netp, is passed through to opencv-imgproc unchanged.
@@ -14,24 +14,19 @@
  *
  *   fast      u2netp      320 px, 0.2 s, Apache-2.0
  *   normal    rmbg-1.4    1024 px, about 10 s on a cpu, bria non-commercial licence
- *   accurate  rmbg-1.4    the same net: RMBG-2.0 is a few percent sharper but 5 times slower on the cpu and does not
- *             fit in the free video memory of the 8 GB card, so it is only used when named (--dnn-model rmbg-2.0
- *             or WB_QUALITY_ACCURATE=rmbg-2.0)
+ *   accurate  rmbg-1.4    the same net (RMBG-2.0 is not supported: it peaks at about 8.4 GB resident on the cpu and does
+ *             not fit in the video memory of the 8 GB card)
  *
- * rmbg-<1.4|2.0>[-<variant>] with variant fp16, quantized, int8, uint8, q4, q4f16 or bnb4 names a file variant
+ * rmbg-1.4[-<variant>] with variant fp16, quantized, int8, uint8, q4, q4f16 or bnb4 names a file variant
  WB_QUALITY_FAST, _NORMAL and _ACCURATE
  * override the three names. Weights are looked up in the models directory (--models-dir or WB_MODELS_DIR, else ~/.local/share/opencv-imgproc/models, then ~/.local/share/qjs-ort/models) as
- * briaai--RMBG-<v>/onnx/model[_variant].onnx (what `ort-shell .download` writes) or rmbg-<v>[-variant].onnx.
+ * briaai--RMBG-1.4/onnx/model[_variant].onnx (what `ort-shell .download` writes) or rmbg-1.4[-variant].onnx.
  *
  * WB_ORT_PROVIDER picks the execution provider: auto (default, cuda when the library has it and the session loads,
  * else cpu), cuda or cpu. The RMBG exports only run at 1024 x 1024 (their attention reshapes fail at 768 or 896), so there is no
  * smaller input size.
  *
  * WB_OPENCV_IMGPROC names the opencv tool (default opencv-imgproc). Needs the ort and opencv modules.
- *
- * RMBG-2.0 on the cpu peaks at about 8.4 GB resident (measured). When less than that plus 10 % of the machine's memory is
- * available, the run fails at once with E_MEMORY (exit 9) instead of being ended by the out-of-memory killer (earlyoom and
- * systemd-oomd send SIGTERM, which shows as exit 143 without a result line). WB_ORT_MEMCHECK=0 turns the check off.
  *
  * serve [--preload MODEL]: a long-running process that keeps the sessions loaded, so a cutout does not pay the model load,
  * the CUDA start-up and the first-run kernels again (about 3.4 s cold against 0.1 s warm for RMBG-1.4 on a GPU). It reads
@@ -56,11 +51,9 @@ const { Session, Tensor } = ort;
 const OPENCV = std.getenv('WB_OPENCV_IMGPROC') || 'opencv-imgproc';
 const VARIANTS = { fp16: '_fp16', quantized: '_quantized', int8: '_int8', uint8: '_uint8', q4: '_q4', q4f16: '_q4f16', bnb4: '_bnb4' };
 
-// preprocessing of each RMBG generation (their preprocessor_config.json), input is rgb 0..1
+// preprocessing of the RMBG model (its preprocessor_config.json), input is rgb 0..1
 const SPECS = {
   '1.4': { dir: 'briaai--RMBG-1.4', size: 1024, mean: [0.5, 0.5, 0.5], std: [1, 1, 1], normalise: true },
-  // cpuPeakMb: the peak resident size of one run on the cpu (measured: 8360140 and 8464680 KB for model_quantized)
-  '2.0': { dir: 'briaai--RMBG-2.0', size: 1024, mean: [0.485, 0.456, 0.406], std: [0.229, 0.224, 0.225], normalise: false, cpuPeakMb: 8500 },
 };
 
 const QUALITY = {
@@ -106,7 +99,7 @@ function parse(argv) {
 
 // the file of a model name, or undefined
 function find(name, dirs) {
-  const m = /^rmbg(?:-(1\.4|2\.0))?(?:-(\w+))?$/.exec(name);
+  const m = /^rmbg(?:-(1\.4))?(?:-(\w+))?$/.exec(name);
 
   if(!m) return;
 
@@ -235,33 +228,6 @@ function toMatte(t, spec) {
   return m;
 }
 
-// MemAvailable and MemTotal of /proc/meminfo in MB, or null
-function memInfo() {
-  const f = std.open('/proc/meminfo', 'r');
-  const text = f ? f.readAsString() : '';
-  const get = k => new RegExp(`^${k}:\\s+(\\d+) kB`, 'm').exec(text)?.[1] / 1024;
-
-  f?.close();
-
-  return get('MemAvailable') ? { available: get('MemAvailable'), total: get('MemTotal') } : null;
-}
-
-// a run of a model that needs gigabytes on the cpu is refused when the machine does not have them free: the out-of-memory
-// killer (earlyoom, systemd-oomd) would end the process with SIGTERM (exit 143) and no result line half way through.
-// earlyoom acts at 10 % free, so that much stays untouched. WB_ORT_MEMCHECK=0 turns the check off.
-function needMemory(spec, entry) {
-  const mem = spec.cpuPeakMb && entry.provider == 'cpu' && std.getenv('WB_ORT_MEMCHECK') != '0' ? memInfo() : null;
-
-  if(!mem) return;
-
-  const need = spec.cpuPeakMb + mem.total * 0.1;
-
-  if(mem.available < need) {
-    release(entry);
-    fail('E_MEMORY', 9, `not enough free memory for this model on the cpu: ${Math.round(mem.available)} MB available, ${Math.round(need)} MB needed`, { availableMb: Math.round(mem.available), neededMb: Math.round(need) });
-  }
-}
-
 // the matte of the model at its own resolution, CV_32F in 0..1. img: a decoded photo, or null for a warm-up run
 function matte(found, img) {
   const { spec } = found;
@@ -270,9 +236,6 @@ function matte(found, img) {
   const entry = acquire(found.file, wanted);
   const tLoad = Date.now() - t0;
   const n = spec.size;
-
-  needMemory(spec, entry);
-
   const data = img ? preprocess(img, spec) : new Float32Array(3 * n * n);
   const { session } = entry;
   const half = session.inputs[0].type == 'float16';
@@ -291,7 +254,6 @@ function matte(found, img) {
 
     log('warn', 'cuda run failed, using the cpu: ' + String(e.message).split('\n')[0]);
     downgrade(entry, found.file);
-    needMemory(spec, entry);
     out = entry.session.run(feed());
   }
 
