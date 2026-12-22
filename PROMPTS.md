@@ -124,3 +124,18 @@
 ## 2026-12-17 00:30 - roman
 
 > Handoff (MASTER, after /clear): (1) make the default models dir resolve RMBG-1.4 weights so ort-imgproc --quality normal runs RMBG-1.4 with no env vars, verify, record as MEASURED; (2) replace the hibiscus screenshots in the AI Lounge bundle with one of the user's own collage artworks (Chlini Wunder / Himmelgüegeli mit 6 Pünktli), coordinate with wild-beauty, rebuild the 3-panel composite and result, secret scan, fix stale lines in fact-sheet/captions/post; (3) then continue autonomously on open qjs-ort items (RMBG-2.0 SIGTERM exit 143, automated serve test, RMBG-2.0 cleanup), verify with installed binaries, MEASURED numbers only, commit and push with GNU ChangeLog, explicit git add, no trailers.
+
+## 2026-12-22 20:27 - roman
+
+> i want to train a module that runs in onnxruntime or preferrably an even simpler inference engine within a JS SDL2 game.... the model should make the arrangement resp. chooses the music during a game... i don't know yet what the input will be... but the output will be choosing from MIDI sequences (with awareness which instruments they play and what the musical content is) and/or it will sequence some incidentary MIDI itself...i want it a bit like LucasArts Monkey Island 2, where the sound is very variable and changes with the situation
+
+## 2026-12-22 20:35 - roman
+
+> talk to the session 'paco-paco' so you got an idea about the game... then ask me questions and propose the best possible way for a dynamic sound engine using a neural net
+
+## 2026-12-22 21:10 - roman
+
+> music should variate in tempo, layers only; layering first, workshop and race, go ahead
+## 2026-12-22 21:20 - roman
+
+> commit and pu sh this

@@ -1698,3 +1698,32 @@
 	WB_ORT_MEMCHECK no longer exists. Checked with the installed copy:
 	--quality normal without environment variables runs rmbg-1.4 on cuda
 	(1565 ms, load 763, run 790), tests/imgproc-serve-test.js passes.
+
+2026-12-22  Roman Senn  <roman.l.senn@gmail.com>
+
+	Dynamic music engine, first slice: layers by intensity, tempo by state.
+
+	For the paco-paco game: a hand-composed layered MIDI tune is played
+	so that layers come in and out on bar lines and the tempo follows the
+	game state. Pure JS, no audio, same code on qjsm, node and the browser.
+
+	* music/cueset.js (tagged, role, cueSet, gain): splits a Song into
+	layers, reads {role= on=} tags from track names, infers role and
+	fade-in intensity otherwise, drum layers by density.
+
+	* music/player.js (Player): beat clock, gain fixed per bar and faded
+	across it by velocity scaling, tempo slew of 1.5 bpm per beat,
+	note-offs for faded layers, counted note bookkeeping for overlapping
+	same-pitch notes, output independent of the advance() chunk size.
+
+	* music/director.js (Director): rule baseline from game state to
+	intensity and bpm, smoothed per beat; a trained net replaces step().
+
+	* tests/music-test.js, tests/music/skeleton.mid: 13 checks, all pass
+	on the paco-paco skeleton tune (a copy of paco_skeleton.mid).
+
+	* tools/music-demo.js: scripted race or workshop scenario written as
+	a .mid file, rendered with fluidsynth to check by ear.
+
+	* doc/dynamic-music.md, TODO.md: design, rules, tag convention, order
+	of the next steps.

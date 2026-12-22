@@ -54,6 +54,30 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
   async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) works, the pending tasks are listed below; the two models follow once the user says to train.
 
+## Dynamic music for paco-paco (use case 10, started 2026-12-22)
+
+Design and rules: `doc/dynamic-music.md`. Decided with the author: layers only, tempo varies, workshop and race first.
+Facts about the game came from the `paco-paco` session (no music renderer exists there yet, the game state is not in
+code yet, audio is mono 22.05 kHz mixed in JS). Order:
+
+1. **[done 2026-12-22] Layer engine**: `music/cueset.js`, `player.js`, `director.js` (rules), `tests/music-test.js`,
+   `tools/music-demo.js`. Checked on `paco_skeleton.mid` through FluidSynth offline; NOT heard by ear yet.
+2. **USER: listen to `out/music-demo.wav`** (`qjsm tools/music-demo.js race|workshop`), say what is off: layer order, fade
+   speed, tempo range (0.88 to 1.2 of the file tempo), one-bar reaction time.
+3. **IN PROGRESS: the cue sets**: the author composes the workshop and the race tune as layered Rosegarden files with
+   tags (`doc/dynamic-music.md`); until then the skeleton is the stand-in. Open: the race tune's tempo range and how many
+   layers.
+4. Cue-set switching (workshop to race, scene changes): bar-quantised crossfade or a bridge clip, key and tempo of the
+   two sets must agree or the fade goes through a drum-only layer.
+5. Fix the director state vector with the paco-paco session once game code exists; a logging tool (sliders for the state,
+   live play through the ALSA FluidSynth port `fluidr3`, the chosen layer mix is logged) is the training data source.
+6. The net: imitation of the logged rule choices plus perturbed states in PyTorch (`train/`), export `.nnw`
+   (`nn/export.py`), inference with `nn/nn.js` (a 2x64 MLP, or a GRU for memory), same `{intensity, bpm}` or per-layer
+   gains. Compare against the rule director; keep the rules as fallback.
+7. Hand the runtime (`music/*.js` and `lab/smf.js`) to `paco-paco/src/audio/` once the author agrees; the game provides
+   the renderer (its own JS SF2 renderer, TODO.md line 43 there). No design decisions on the paco-paco side from here.
+8. Open question to the author: should the same state sound different on each visit (random layer subsets)?
+
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
 Use cases are in `doc/AM-DNN-CASES.md`. Training happens in PyTorch (the audio-ml venv), inference is `nn/nn.js`
