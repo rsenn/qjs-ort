@@ -23,6 +23,7 @@
       <li><a href="../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
       <li><a href="../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../js-engines/index.html"><span class="sibmark">{ }</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
   <nav class="topnav">
@@ -40,6 +41,915 @@
 <main class="doc">
 <article><h1 id="examples"><a class="anchor" href="#examples" aria-hidden="true">#</a>Examples</h1>
 <p>Every file below lives in <a href="https://github.com/rsenn/qjs-ort/tree/main/examples/" target="_blank" rel="noopener"><code>examples/</code></a> and is shown here as it ships.</p>
+<h2 id="coderank-queryjs"><a class="anchor" href="#coderank-queryjs" aria-hidden="true">#</a>coderank-query.js</h2>
+<p>examples/coderank-query.js - query an existing .coderank-index.json</p>
+<p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/coderank-query.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/*
+ * examples/coderank-query.js - query an existing .coderank-index.json
+ *
+ * Usage:
+ *   qjsm examples/coderank-query.js &lt;index.json&gt; --text-file=FILE [--model DIR] [--top N]
+ *   --top-exports N: rows for a version 2 index, --internal adds non-exported
+ *   qjsm examples/coderank-query.js &lt;index.json&gt; --text "function card" [--model DIR] [--top N]
+ *   qjsm examples/coderank-query.js &lt;index.json&gt; &lt;file.js&gt; &lt;fnName&gt; [--model DIR] [--top N]
+ */</span>
+<span class="t-kw">import</span> <span class="t-id">fs</span> <span class="t-kw">from</span> <span class="t-str">'fs'</span>;
+<span class="t-kw">import</span> <span class="t-id">path</span> <span class="t-kw">from</span> <span class="t-str">'path'</span>;
+<span class="t-kw">import</span> <span class="t-id">process</span> <span class="t-kw">from</span> <span class="t-str">'process'</span>;
+<span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">'ort'</span>;
+
+<span class="t-kw">const</span> <span class="t-id">argv</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>);
+<span class="t-kw">let</span> <span class="t-id">indexPath</span> <span class="t-op">=</span> <span class="t-atom">null</span>, <span class="t-id">fnFile</span> <span class="t-op">=</span> <span class="t-atom">null</span>, <span class="t-id">fnName</span> <span class="t-op">=</span> <span class="t-atom">null</span>;
+<span class="t-kw">let</span> <span class="t-id">rawText</span> <span class="t-op">=</span> <span class="t-atom">null</span>, <span class="t-id">textFile</span> <span class="t-op">=</span> <span class="t-atom">null</span>, <span class="t-id">modelDir</span> <span class="t-op">=</span> <span class="t-atom">null</span>, <span class="t-type">TOP</span> <span class="t-op">=</span> <span class="t-num">10</span>, <span class="t-type">TOP_EXPORTS</span> <span class="t-op">=</span> <span class="t-num">8</span>, <span class="t-type">INTERNAL</span> <span class="t-op">=</span> <span class="t-atom">false</span>;
+
+<span class="t-kw">for</span> (<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">argv</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+  <span class="t-kw">const</span> <span class="t-id">a</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-id">i</span>];
+
+  <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--top'</span>) <span class="t-type">TOP</span> <span class="t-op">=</span> <span class="t-op">+</span><span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>] <span class="t-op">||</span> <span class="t-num">10</span>;
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--top='</span>)) <span class="t-type">TOP</span> <span class="t-op">=</span> <span class="t-op">+</span><span class="t-id">a</span>.<span class="t-fn">slice</span>(<span class="t-num">6</span>) <span class="t-op">||</span> <span class="t-num">10</span>;
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--top-exports'</span>) <span class="t-type">TOP_EXPORTS</span> <span class="t-op">=</span> <span class="t-op">+</span><span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>] <span class="t-op">||</span> <span class="t-num">8</span>;
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--top-exports='</span>)) <span class="t-type">TOP_EXPORTS</span> <span class="t-op">=</span> <span class="t-op">+</span><span class="t-id">a</span>.<span class="t-fn">slice</span>(<span class="t-num">14</span>) <span class="t-op">||</span> <span class="t-num">8</span>;
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--internal'</span>) <span class="t-type">INTERNAL</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--text'</span>) <span class="t-id">rawText</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--text='</span>)) <span class="t-id">rawText</span> <span class="t-op">=</span> <span class="t-id">a</span>.<span class="t-fn">slice</span>(<span class="t-num">7</span>);
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--text-file'</span>) <span class="t-id">textFile</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--text-file='</span>)) <span class="t-id">textFile</span> <span class="t-op">=</span> <span class="t-id">a</span>.<span class="t-fn">slice</span>(<span class="t-num">12</span>);
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">'--model'</span>) <span class="t-id">modelDir</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--model='</span>)) <span class="t-id">modelDir</span> <span class="t-op">=</span> <span class="t-id">a</span>.<span class="t-fn">slice</span>(<span class="t-num">8</span>);
+  <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'--'</span>)) {
+    <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">indexPath</span>) <span class="t-id">indexPath</span> <span class="t-op">=</span> <span class="t-id">a</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">fnFile</span>) <span class="t-id">fnFile</span> <span class="t-op">=</span> <span class="t-id">a</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">fnName</span>) <span class="t-id">fnName</span> <span class="t-op">=</span> <span class="t-id">a</span>;
+  }
+}
+
+<span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">indexPath</span>) {
+  <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(
+    <span class="t-str">'usage: qjsm examples/coderank-query.js &lt;index.json&gt; (--text-file=FILE | --text TEXT | &lt;file.js&gt; &lt;fnName&gt;) [--model DIR] [--top N] [--top-exports N] [--internal]\n'</span>
+  );
+  <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+}
+
+<span class="t-cm">/* resolve model directory: --model &gt; script-relative ../models/... &gt; cwd models/... */</span>
+<span class="t-kw">function</span> <span class="t-fn">resolveModelDir</span>() {
+  <span class="t-kw">const</span> <span class="t-id">candidates</span> <span class="t-op">=</span> [];
+  <span class="t-kw">if</span> (<span class="t-id">modelDir</span>) <span class="t-id">candidates</span>.<span class="t-fn">push</span>(<span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-id">modelDir</span>));
+
+  <span class="t-kw">const</span> <span class="t-id">scriptUrl</span> <span class="t-op">=</span> <span class="t-kw">import</span>.<span class="t-prop">meta</span>.<span class="t-prop">url</span> <span class="t-op">||</span> <span class="t-str">''</span>;
+  <span class="t-kw">const</span> <span class="t-id">scriptDir</span> <span class="t-op">=</span> <span class="t-id">scriptUrl</span>.<span class="t-fn">startsWith</span>(<span class="t-str">'file://'</span>)
+    <span class="t-op">?</span> <span class="t-id">path</span>.<span class="t-fn">dirname</span>(<span class="t-id">scriptUrl</span>.<span class="t-fn">slice</span>(<span class="t-num">7</span>))
+    <span class="t-op">:</span> <span class="t-id">path</span>.<span class="t-fn">dirname</span>(<span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-id">scriptUrl</span> <span class="t-op">||</span> <span class="t-str">'.'</span>));
+
+  <span class="t-id">candidates</span>.<span class="t-fn">push</span>(<span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-id">scriptDir</span>, <span class="t-str">'../models/sirasagi62--code-rank-embed-onnx'</span>));
+  <span class="t-id">candidates</span>.<span class="t-fn">push</span>(<span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-id">scriptDir</span>, <span class="t-str">'../../models/sirasagi62--code-rank-embed-onnx'</span>));
+  <span class="t-id">candidates</span>.<span class="t-fn">push</span>(<span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-str">'models/sirasagi62--code-rank-embed-onnx'</span>));
+
+  <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-kw">of</span> <span class="t-id">candidates</span>) {
+    <span class="t-kw">if</span> (<span class="t-id">fs</span>.<span class="t-fn">existsSync</span>(<span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-id">c</span>, <span class="t-str">'model.onnx'</span>))) <span class="t-kw">return</span> <span class="t-id">c</span>;
+  }
+
+  <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`coderank-query: model.onnx not found; tried:\n  ${candidates.join('\n  ')}\n`</span>);
+  <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-type">MODEL_DIR</span> <span class="t-op">=</span> <span class="t-fn">resolveModelDir</span>();
+<span class="t-kw">const</span> <span class="t-id">modelPath</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-type">MODEL_DIR</span>, <span class="t-str">'model.onnx'</span>);
+<span class="t-kw">const</span> <span class="t-id">tokPath</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-type">MODEL_DIR</span>, <span class="t-str">'tokenizer.json'</span>);
+
+<span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">fs</span>.<span class="t-fn">existsSync</span>(<span class="t-id">modelPath</span>)) {
+  <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`coderank-query: missing ${modelPath}\n`</span>);
+  <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+}
+<span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">fs</span>.<span class="t-fn">existsSync</span>(<span class="t-id">tokPath</span>)) {
+  <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`coderank-query: missing ${tokPath}\n`</span>);
+  <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-id">index</span> <span class="t-op">=</span> <span class="t-type">JSON</span>.<span class="t-fn">parse</span>(<span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">indexPath</span>, <span class="t-str">'utf8'</span>));
+
+<span class="t-cm">/* model + WordPiece tokenizer (same as coderank.js) */</span>
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-id">modelPath</span>);
+<span class="t-kw">const</span> <span class="t-id">tokJson</span> <span class="t-op">=</span> <span class="t-type">JSON</span>.<span class="t-fn">parse</span>(<span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">tokPath</span>, <span class="t-str">'utf8'</span>));
+<span class="t-kw">const</span> <span class="t-id">vocab</span> <span class="t-op">=</span> <span class="t-id">tokJson</span>.<span class="t-prop">model</span>.<span class="t-prop">vocab</span>;
+<span class="t-kw">const</span> <span class="t-id">unkId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">'[UNK]'</span>] <span class="t-op">??</span> <span class="t-num">100</span>;
+<span class="t-kw">const</span> <span class="t-id">clsId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">'[CLS]'</span>] <span class="t-op">??</span> <span class="t-num">101</span>;
+<span class="t-kw">const</span> <span class="t-id">sepId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">'[SEP]'</span>] <span class="t-op">??</span> <span class="t-num">102</span>;
+<span class="t-kw">const</span> <span class="t-type">DO_LOWER</span> <span class="t-op">=</span> <span class="t-op">!!</span>(<span class="t-id">tokJson</span>.<span class="t-prop">normalizer</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">tokJson</span>.<span class="t-prop">normalizer</span>.<span class="t-prop">lowercase</span>);
+<span class="t-kw">const</span> <span class="t-type">MAX_INPUT_CHARS</span> <span class="t-op">=</span> <span class="t-id">tokJson</span>.<span class="t-prop">truncation</span><span class="t-op">?</span>.<span class="t-prop">max_length</span> <span class="t-op">||</span> <span class="t-num">512</span>;
+
+<span class="t-kw">function</span> <span class="t-fn">isPunct</span>(<span class="t-id">ch</span>) {
+  <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">ch</span>.<span class="t-fn">charCodeAt</span>(<span class="t-num">0</span>);
+  <span class="t-kw">return</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">33</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">47</span>) <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">58</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">64</span>) <span class="t-op">||</span>
+         (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">91</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">96</span>) <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">123</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">126</span>);
+}
+
+<span class="t-kw">function</span> <span class="t-fn">basicTokenize</span>(<span class="t-id">text</span>) {
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">cur</span> <span class="t-op">=</span> <span class="t-str">''</span>;
+  <span class="t-kw">const</span> <span class="t-id">flush</span> <span class="t-op">=</span> () <span class="t-op">=&gt;</span> { <span class="t-kw">if</span> (<span class="t-id">cur</span>) { <span class="t-id">out</span>.<span class="t-fn">push</span>(<span class="t-id">cur</span>); <span class="t-id">cur</span> <span class="t-op">=</span> <span class="t-str">''</span>; } };
+
+  <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">ch</span> <span class="t-kw">of</span> <span class="t-id">text</span>) {
+    <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">ch</span>.<span class="t-fn">charCodeAt</span>(<span class="t-num">0</span>);
+    <span class="t-kw">if</span> (<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-num">0</span> <span class="t-op">||</span> <span class="t-id">c</span> <span class="t-op">===</span> <span class="t-num">0xFFFD</span> <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&lt;</span> <span class="t-num">0x20</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">'\t'</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">'\n'</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">'\r'</span>)) <span class="t-kw">continue</span>;
+    <span class="t-kw">if</span> (<span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">'\t'</span> <span class="t-op">||</span> <span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">'\n'</span> <span class="t-op">||</span> <span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">'\r'</span> <span class="t-op">||</span> <span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">ch</span>)) <span class="t-fn">flush</span>();
+    <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-fn">isPunct</span>(<span class="t-id">ch</span>)) { <span class="t-fn">flush</span>(); <span class="t-id">out</span>.<span class="t-fn">push</span>(<span class="t-id">ch</span>); }
+    <span class="t-kw">else</span> <span class="t-id">cur</span> <span class="t-op">+=</span> <span class="t-id">ch</span>;
+  }
+  <span class="t-fn">flush</span>();
+  <span class="t-kw">return</span> <span class="t-id">out</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">wordpiece</span>(<span class="t-id">word</span>) {
+  <span class="t-kw">if</span> (<span class="t-type">DO_LOWER</span>) <span class="t-id">word</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-fn">toLowerCase</span>();
+  <span class="t-kw">const</span> <span class="t-id">ids</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">start</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+  <span class="t-kw">const</span> <span class="t-id">n</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-prop">length</span>;
+
+  <span class="t-kw">while</span> (<span class="t-id">start</span> <span class="t-op">&lt;</span> <span class="t-id">n</span>) {
+    <span class="t-kw">let</span> <span class="t-id">end</span> <span class="t-op">=</span> <span class="t-id">n</span>, <span class="t-id">foundId</span> <span class="t-op">=</span> <span class="t-op">-</span><span class="t-num">1</span>;
+    <span class="t-kw">while</span> (<span class="t-id">start</span> <span class="t-op">&lt;</span> <span class="t-id">end</span>) {
+      <span class="t-kw">let</span> <span class="t-id">sub</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-fn">slice</span>(<span class="t-id">start</span>, <span class="t-id">end</span>);
+      <span class="t-kw">if</span> (<span class="t-id">start</span> <span class="t-op">&gt;</span> <span class="t-num">0</span>) <span class="t-id">sub</span> <span class="t-op">=</span> <span class="t-str">'##'</span> <span class="t-op">+</span> <span class="t-id">sub</span>;
+      <span class="t-kw">const</span> <span class="t-id">id</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-id">sub</span>];
+      <span class="t-kw">if</span> (<span class="t-id">id</span> <span class="t-op">!==</span> <span class="t-atom">undefined</span>) { <span class="t-id">foundId</span> <span class="t-op">=</span> <span class="t-id">id</span>; <span class="t-kw">break</span>; }
+      <span class="t-id">end</span><span class="t-op">--</span>;
+    }
+    <span class="t-kw">if</span> (<span class="t-id">foundId</span> <span class="t-op">===</span> <span class="t-op">-</span><span class="t-num">1</span>) { <span class="t-id">ids</span>.<span class="t-fn">push</span>(<span class="t-id">unkId</span>); <span class="t-kw">break</span>; }
+    <span class="t-id">ids</span>.<span class="t-fn">push</span>(<span class="t-id">foundId</span>);
+    <span class="t-id">start</span> <span class="t-op">=</span> <span class="t-id">end</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">ids</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">tokenize</span>(<span class="t-id">text</span>, <span class="t-id">maxLen</span> <span class="t-op">=</span> <span class="t-type">MAX_INPUT_CHARS</span>) {
+  <span class="t-kw">const</span> <span class="t-id">rawIds</span> <span class="t-op">=</span> [];
+  <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">p</span> <span class="t-kw">of</span> <span class="t-fn">basicTokenize</span>(<span class="t-id">text</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\<span class="t-id">r</span>\<span class="t-id">n</span><span class="t-op">?/</span><span class="t-id">g</span>, <span class="t-str">'\n'</span>))) {
+    <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">id</span> <span class="t-kw">of</span> <span class="t-fn">wordpiece</span>(<span class="t-id">p</span>)) <span class="t-id">rawIds</span>.<span class="t-fn">push</span>(<span class="t-type">Number</span>.<span class="t-fn">isFinite</span>(<span class="t-id">id</span>) <span class="t-op">?</span> <span class="t-id">id</span> <span class="t-op">:</span> <span class="t-id">unkId</span>);
+  }
+  <span class="t-kw">const</span> <span class="t-id">kept</span> <span class="t-op">=</span> <span class="t-id">rawIds</span>.<span class="t-prop">length</span> <span class="t-op">&gt;</span> <span class="t-id">maxLen</span> <span class="t-op">-</span> <span class="t-num">2</span> <span class="t-op">?</span> <span class="t-id">rawIds</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">maxLen</span> <span class="t-op">-</span> <span class="t-num">2</span>) <span class="t-op">:</span> <span class="t-id">rawIds</span>;
+  <span class="t-kw">const</span> <span class="t-id">ids</span> <span class="t-op">=</span> [<span class="t-id">clsId</span>, ...<span class="t-prop">kept</span>, <span class="t-id">sepId</span>];
+  <span class="t-kw">return</span> {
+    <span class="t-id">inputIds</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">BigInt64Array</span>(<span class="t-id">ids</span>.<span class="t-fn">map</span>(<span class="t-id">x</span> <span class="t-op">=&gt;</span> <span class="t-fn">BigInt</span>(<span class="t-id">x</span>))),
+    <span class="t-id">attentionMask</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">BigInt64Array</span>(<span class="t-id">ids</span>.<span class="t-fn">map</span>(() <span class="t-op">=&gt;</span> <span class="t-num">1n</span>)),
+  };
+}
+
+<span class="t-kw">function</span> <span class="t-fn">encode</span>(<span class="t-id">text</span>) {
+  <span class="t-kw">const</span> { <span class="t-id">inputIds</span>, <span class="t-id">attentionMask</span> } <span class="t-op">=</span> <span class="t-fn">tokenize</span>(<span class="t-id">text</span>);
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>({
+    <span class="t-id">input_ids</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'int64'</span>, <span class="t-id">inputIds</span>, [<span class="t-num">1</span>, <span class="t-id">inputIds</span>.<span class="t-prop">length</span>]),
+    <span class="t-id">attention_mask</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">'int64'</span>, <span class="t-id">attentionMask</span>, [<span class="t-num">1</span>, <span class="t-id">inputIds</span>.<span class="t-prop">length</span>]),
+  }, [<span class="t-str">'sentence_embedding'</span>]);
+  <span class="t-kw">return</span> <span class="t-id">out</span>[<span class="t-str">'sentence_embedding'</span>].<span class="t-prop">data</span>.<span class="t-fn">slice</span>();
+}
+
+<span class="t-kw">function</span> <span class="t-fn">cosine</span>(<span class="t-id">a</span>, <span class="t-id">b</span>) {
+  <span class="t-kw">let</span> <span class="t-id">dot</span> <span class="t-op">=</span> <span class="t-num">0</span>, <span class="t-id">na</span> <span class="t-op">=</span> <span class="t-num">0</span>, <span class="t-id">nb</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+  <span class="t-kw">for</span> (<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">a</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+    <span class="t-id">dot</span> <span class="t-op">+=</span> <span class="t-id">a</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">b</span>[<span class="t-id">i</span>];
+    <span class="t-id">na</span> <span class="t-op">+=</span> <span class="t-id">a</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">a</span>[<span class="t-id">i</span>];
+    <span class="t-id">nb</span> <span class="t-op">+=</span> <span class="t-id">b</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">b</span>[<span class="t-id">i</span>];
+  }
+  <span class="t-kw">return</span> <span class="t-id">dot</span> <span class="t-op">/</span> (<span class="t-type">Math</span>.<span class="t-fn">sqrt</span>(<span class="t-id">na</span>) <span class="t-op">*</span> <span class="t-type">Math</span>.<span class="t-fn">sqrt</span>(<span class="t-id">nb</span>));
+}
+
+<span class="t-cm">/* build card from file + function name if no --text/--text-file */</span>
+<span class="t-kw">function</span> <span class="t-fn">extractFunctionCard</span>(<span class="t-id">file</span>, <span class="t-id">name</span>) {
+  <span class="t-kw">const</span> <span class="t-id">src</span> <span class="t-op">=</span> <span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">file</span>, <span class="t-str">'utf8'</span>);
+  <span class="t-kw">const</span> <span class="t-id">re</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">RegExp</span>(
+    <span class="t-str">`(?:function\\s+${name}\\s*\\(|(?:const|let|var)\\s+${name}\\s*=\\s*(?:async\\s*)?(?:function|\\())`</span>,
+    <span class="t-str">'m'</span>
+  );
+  <span class="t-kw">const</span> <span class="t-id">m</span> <span class="t-op">=</span> <span class="t-id">re</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>);
+  <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">m</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`function ${name} not found in ${file}`</span>);
+
+  <span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">indexOf</span>(<span class="t-str">'{'</span>, <span class="t-id">m</span>.<span class="t-prop">index</span>);
+  <span class="t-kw">if</span> (<span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-num">0</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`no body brace for ${name}`</span>);
+
+  <span class="t-kw">let</span> <span class="t-id">depth</span> <span class="t-op">=</span> <span class="t-num">0</span>, <span class="t-id">end</span> <span class="t-op">=</span> <span class="t-op">-</span><span class="t-num">1</span>;
+  <span class="t-kw">for</span> (<span class="t-kw">let</span> <span class="t-id">j</span> <span class="t-op">=</span> <span class="t-id">i</span>; <span class="t-id">j</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>; <span class="t-id">j</span><span class="t-op">++</span>) {
+    <span class="t-kw">if</span> (<span class="t-id">src</span>[<span class="t-id">j</span>] <span class="t-op">===</span> <span class="t-str">'{'</span>) <span class="t-id">depth</span><span class="t-op">++</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span> (<span class="t-id">src</span>[<span class="t-id">j</span>] <span class="t-op">===</span> <span class="t-str">'}'</span>) { <span class="t-id">depth</span><span class="t-op">--</span>; <span class="t-kw">if</span> (<span class="t-id">depth</span> <span class="t-op">===</span> <span class="t-num">0</span>) { <span class="t-id">end</span> <span class="t-op">=</span> <span class="t-id">j</span> <span class="t-op">+</span> <span class="t-num">1</span>; <span class="t-kw">break</span>; } }
+  }
+  <span class="t-kw">if</span> (<span class="t-id">end</span> <span class="t-op">&lt;</span> <span class="t-num">0</span>) <span class="t-kw">throw</span> <span class="t-kw">new</span> <span class="t-fn">Error</span>(<span class="t-str">`unmatched braces for ${name}`</span>);
+
+  <span class="t-kw">const</span> <span class="t-id">body</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-id">m</span>.<span class="t-prop">index</span>, <span class="t-id">end</span>);
+  <span class="t-kw">const</span> <span class="t-id">header</span> <span class="t-op">=</span> <span class="t-str">`Function: ${name}\nFile: ${path.basename(file)}\n`</span>;
+  <span class="t-kw">return</span> <span class="t-id">header</span> <span class="t-op">+</span> <span class="t-id">body</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-num">1800</span>);
+}
+
+<span class="t-kw">if</span> (<span class="t-id">textFile</span>) <span class="t-id">rawText</span> <span class="t-op">=</span> <span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">textFile</span>, <span class="t-str">'utf8'</span>);
+<span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">rawText</span>) {
+  <span class="t-kw">if</span> (<span class="t-op">!</span><span class="t-id">fnFile</span> <span class="t-op">||</span> <span class="t-op">!</span><span class="t-id">fnName</span>) {
+    <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">'missing query: pass --text-file=FILE, --text TEXT, or &lt;file.js&gt; &lt;fnName&gt;\n'</span>);
+    <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+  }
+  <span class="t-id">rawText</span> <span class="t-op">=</span> <span class="t-fn">extractFunctionCard</span>(<span class="t-id">fnFile</span>, <span class="t-id">fnName</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-id">vec</span> <span class="t-op">=</span> <span class="t-fn">encode</span>(<span class="t-id">rawText</span>);
+<span class="t-kw">const</span> <span class="t-id">all</span> <span class="t-op">=</span> [
+  ...(<span class="t-id">index</span>.<span class="t-prop">files</span> <span class="t-op">||</span> []).<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">kind</span><span class="t-op">:</span> <span class="t-str">'file'</span>, <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">sim</span><span class="t-op">:</span> <span class="t-fn">cosine</span>(<span class="t-id">vec</span>, <span class="t-type">Float32Array</span>.<span class="t-kw">from</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>)) })),
+  ...(<span class="t-id">index</span>.<span class="t-prop">dirs</span> <span class="t-op">||</span> []).<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">kind</span><span class="t-op">:</span> <span class="t-str">'dir'</span>, <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">sim</span><span class="t-op">:</span> <span class="t-fn">cosine</span>(<span class="t-id">vec</span>, <span class="t-type">Float32Array</span>.<span class="t-kw">from</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>)) })),
+].<span class="t-fn">sort</span>((<span class="t-id">a</span>, <span class="t-id">b</span>) <span class="t-op">=&gt;</span> <span class="t-id">b</span>.<span class="t-prop">sim</span> <span class="t-op">-</span> <span class="t-id">a</span>.<span class="t-prop">sim</span>);
+
+<span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">r</span> <span class="t-kw">of</span> <span class="t-id">all</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-type">TOP</span>)) {
+  <span class="t-kw">const</span> <span class="t-id">p</span> <span class="t-op">=</span> <span class="t-id">r</span>.<span class="t-prop">kind</span> <span class="t-op">===</span> <span class="t-str">'dir'</span> <span class="t-op">||</span> <span class="t-id">r</span>.<span class="t-prop">path</span>.<span class="t-fn">endsWith</span>(<span class="t-str">'.js'</span>) <span class="t-op">?</span> <span class="t-id">r</span>.<span class="t-prop">path</span> <span class="t-op">:</span> <span class="t-id">r</span>.<span class="t-prop">path</span> <span class="t-op">+</span> <span class="t-str">'.js'</span>;
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`  ${r.sim.toFixed(4)}  [${r.kind}]  ${p}`</span>);
+}
+
+<span class="t-cm">/* version 2 index: one row per exported function or class, best first */</span>
+<span class="t-kw">if</span> (<span class="t-id">index</span>.<span class="t-prop">version</span> <span class="t-op">&gt;=</span> <span class="t-num">2</span> <span class="t-op">&amp;&amp;</span> <span class="t-type">Array</span>.<span class="t-fn">isArray</span>(<span class="t-id">index</span>.<span class="t-prop">exports</span>)) {
+  <span class="t-kw">const</span> <span class="t-id">ex</span> <span class="t-op">=</span> <span class="t-id">index</span>.<span class="t-prop">exports</span>
+    .<span class="t-fn">filter</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> <span class="t-type">INTERNAL</span> <span class="t-op">||</span> <span class="t-op">!</span><span class="t-id">e</span>.<span class="t-prop">internal</span>)
+    .<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">name</span>, <span class="t-id">sim</span><span class="t-op">:</span> <span class="t-fn">cosine</span>(<span class="t-id">vec</span>, <span class="t-type">Float32Array</span>.<span class="t-kw">from</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>)) }))
+    .<span class="t-fn">sort</span>((<span class="t-id">a</span>, <span class="t-id">b</span>) <span class="t-op">=&gt;</span> <span class="t-id">b</span>.<span class="t-prop">sim</span> <span class="t-op">-</span> <span class="t-id">a</span>.<span class="t-prop">sim</span>);
+
+  <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">r</span> <span class="t-kw">of</span> <span class="t-id">ex</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-type">TOP_EXPORTS</span>))
+    <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`  ${r.sim.toFixed(4)}  [export]  ${r.path}#${r.name}`</span>);
+}</code></pre></div>
+<h2 id="coderankjs"><a class="anchor" href="#coderankjs" aria-hidden="true">#</a>coderank.js</h2>
+<p>examples/coderank.js - index a source tree with CodeRankEmbed.</p>
+<p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/coderank.js" target="_blank" rel="noopener">source on GitHub</a></p>
+<div class="codeblock" data-lang="js"><pre><code class="language-js"><span class="t-cm">/*
+ * examples/coderank.js - index a source tree with CodeRankEmbed.
+ *
+ * Usage:
+ *   qjsm examples/coderank.js [ROOT] [options]
+ */</span>
+<span class="t-kw">import</span> <span class="t-id">fs</span> <span class="t-kw">from</span> <span class="t-str">"fs"</span>;
+<span class="t-kw">import</span> <span class="t-id">path</span> <span class="t-kw">from</span> <span class="t-str">"path"</span>;
+<span class="t-kw">import</span> <span class="t-id">process</span> <span class="t-kw">from</span> <span class="t-str">"process"</span>;
+<span class="t-kw">import</span> { <span class="t-type">Session</span>, <span class="t-type">Tensor</span> } <span class="t-kw">from</span> <span class="t-str">"ort"</span>;
+
+<span class="t-kw">const</span> <span class="t-type">USAGE</span> <span class="t-op">=</span> <span class="t-str">`usage: qjsm examples/coderank.js [ROOT] [options]
+
+Index every directory (including ROOT itself) and source file under ROOT with
+CodeRankEmbed, rank them against a query, and write &lt;ROOT&gt;/.coderank-index.json.
+
+arguments:
+  ROOT                 directory to index, default "."
+
+options:
+  -q, --query TEXT     query text to rank against
+                       (default: "Represent this query for searching relevant code: parse JSON config")
+  --max-files N        maximum number of source files to embed, default 2000
+  --no-internal        index only exported functions and classes, not the
+                       top-level non-exported ones (smaller index)
+  --model DIR          CodeRankEmbed model directory
+                       (default: models/sirasagi62--code-rank-embed-onnx)
+  -v, --verbose        log every step to stderr (model load, tokenizer, walk,
+                       each encode, ranking, file write)
+  -h, --help           print this help and exit
+
+output:
+  stdout               top 20 ranked directories and files with cosine similarity
+  stderr               progress and diagnostics (only with --verbose, plus errors)
+  &lt;ROOT&gt;/.coderank-index.json   version 2: query vector, directory vectors, file
+                       vectors (built from a file card: path, banner, exports,
+                       imports) and one vector per function/class ("exports")
+`</span>;
+
+<span class="t-cm">/* ---------------- args ---------------- */</span>
+<span class="t-kw">const</span> <span class="t-id">argv</span> <span class="t-op">=</span> <span class="t-id">scriptArgs</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>);
+<span class="t-kw">let</span> <span class="t-type">ROOT</span> <span class="t-op">=</span> <span class="t-str">"."</span>;
+<span class="t-kw">let</span> <span class="t-type">QUERY</span> <span class="t-op">=</span> <span class="t-str">"Represent this query for searching relevant code: parse JSON config"</span>;
+<span class="t-kw">let</span> <span class="t-type">MAX_FILES</span> <span class="t-op">=</span> <span class="t-num">2000</span>;
+<span class="t-kw">let</span> <span class="t-type">MODEL_DIR</span> <span class="t-op">=</span> <span class="t-str">"models/sirasagi62--code-rank-embed-onnx"</span>;
+<span class="t-kw">let</span> <span class="t-type">VERBOSE</span> <span class="t-op">=</span> <span class="t-atom">false</span>;
+<span class="t-kw">let</span> <span class="t-type">INTERNAL</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+
+<span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">argv</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+  <span class="t-kw">const</span> <span class="t-id">a</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-id">i</span>];
+
+  <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"-h"</span> <span class="t-op">||</span> <span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--help"</span>) {
+    <span class="t-id">process</span>.<span class="t-prop">stdout</span>.<span class="t-fn">write</span>(<span class="t-type">USAGE</span>);
+    <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">0</span>);
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"-v"</span> <span class="t-op">||</span> <span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--verbose"</span>) {
+    <span class="t-type">VERBOSE</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--no-internal"</span>) {
+    <span class="t-type">INTERNAL</span> <span class="t-op">=</span> <span class="t-atom">false</span>;
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"-q"</span> <span class="t-op">||</span> <span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--query"</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span> <span class="t-op">&gt;=</span> <span class="t-id">argv</span>.<span class="t-prop">length</span>) {
+      <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`${a}: missing argument\n`</span>);
+      <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+    }
+    <span class="t-type">QUERY</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--max-files"</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span> <span class="t-op">&gt;=</span> <span class="t-id">argv</span>.<span class="t-prop">length</span> <span class="t-op">||</span> <span class="t-op">!/^</span>\<span class="t-id">d</span><span class="t-op">+</span>$<span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">argv</span>[<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>])) {
+      <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`--max-files: expected a non-negative integer\n`</span>);
+      <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+    }
+    <span class="t-type">MAX_FILES</span> <span class="t-op">=</span> <span class="t-op">+</span><span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span> <span class="t-op">===</span> <span class="t-str">"--model"</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span> <span class="t-op">&gt;=</span> <span class="t-id">argv</span>.<span class="t-prop">length</span>) {
+      <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`--model: missing argument\n`</span>);
+      <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+    }
+    <span class="t-type">MODEL_DIR</span> <span class="t-op">=</span> <span class="t-id">argv</span>[<span class="t-op">++</span><span class="t-id">i</span>];
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">a</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"-"</span>)) {
+    <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`unknown option: ${a}\n`</span>);
+    <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`try: qjsm examples/coderank.js --help\n`</span>);
+    <span class="t-id">process</span>.<span class="t-fn">exit</span>(<span class="t-num">2</span>);
+  } <span class="t-kw">else</span> {
+    <span class="t-type">ROOT</span> <span class="t-op">=</span> <span class="t-id">a</span>;
+  }
+}
+
+<span class="t-type">ROOT</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-type">ROOT</span>);
+<span class="t-type">MODEL_DIR</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">resolve</span>(<span class="t-type">MODEL_DIR</span>);
+
+<span class="t-kw">const</span> <span class="t-id">log</span> <span class="t-op">=</span> (...<span class="t-prop">args</span>) <span class="t-op">=&gt;</span> {
+  <span class="t-kw">if</span>(<span class="t-type">VERBOSE</span>) <span class="t-id">process</span>.<span class="t-prop">stderr</span>.<span class="t-fn">write</span>(<span class="t-str">`[coderank] ${args.join(" ")}\n`</span>);
+};
+
+<span class="t-fn">log</span>(<span class="t-str">`root=${ROOT}`</span>);
+<span class="t-fn">log</span>(<span class="t-str">`model=${MODEL_DIR}`</span>);
+<span class="t-fn">log</span>(<span class="t-str">`query=${JSON.stringify(QUERY)}`</span>);
+<span class="t-fn">log</span>(<span class="t-str">`max-files=${MAX_FILES}`</span>);
+
+<span class="t-cm">/* ---------------- model ---------------- */</span>
+<span class="t-kw">const</span> <span class="t-id">modelPath</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-type">MODEL_DIR</span>, <span class="t-str">"model.onnx"</span>);
+<span class="t-fn">log</span>(<span class="t-str">`loading model ${modelPath}`</span>);
+<span class="t-kw">const</span> <span class="t-id">session</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Session</span>(<span class="t-id">modelPath</span>);
+<span class="t-fn">log</span>(<span class="t-str">`loaded; inputs=[${session.inputNames.join(", ")}] outputs=[${session.outputNames.join(", ")}]`</span>);
+
+<span class="t-cm">/* ---------------- tokenizer (WordPiece from tokenizer.json) ---------------- */</span>
+<span class="t-kw">const</span> <span class="t-id">tokPath</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-type">MODEL_DIR</span>, <span class="t-str">"tokenizer.json"</span>);
+<span class="t-fn">log</span>(<span class="t-str">`loading tokenizer ${tokPath}`</span>);
+<span class="t-kw">const</span> <span class="t-id">tokJson</span> <span class="t-op">=</span> <span class="t-type">JSON</span>.<span class="t-fn">parse</span>(<span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">tokPath</span>, <span class="t-str">"utf8"</span>));
+<span class="t-kw">const</span> <span class="t-id">vocab</span> <span class="t-op">=</span> <span class="t-id">tokJson</span>.<span class="t-prop">model</span>.<span class="t-prop">vocab</span>;
+<span class="t-kw">const</span> <span class="t-id">unkId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">"[UNK]"</span>] <span class="t-op">??</span> <span class="t-num">100</span>;
+<span class="t-kw">const</span> <span class="t-id">clsId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">"[CLS]"</span>] <span class="t-op">??</span> <span class="t-num">101</span>;
+<span class="t-kw">const</span> <span class="t-id">sepId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">"[SEP]"</span>] <span class="t-op">??</span> <span class="t-num">102</span>;
+<span class="t-kw">const</span> <span class="t-id">padId</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-str">"[PAD]"</span>] <span class="t-op">??</span> <span class="t-num">0</span>;
+<span class="t-kw">const</span> <span class="t-type">DO_LOWER</span> <span class="t-op">=</span> <span class="t-op">!!</span>(<span class="t-id">tokJson</span>.<span class="t-prop">normalizer</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">tokJson</span>.<span class="t-prop">normalizer</span>.<span class="t-prop">lowercase</span>);
+<span class="t-kw">const</span> <span class="t-type">MAX_INPUT_CHARS</span> <span class="t-op">=</span> <span class="t-id">tokJson</span>.<span class="t-prop">truncation</span><span class="t-op">?</span>.<span class="t-prop">max_length</span> <span class="t-op">||</span> <span class="t-num">512</span>;
+
+<span class="t-fn">log</span>(<span class="t-str">`vocab=${Object.keys(vocab).length} cls=${clsId} sep=${sepId} unk=${unkId} pad=${padId} lower=${DO_LOWER}`</span>);
+
+<span class="t-kw">function</span> <span class="t-fn">isPunct</span>(<span class="t-id">ch</span>) {
+  <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">ch</span>.<span class="t-fn">charCodeAt</span>(<span class="t-num">0</span>);
+  <span class="t-kw">return</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">33</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">47</span>) <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">58</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">64</span>) <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">91</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">96</span>) <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&gt;=</span> <span class="t-num">123</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">c</span> <span class="t-op">&lt;=</span> <span class="t-num">126</span>);
+}
+
+<span class="t-cm">/* BERT BasicTokenizer: clean control chars, split on whitespace, isolate ASCII punctuation */</span>
+<span class="t-kw">function</span> <span class="t-fn">basicTokenize</span>(<span class="t-id">text</span>) {
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">cur</span> <span class="t-op">=</span> <span class="t-str">""</span>;
+  <span class="t-kw">const</span> <span class="t-id">flush</span> <span class="t-op">=</span> () <span class="t-op">=&gt;</span> {
+    <span class="t-kw">if</span>(<span class="t-id">cur</span>) {
+      <span class="t-id">out</span>.<span class="t-fn">push</span>(<span class="t-id">cur</span>);
+      <span class="t-id">cur</span> <span class="t-op">=</span> <span class="t-str">""</span>;
+    }
+  };
+
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">ch</span> <span class="t-kw">of</span> <span class="t-id">text</span>) {
+    <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">ch</span>.<span class="t-fn">charCodeAt</span>(<span class="t-num">0</span>);
+
+    <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-num">0</span> <span class="t-op">||</span> <span class="t-id">c</span> <span class="t-op">===</span> <span class="t-num">0xfffd</span> <span class="t-op">||</span> (<span class="t-id">c</span> <span class="t-op">&lt;</span> <span class="t-num">0x20</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">"\t"</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">"\n"</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">ch</span> <span class="t-op">!==</span> <span class="t-str">"\r"</span>)) {
+      <span class="t-kw">continue</span>;
+    }
+    <span class="t-kw">if</span>(<span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">"\t"</span> <span class="t-op">||</span> <span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">"\n"</span> <span class="t-op">||</span> <span class="t-id">ch</span> <span class="t-op">===</span> <span class="t-str">"\r"</span> <span class="t-op">||</span> <span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">ch</span>)) {
+      <span class="t-fn">flush</span>();
+    } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-fn">isPunct</span>(<span class="t-id">ch</span>)) {
+      <span class="t-fn">flush</span>();
+      <span class="t-id">out</span>.<span class="t-fn">push</span>(<span class="t-id">ch</span>);
+    } <span class="t-kw">else</span> {
+      <span class="t-id">cur</span> <span class="t-op">+=</span> <span class="t-id">ch</span>;
+    }
+  }
+  <span class="t-fn">flush</span>();
+  <span class="t-kw">return</span> <span class="t-id">out</span>;
+}
+
+<span class="t-cm">/* WordPiece: greedy longest-match from start; remainder prefixed with "##" */</span>
+<span class="t-kw">function</span> <span class="t-fn">wordpiece</span>(<span class="t-id">word</span>) {
+  <span class="t-kw">if</span>(<span class="t-type">DO_LOWER</span>) <span class="t-id">word</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-fn">toLowerCase</span>();
+
+  <span class="t-kw">const</span> <span class="t-id">ids</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">start</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+  <span class="t-kw">const</span> <span class="t-id">n</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-prop">length</span>;
+
+  <span class="t-kw">while</span>(<span class="t-id">start</span> <span class="t-op">&lt;</span> <span class="t-id">n</span>) {
+    <span class="t-kw">let</span> <span class="t-id">end</span> <span class="t-op">=</span> <span class="t-id">n</span>;
+    <span class="t-kw">let</span> <span class="t-id">foundId</span> <span class="t-op">=</span> <span class="t-op">-</span><span class="t-num">1</span>;
+
+    <span class="t-kw">while</span>(<span class="t-id">start</span> <span class="t-op">&lt;</span> <span class="t-id">end</span>) {
+      <span class="t-kw">let</span> <span class="t-id">sub</span> <span class="t-op">=</span> <span class="t-id">word</span>.<span class="t-fn">slice</span>(<span class="t-id">start</span>, <span class="t-id">end</span>);
+      <span class="t-kw">if</span>(<span class="t-id">start</span> <span class="t-op">&gt;</span> <span class="t-num">0</span>) <span class="t-id">sub</span> <span class="t-op">=</span> <span class="t-str">"##"</span> <span class="t-op">+</span> <span class="t-id">sub</span>;
+      <span class="t-kw">const</span> <span class="t-id">id</span> <span class="t-op">=</span> <span class="t-id">vocab</span>[<span class="t-id">sub</span>];
+
+      <span class="t-kw">if</span>(<span class="t-id">id</span> <span class="t-op">!==</span> <span class="t-atom">undefined</span>) {
+        <span class="t-id">foundId</span> <span class="t-op">=</span> <span class="t-id">id</span>;
+        <span class="t-kw">break</span>;
+      }
+      <span class="t-id">end</span><span class="t-op">--</span>;
+    }
+
+    <span class="t-kw">if</span>(<span class="t-id">foundId</span> <span class="t-op">===</span> <span class="t-op">-</span><span class="t-num">1</span>) {
+      <span class="t-id">ids</span>.<span class="t-fn">push</span>(<span class="t-id">unkId</span>);
+      <span class="t-kw">break</span>;
+    }
+
+    <span class="t-id">ids</span>.<span class="t-fn">push</span>(<span class="t-id">foundId</span>);
+    <span class="t-id">start</span> <span class="t-op">=</span> <span class="t-id">end</span>;
+  }
+
+  <span class="t-kw">return</span> <span class="t-id">ids</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">tokenize</span>(<span class="t-id">text</span>, <span class="t-id">maxLen</span> <span class="t-op">=</span> <span class="t-type">MAX_INPUT_CHARS</span>) {
+  <span class="t-kw">const</span> <span class="t-id">clean</span> <span class="t-op">=</span> <span class="t-id">text</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\<span class="t-id">r</span>\<span class="t-id">n</span><span class="t-op">?/</span><span class="t-id">g</span>, <span class="t-str">'\n'</span>);
+  <span class="t-kw">const</span> <span class="t-id">pieces</span> <span class="t-op">=</span> <span class="t-fn">basicTokenize</span>(<span class="t-id">clean</span>);
+
+  <span class="t-kw">const</span> <span class="t-id">rawIds</span> <span class="t-op">=</span> [];
+  <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">p</span> <span class="t-kw">of</span> <span class="t-id">pieces</span>) {
+    <span class="t-kw">const</span> <span class="t-id">wp</span> <span class="t-op">=</span> <span class="t-fn">wordpiece</span>(<span class="t-id">p</span>);
+    <span class="t-kw">for</span> (<span class="t-kw">const</span> <span class="t-id">id</span> <span class="t-kw">of</span> <span class="t-id">wp</span>) <span class="t-id">rawIds</span>.<span class="t-fn">push</span>(<span class="t-type">Number</span>.<span class="t-fn">isFinite</span>(<span class="t-id">id</span>) <span class="t-op">?</span> <span class="t-id">id</span> <span class="t-op">:</span> <span class="t-id">unkId</span>);
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">truncated</span> <span class="t-op">=</span> <span class="t-id">rawIds</span>.<span class="t-prop">length</span> <span class="t-op">&gt;</span> <span class="t-id">maxLen</span> <span class="t-op">-</span> <span class="t-num">2</span>;
+  <span class="t-kw">const</span> <span class="t-id">kept</span> <span class="t-op">=</span> <span class="t-id">truncated</span> <span class="t-op">?</span> <span class="t-id">rawIds</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">maxLen</span> <span class="t-op">-</span> <span class="t-num">2</span>) <span class="t-op">:</span> <span class="t-id">rawIds</span>;
+  <span class="t-kw">const</span> <span class="t-id">ids</span> <span class="t-op">=</span> [<span class="t-id">clsId</span>, ...<span class="t-prop">kept</span>, <span class="t-id">sepId</span>];
+
+  <span class="t-kw">return</span> {
+    <span class="t-id">inputIds</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">BigInt64Array</span>(<span class="t-id">ids</span>.<span class="t-fn">map</span>(<span class="t-id">x</span> <span class="t-op">=&gt;</span> <span class="t-fn">BigInt</span>(<span class="t-id">x</span>))),
+    <span class="t-id">attentionMask</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">BigInt64Array</span>(<span class="t-id">ids</span>.<span class="t-fn">map</span>(() <span class="t-op">=&gt;</span> <span class="t-num">1n</span>)),
+    <span class="t-id">meta</span><span class="t-op">:</span> { <span class="t-id">rawCount</span><span class="t-op">:</span> <span class="t-id">rawIds</span>.<span class="t-prop">length</span>, <span class="t-id">truncated</span>, <span class="t-id">pieces</span><span class="t-op">:</span> <span class="t-id">pieces</span>.<span class="t-prop">length</span> },
+  };
+}
+
+<span class="t-cm">/* reverse vocab for verbose logging */</span>
+<span class="t-kw">let</span> <span class="t-id">idToToken</span> <span class="t-op">=</span> <span class="t-atom">null</span>;
+<span class="t-kw">function</span> <span class="t-fn">tokenOf</span>(<span class="t-id">id</span>) {
+  <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">idToToken</span>) {
+    <span class="t-id">idToToken</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Map</span>();
+    <span class="t-kw">for</span>(<span class="t-kw">const</span> [<span class="t-id">tok</span>, <span class="t-id">i</span>] <span class="t-kw">of</span> <span class="t-type">Object</span>.<span class="t-fn">entries</span>(<span class="t-id">vocab</span>)) <span class="t-id">idToToken</span>.<span class="t-kw">set</span>(<span class="t-id">i</span>, <span class="t-id">tok</span>);
+  }
+  <span class="t-kw">return</span> <span class="t-id">idToToken</span>.<span class="t-kw">get</span>(<span class="t-id">id</span>) <span class="t-op">??</span> <span class="t-str">`&lt;${id}&gt;`</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">previewTokens</span>(<span class="t-id">ids</span>, <span class="t-id">max</span> <span class="t-op">=</span> <span class="t-num">16</span>) {
+  <span class="t-kw">const</span> <span class="t-id">toks</span> <span class="t-op">=</span> <span class="t-id">ids</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">max</span>).<span class="t-fn">map</span>(<span class="t-id">tokenOf</span>);
+  <span class="t-kw">const</span> <span class="t-id">more</span> <span class="t-op">=</span> <span class="t-id">ids</span>.<span class="t-prop">length</span> <span class="t-op">&gt;</span> <span class="t-id">max</span> <span class="t-op">?</span> <span class="t-str">` … (+${ids.length - max})`</span> <span class="t-op">:</span> <span class="t-str">""</span>;
+  <span class="t-kw">return</span> <span class="t-id">toks</span>.<span class="t-fn">join</span>(<span class="t-str">" "</span>) <span class="t-op">+</span> <span class="t-id">more</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">encode</span>(<span class="t-id">text</span>, <span class="t-id">label</span>) {
+  <span class="t-kw">const</span> { <span class="t-id">inputIds</span>, <span class="t-id">attentionMask</span>, <span class="t-id">meta</span> } <span class="t-op">=</span> <span class="t-fn">tokenize</span>(<span class="t-id">text</span>);
+
+  <span class="t-kw">if</span>(<span class="t-type">VERBOSE</span>) {
+    <span class="t-kw">const</span> <span class="t-id">ids</span> <span class="t-op">=</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">inputIds</span>, <span class="t-id">x</span> <span class="t-op">=&gt;</span> <span class="t-fn">Number</span>(<span class="t-id">x</span>));
+    <span class="t-kw">const</span> <span class="t-id">inner</span> <span class="t-op">=</span> <span class="t-id">ids</span>.<span class="t-fn">slice</span>(<span class="t-num">1</span>, <span class="t-op">-</span><span class="t-num">1</span>);
+    <span class="t-kw">const</span> <span class="t-id">unkPos</span> <span class="t-op">=</span> [];
+    <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">inner</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) <span class="t-kw">if</span>(<span class="t-id">inner</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-id">unkId</span>) <span class="t-id">unkPos</span>.<span class="t-fn">push</span>(<span class="t-id">i</span>);
+
+    <span class="t-kw">const</span> <span class="t-id">kind</span> <span class="t-op">=</span> <span class="t-id">label</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"dir:"</span>) <span class="t-op">?</span> <span class="t-str">"DIR "</span> <span class="t-op">:</span> <span class="t-id">label</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"file:"</span>) <span class="t-op">?</span> <span class="t-str">"FILE"</span> <span class="t-op">:</span> <span class="t-id">label</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"export:"</span>) <span class="t-op">?</span> <span class="t-str">"EXP "</span> <span class="t-op">:</span> <span class="t-str">"QRY "</span>;
+    <span class="t-kw">const</span> <span class="t-id">name</span> <span class="t-op">=</span> <span class="t-id">label</span>.<span class="t-fn">replace</span>(<span class="t-op">/^</span>(<span class="t-id">dir</span><span class="t-op">|</span><span class="t-id">file</span><span class="t-op">|</span><span class="t-kw">export</span><span class="t-op">|</span><span class="t-id">query</span>)<span class="t-op">:?/</span>, <span class="t-str">""</span>) <span class="t-op">||</span> <span class="t-id">label</span>;
+
+    <span class="t-fn">log</span>(<span class="t-str">`[${kind}] ${name}`</span>);
+    <span class="t-fn">log</span>(<span class="t-str">`       chars=${text.length}  tokens=${inner.length}/${meta.rawCount}`</span> <span class="t-op">+</span> (<span class="t-id">meta</span>.<span class="t-prop">truncated</span> <span class="t-op">?</span> <span class="t-str">"  (truncated)"</span> <span class="t-op">:</span> <span class="t-str">""</span>) <span class="t-op">+</span> <span class="t-str">`  unk=${unkPos.length}`</span>);
+    <span class="t-fn">log</span>(<span class="t-str">`       tokens: ${previewTokens(ids)}`</span>);
+    <span class="t-kw">if</span>(<span class="t-id">unkPos</span>.<span class="t-prop">length</span>) <span class="t-fn">log</span>(<span class="t-str">`       UNKs at positions: ${unkPos.slice(0, 12).join(",")}`</span>);
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+  <span class="t-kw">const</span> <span class="t-id">out</span> <span class="t-op">=</span> <span class="t-id">session</span>.<span class="t-fn">run</span>(
+    {
+      <span class="t-id">input_ids</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">"int64"</span>, <span class="t-id">inputIds</span>, [<span class="t-num">1</span>, <span class="t-id">inputIds</span>.<span class="t-prop">length</span>]),
+      <span class="t-id">attention_mask</span><span class="t-op">:</span> <span class="t-kw">new</span> <span class="t-fn">Tensor</span>(<span class="t-str">"int64"</span>, <span class="t-id">attentionMask</span>, [<span class="t-num">1</span>, <span class="t-id">inputIds</span>.<span class="t-prop">length</span>]),
+    },
+    [<span class="t-str">"sentence_embedding"</span>],
+  );
+  <span class="t-kw">const</span> <span class="t-id">data</span> <span class="t-op">=</span> <span class="t-id">out</span>[<span class="t-str">"sentence_embedding"</span>].<span class="t-prop">data</span>.<span class="t-fn">slice</span>();
+  <span class="t-kw">if</span>(<span class="t-type">VERBOSE</span>) <span class="t-fn">log</span>(<span class="t-str">`       embedded in ${Date.now() - t0}ms`</span>);
+  <span class="t-kw">return</span> <span class="t-id">data</span>;
+}
+
+<span class="t-kw">function</span> <span class="t-fn">cosine</span>(<span class="t-id">a</span>, <span class="t-id">b</span>) {
+  <span class="t-kw">let</span> <span class="t-id">dot</span> <span class="t-op">=</span> <span class="t-num">0</span>,
+    <span class="t-id">na</span> <span class="t-op">=</span> <span class="t-num">0</span>,
+    <span class="t-id">nb</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+  <span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">a</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+    <span class="t-id">dot</span> <span class="t-op">+=</span> <span class="t-id">a</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">b</span>[<span class="t-id">i</span>];
+    <span class="t-id">na</span> <span class="t-op">+=</span> <span class="t-id">a</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">a</span>[<span class="t-id">i</span>];
+    <span class="t-id">nb</span> <span class="t-op">+=</span> <span class="t-id">b</span>[<span class="t-id">i</span>] <span class="t-op">*</span> <span class="t-id">b</span>[<span class="t-id">i</span>];
+  }
+  <span class="t-kw">return</span> <span class="t-id">dot</span> <span class="t-op">/</span> (<span class="t-type">Math</span>.<span class="t-fn">sqrt</span>(<span class="t-id">na</span>) <span class="t-op">*</span> <span class="t-type">Math</span>.<span class="t-fn">sqrt</span>(<span class="t-id">nb</span>));
+}
+
+<span class="t-cm">/* ---------------- tree walk ---------------- */</span>
+<span class="t-kw">const</span> <span class="t-type">SKIP_DIRS</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Set</span>([<span class="t-str">".git"</span>, <span class="t-str">"node_modules"</span>, <span class="t-str">"models"</span>, <span class="t-str">"out"</span>, <span class="t-str">"build"</span>, <span class="t-str">"third_party"</span>, <span class="t-str">"__pycache__"</span>, <span class="t-str">".migration-state"</span>]);
+<span class="t-kw">const</span> <span class="t-type">SOURCE_EXT</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Set</span>([<span class="t-str">".c"</span>, <span class="t-str">".h"</span>, <span class="t-str">".cc"</span>, <span class="t-str">".cpp"</span>, <span class="t-str">".hpp"</span>, <span class="t-str">".js"</span>, <span class="t-str">".mjs"</span>, <span class="t-str">".cjs"</span>, <span class="t-str">".ts"</span>, <span class="t-str">".jsx"</span>, <span class="t-str">".tsx"</span>, <span class="t-str">".py"</span>, <span class="t-str">".sh"</span>, <span class="t-str">".cmake"</span>, <span class="t-str">".txt"</span>, <span class="t-str">".md"</span>, <span class="t-str">".json"</span>, <span class="t-str">".yml"</span>, <span class="t-str">".yaml"</span>, <span class="t-str">".html"</span>, <span class="t-str">".css"</span>]);
+<span class="t-kw">const</span> <span class="t-type">EXTRA_NAMES</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Set</span>([<span class="t-str">"CMakeLists.txt"</span>, <span class="t-str">"Makefile"</span>, <span class="t-str">"README.md"</span>, <span class="t-str">"LICENSE"</span>, <span class="t-str">"CLAUDE.md"</span>, <span class="t-str">"PROMPTS.md"</span>, <span class="t-str">"TODO.md"</span>]);
+
+<span class="t-kw">function</span> <span class="t-fn">isSourceFile</span>(<span class="t-id">name</span>) {
+  <span class="t-kw">if</span>(<span class="t-type">EXTRA_NAMES</span>.<span class="t-fn">has</span>(<span class="t-id">name</span>)) <span class="t-kw">return</span> <span class="t-atom">true</span>;
+  <span class="t-kw">return</span> <span class="t-type">SOURCE_EXT</span>.<span class="t-fn">has</span>(<span class="t-id">path</span>.<span class="t-fn">extname</span>(<span class="t-id">name</span>).<span class="t-fn">toLowerCase</span>());
+}
+
+<span class="t-kw">function</span> <span class="t-fn">walk</span>(<span class="t-id">dir</span>, <span class="t-id">rel</span>, <span class="t-id">dirs</span>, <span class="t-id">files</span>) {
+  <span class="t-kw">let</span> <span class="t-id">entries</span>;
+  <span class="t-kw">try</span> {
+    <span class="t-id">entries</span> <span class="t-op">=</span> <span class="t-id">fs</span>.<span class="t-fn">readdirSync</span>(<span class="t-id">dir</span>, { <span class="t-id">withFileTypes</span><span class="t-op">:</span> <span class="t-atom">true</span> });
+  } <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+    <span class="t-fn">log</span>(<span class="t-str">`walk: cannot read ${dir}: ${e.message}`</span>);
+    <span class="t-kw">return</span>;
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">fileNames</span> <span class="t-op">=</span> [],
+    <span class="t-id">subNames</span> <span class="t-op">=</span> [];
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">e</span> <span class="t-kw">of</span> <span class="t-id">entries</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">e</span>.<span class="t-prop">name</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"."</span>) <span class="t-op">&amp;&amp;</span> <span class="t-id">e</span>.<span class="t-prop">name</span> <span class="t-op">!==</span> <span class="t-str">".clang-format"</span>) <span class="t-kw">continue</span>;
+    <span class="t-kw">if</span>(<span class="t-id">e</span>.<span class="t-fn">isDirectory</span>()) {
+      <span class="t-kw">if</span>(<span class="t-type">SKIP_DIRS</span>.<span class="t-fn">has</span>(<span class="t-id">e</span>.<span class="t-prop">name</span>)) {
+        <span class="t-fn">log</span>(<span class="t-str">`walk: skip dir ${rel ? `</span>${<span class="t-id">rel</span>}<span class="t-op">/</span><span class="t-str">` : ""}${e.name}`</span>);
+        <span class="t-kw">continue</span>;
+      }
+      <span class="t-id">subNames</span>.<span class="t-fn">push</span>(<span class="t-id">e</span>.<span class="t-prop">name</span> <span class="t-op">+</span> <span class="t-str">"/"</span>);
+      <span class="t-kw">const</span> <span class="t-id">subRel</span> <span class="t-op">=</span> <span class="t-id">rel</span> <span class="t-op">?</span> <span class="t-str">`${rel}/${e.name}`</span> <span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">name</span>;
+      <span class="t-fn">log</span>(<span class="t-str">`walk: enter dir ${subRel}`</span>);
+      <span class="t-fn">walk</span>(<span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-id">dir</span>, <span class="t-id">e</span>.<span class="t-prop">name</span>), <span class="t-id">subRel</span>, <span class="t-id">dirs</span>, <span class="t-id">files</span>);
+    } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">e</span>.<span class="t-fn">isFile</span>()) {
+      <span class="t-id">fileNames</span>.<span class="t-fn">push</span>(<span class="t-id">e</span>.<span class="t-prop">name</span>);
+      <span class="t-kw">if</span>(<span class="t-fn">isSourceFile</span>(<span class="t-id">e</span>.<span class="t-prop">name</span>) <span class="t-op">&amp;&amp;</span> <span class="t-id">files</span>.<span class="t-prop">length</span> <span class="t-op">&lt;</span> <span class="t-type">MAX_FILES</span>) {
+        <span class="t-kw">const</span> <span class="t-id">fileRel</span> <span class="t-op">=</span> <span class="t-id">rel</span> <span class="t-op">?</span> <span class="t-str">`${rel}/${e.name}`</span> <span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">name</span>;
+        <span class="t-id">files</span>.<span class="t-fn">push</span>({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">fileRel</span>, <span class="t-id">dir</span>, <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">name</span> });
+      } <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-fn">isSourceFile</span>(<span class="t-id">e</span>.<span class="t-prop">name</span>)) {
+        <span class="t-fn">log</span>(<span class="t-str">`walk: max-files reached, skip ${rel ? `</span>${<span class="t-id">rel</span>}<span class="t-op">/</span><span class="t-str">` : ""}${e.name}`</span>);
+      }
+    }
+  }
+  <span class="t-id">dirs</span>.<span class="t-fn">push</span>({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">rel</span> <span class="t-op">||</span> <span class="t-str">"."</span>, <span class="t-id">dir</span>, <span class="t-id">fileNames</span>, <span class="t-id">subNames</span> });
+  <span class="t-fn">log</span>(<span class="t-str">`walk: done dir ${rel || "."} (${fileNames.length} files, ${subNames.length} subdirs)`</span>);
+}
+
+<span class="t-cm">/* ---------------- JS declaration scanner ---------------- */</span>
+<span class="t-kw">const</span> <span class="t-type">JS_EXT</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Set</span>([<span class="t-str">".js"</span>, <span class="t-str">".mjs"</span>, <span class="t-str">".cjs"</span>]);
+<span class="t-kw">const</span> <span class="t-type">EXPORT_CHARS</span> <span class="t-op">=</span> <span class="t-num">2500</span>;
+
+<span class="t-cm">/* shorten a vector to 6 significant digits, keeps the index small */</span>
+<span class="t-kw">function</span> <span class="t-fn">pack</span>(<span class="t-id">vec</span>) {
+  <span class="t-kw">return</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">vec</span>, <span class="t-id">x</span> <span class="t-op">=&gt;</span> <span class="t-fn">Number</span>(<span class="t-id">x</span>.<span class="t-fn">toPrecision</span>(<span class="t-num">6</span>)));
+}
+
+<span class="t-cm">/* previous non-blank character before position i, or "" */</span>
+<span class="t-kw">function</span> <span class="t-fn">prevSig</span>(<span class="t-id">src</span>, <span class="t-id">i</span>) {
+  <span class="t-kw">while</span>(<span class="t-op">--</span><span class="t-id">i</span> <span class="t-op">&gt;=</span> <span class="t-num">0</span>) <span class="t-kw">if</span>(<span class="t-op">!/</span>\<span class="t-id">s</span><span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">src</span>[<span class="t-id">i</span>])) <span class="t-kw">return</span> <span class="t-id">src</span>[<span class="t-id">i</span>];
+  <span class="t-kw">return</span> <span class="t-str">""</span>;
+}
+
+<span class="t-cm">/* end of the template literal whose opening backtick is at i */</span>
+<span class="t-kw">function</span> <span class="t-fn">skipTemplate</span>(<span class="t-id">src</span>, <span class="t-id">i</span>) {
+  <span class="t-kw">for</span>(<span class="t-id">i</span><span class="t-op">++</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"\\"</span>) <span class="t-id">i</span><span class="t-op">++</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"`"</span>) <span class="t-kw">return</span> <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"$"</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>] <span class="t-op">===</span> <span class="t-str">"{"</span>) <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>) <span class="t-op">-</span> <span class="t-num">1</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">src</span>.<span class="t-prop">length</span>;
+}
+
+<span class="t-cm">/* index after a comment, string, template or regex literal starting at i, else i */</span>
+<span class="t-kw">function</span> <span class="t-fn">skipSpecial</span>(<span class="t-id">src</span>, <span class="t-id">i</span>) {
+  <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">src</span>[<span class="t-id">i</span>];
+
+  <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">"/"</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>] <span class="t-op">===</span> <span class="t-str">"/"</span>) {
+    <span class="t-kw">const</span> <span class="t-id">e</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">indexOf</span>(<span class="t-str">"\n"</span>, <span class="t-id">i</span>);
+    <span class="t-kw">return</span> <span class="t-id">e</span> <span class="t-op">&lt;</span> <span class="t-num">0</span> <span class="t-op">?</span> <span class="t-id">src</span>.<span class="t-prop">length</span> <span class="t-op">:</span> <span class="t-id">e</span>;
+  }
+  <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">"/"</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>] <span class="t-op">===</span> <span class="t-str">"*"</span>) {
+    <span class="t-kw">const</span> <span class="t-id">e</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">indexOf</span>(<span class="t-str">"*/"</span>, <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">2</span>);
+    <span class="t-kw">return</span> <span class="t-id">e</span> <span class="t-op">&lt;</span> <span class="t-num">0</span> <span class="t-op">?</span> <span class="t-id">src</span>.<span class="t-prop">length</span> <span class="t-op">:</span> <span class="t-id">e</span> <span class="t-op">+</span> <span class="t-num">2</span>;
+  }
+  <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">'"'</span> <span class="t-op">||</span> <span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">"'"</span>) {
+    <span class="t-kw">for</span>(<span class="t-id">i</span><span class="t-op">++</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">!==</span> <span class="t-id">c</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">!==</span> <span class="t-str">"\n"</span>; <span class="t-id">i</span><span class="t-op">++</span>) <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"\\"</span>) <span class="t-id">i</span><span class="t-op">++</span>;
+    <span class="t-kw">return</span> <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>;
+  }
+  <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">"`"</span>) <span class="t-kw">return</span> <span class="t-fn">skipTemplate</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+  <span class="t-kw">if</span>(<span class="t-id">c</span> <span class="t-op">===</span> <span class="t-str">"/"</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">/^</span>[(,<span class="t-op">=:</span>[<span class="t-op">!&amp;|?</span>{};<span class="t-op">+</span>\<span class="t-op">-*%&lt;&gt;~^</span>]<span class="t-op">?</span>$<span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-fn">prevSig</span>(<span class="t-id">src</span>, <span class="t-id">i</span>))) {
+    <span class="t-kw">let</span> <span class="t-id">cls</span> <span class="t-op">=</span> <span class="t-atom">false</span>;
+
+    <span class="t-kw">for</span>(<span class="t-id">i</span><span class="t-op">++</span>; <span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">!==</span> <span class="t-str">"\n"</span>; <span class="t-id">i</span><span class="t-op">++</span>) {
+      <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"\\"</span>) <span class="t-id">i</span><span class="t-op">++</span>;
+      <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"["</span>) <span class="t-id">cls</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+      <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"]"</span>) <span class="t-id">cls</span> <span class="t-op">=</span> <span class="t-atom">false</span>;
+      <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">i</span>] <span class="t-op">===</span> <span class="t-str">"/"</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span><span class="t-id">cls</span>) <span class="t-kw">return</span> <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>;
+    }
+    <span class="t-kw">return</span> <span class="t-id">i</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">i</span>;
+}
+
+<span class="t-cm">/* index after the bracket group opened at i, brackets inside literals ignored */</span>
+<span class="t-kw">function</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">i</span>) {
+  <span class="t-kw">let</span> <span class="t-id">depth</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+
+  <span class="t-kw">while</span>(<span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>) {
+    <span class="t-kw">const</span> <span class="t-id">j</span> <span class="t-op">=</span> <span class="t-fn">skipSpecial</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+
+    <span class="t-kw">if</span>(<span class="t-id">j</span> <span class="t-op">!==</span> <span class="t-id">i</span>) {
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">j</span>;
+      <span class="t-kw">continue</span>;
+    }
+    <span class="t-kw">if</span>(<span class="t-str">"([{"</span>.<span class="t-fn">includes</span>(<span class="t-id">src</span>[<span class="t-id">i</span>])) <span class="t-id">depth</span><span class="t-op">++</span>;
+    <span class="t-kw">else</span> <span class="t-kw">if</span>(<span class="t-str">")]}"</span>.<span class="t-fn">includes</span>(<span class="t-id">src</span>[<span class="t-id">i</span>]) <span class="t-op">&amp;&amp;</span> <span class="t-op">--</span><span class="t-id">depth</span> <span class="t-op">&lt;=</span> <span class="t-num">0</span>) <span class="t-kw">return</span> <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>;
+    <span class="t-id">i</span><span class="t-op">++</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">src</span>.<span class="t-prop">length</span>;
+}
+
+<span class="t-cm">/* index of the first char in `chars` at bracket depth 0 from i, literals skipped */</span>
+<span class="t-kw">function</span> <span class="t-fn">findTop</span>(<span class="t-id">src</span>, <span class="t-id">i</span>, <span class="t-id">chars</span>) {
+  <span class="t-kw">while</span>(<span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>) {
+    <span class="t-kw">const</span> <span class="t-id">j</span> <span class="t-op">=</span> <span class="t-fn">skipSpecial</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+
+    <span class="t-kw">if</span>(<span class="t-id">j</span> <span class="t-op">!==</span> <span class="t-id">i</span>) {
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">j</span>;
+      <span class="t-kw">continue</span>;
+    }
+    <span class="t-kw">if</span>(<span class="t-id">chars</span>.<span class="t-fn">includes</span>(<span class="t-id">src</span>[<span class="t-id">i</span>])) <span class="t-kw">return</span> <span class="t-id">i</span>;
+    <span class="t-kw">if</span>(<span class="t-str">"([{"</span>.<span class="t-fn">includes</span>(<span class="t-id">src</span>[<span class="t-id">i</span>])) {
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+      <span class="t-kw">continue</span>;
+    }
+    <span class="t-id">i</span><span class="t-op">++</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">src</span>.<span class="t-prop">length</span>;
+}
+
+<span class="t-cm">/* end of the statement starting at i: ';' at depth 0, or a line break not continued */</span>
+<span class="t-kw">function</span> <span class="t-fn">statementEnd</span>(<span class="t-id">src</span>, <span class="t-id">i</span>) {
+  <span class="t-kw">while</span>(<span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>) {
+    <span class="t-kw">const</span> <span class="t-id">e</span> <span class="t-op">=</span> <span class="t-fn">findTop</span>(<span class="t-id">src</span>, <span class="t-id">i</span>, <span class="t-str">";\n"</span>);
+
+    <span class="t-kw">if</span>(<span class="t-id">src</span>[<span class="t-id">e</span>] <span class="t-op">!==</span> <span class="t-str">"\n"</span>) <span class="t-kw">return</span> <span class="t-type">Math</span>.<span class="t-fn">min</span>(<span class="t-id">e</span> <span class="t-op">+</span> <span class="t-num">1</span>, <span class="t-id">src</span>.<span class="t-prop">length</span>);
+
+    <span class="t-kw">const</span> <span class="t-id">rest</span> <span class="t-op">=</span> <span class="t-op">/^</span>\<span class="t-id">s</span><span class="t-op">*</span>(.<span class="t-op">?</span>)<span class="t-op">/</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-id">e</span>, <span class="t-id">e</span> <span class="t-op">+</span> <span class="t-num">200</span>))[<span class="t-num">1</span>];
+    <span class="t-kw">const</span> <span class="t-id">last</span> <span class="t-op">=</span> <span class="t-fn">prevSig</span>(<span class="t-id">src</span>, <span class="t-id">e</span>);
+
+    <span class="t-kw">if</span>(<span class="t-op">!/</span>[.<span class="t-op">?:+</span>\<span class="t-op">-*</span>\<span class="t-op">/|&amp;</span>,<span class="t-op">=&gt;</span>(\[]<span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">rest</span>) <span class="t-op">&amp;&amp;</span> <span class="t-op">!/</span>[,<span class="t-op">=&gt;</span>(\[<span class="t-op">+</span>\<span class="t-op">-*</span>\<span class="t-op">/|&amp;?:</span>]<span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">last</span>)) <span class="t-kw">return</span> <span class="t-id">e</span>;
+    <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">e</span> <span class="t-op">+</span> <span class="t-num">1</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">src</span>.<span class="t-prop">length</span>;
+}
+
+<span class="t-cm">/* the comment block directly above src[start], raw text, or "" */</span>
+<span class="t-kw">function</span> <span class="t-fn">leadingComment</span>(<span class="t-id">src</span>, <span class="t-id">start</span>) {
+  <span class="t-kw">const</span> <span class="t-id">lines</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">start</span>).<span class="t-fn">split</span>(<span class="t-str">"\n"</span>);
+  <span class="t-kw">let</span> <span class="t-id">n</span> <span class="t-op">=</span> <span class="t-id">lines</span>.<span class="t-prop">length</span> <span class="t-op">-</span> <span class="t-num">1</span>; <span class="t-cm">/* the line holding `start` */</span>
+  <span class="t-kw">let</span> <span class="t-id">t</span> <span class="t-op">=</span> <span class="t-id">n</span> <span class="t-op">&gt;</span> <span class="t-num">0</span> <span class="t-op">?</span> <span class="t-id">lines</span>[<span class="t-id">n</span> <span class="t-op">-</span> <span class="t-num">1</span>].<span class="t-fn">trim</span>() <span class="t-op">:</span> <span class="t-str">""</span>;
+
+  <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">t</span>) <span class="t-kw">return</span> <span class="t-str">""</span>;
+  <span class="t-kw">if</span>(<span class="t-id">t</span>.<span class="t-fn">endsWith</span>(<span class="t-str">"*/"</span>)) {
+    <span class="t-kw">let</span> <span class="t-id">k</span> <span class="t-op">=</span> <span class="t-id">n</span> <span class="t-op">-</span> <span class="t-num">1</span>;
+
+    <span class="t-kw">while</span>(<span class="t-id">k</span> <span class="t-op">&gt;=</span> <span class="t-num">0</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span><span class="t-id">lines</span>[<span class="t-id">k</span>].<span class="t-fn">includes</span>(<span class="t-str">"/*"</span>)) <span class="t-id">k</span><span class="t-op">--</span>;
+    <span class="t-kw">return</span> <span class="t-id">k</span> <span class="t-op">&lt;</span> <span class="t-num">0</span> <span class="t-op">?</span> <span class="t-str">""</span> <span class="t-op">:</span> <span class="t-id">lines</span>.<span class="t-fn">slice</span>(<span class="t-id">k</span>, <span class="t-id">n</span>).<span class="t-fn">join</span>(<span class="t-str">"\n"</span>).<span class="t-fn">trim</span>();
+  }
+  <span class="t-kw">if</span>(<span class="t-id">t</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"//"</span>)) {
+    <span class="t-kw">let</span> <span class="t-id">k</span> <span class="t-op">=</span> <span class="t-id">n</span> <span class="t-op">-</span> <span class="t-num">1</span>;
+
+    <span class="t-kw">while</span>(<span class="t-id">k</span> <span class="t-op">&gt;</span> <span class="t-num">0</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">lines</span>[<span class="t-id">k</span> <span class="t-op">-</span> <span class="t-num">1</span>].<span class="t-fn">trim</span>().<span class="t-fn">startsWith</span>(<span class="t-str">"//"</span>)) <span class="t-id">k</span><span class="t-op">--</span>;
+    <span class="t-kw">return</span> <span class="t-id">lines</span>.<span class="t-fn">slice</span>(<span class="t-id">k</span>, <span class="t-id">n</span>).<span class="t-fn">join</span>(<span class="t-str">"\n"</span>).<span class="t-fn">trim</span>();
+  }
+  <span class="t-kw">return</span> <span class="t-str">""</span>;
+}
+
+<span class="t-cm">/* comment text without markers, one line per line */</span>
+<span class="t-kw">function</span> <span class="t-fn">cleanComment</span>(<span class="t-id">c</span>) {
+  <span class="t-kw">return</span> <span class="t-id">c</span>
+    .<span class="t-fn">split</span>(<span class="t-str">"\n"</span>)
+    .<span class="t-fn">map</span>(<span class="t-id">l</span> <span class="t-op">=&gt;</span> <span class="t-id">l</span>.<span class="t-fn">replace</span>(<span class="t-op">/^</span>\<span class="t-id">s</span><span class="t-op">*</span>(\<span class="t-op">/</span>\<span class="t-op">*+|</span>\<span class="t-op">*</span>\<span class="t-op">/|</span>\<span class="t-op">*+|</span>\<span class="t-op">/</span>\<span class="t-op">/+</span>)\<span class="t-id">s</span><span class="t-op">?/</span>, <span class="t-str">""</span>).<span class="t-fn">replace</span>(<span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">*</span>\<span class="t-op">*</span>\<span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">*</span>$<span class="t-op">/</span>, <span class="t-str">""</span>).<span class="t-fn">trim</span>())
+    .<span class="t-fn">filter</span>(<span class="t-type">Boolean</span>);
+}
+
+<span class="t-cm">/* top-level function, class and function-valued const declarations of a JS source */</span>
+<span class="t-kw">function</span> <span class="t-fn">scanDecls</span>(<span class="t-id">src</span>) {
+  <span class="t-kw">const</span> <span class="t-id">decls</span> <span class="t-op">=</span> [];
+  <span class="t-kw">const</span> <span class="t-id">reexport</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Map</span>(); <span class="t-cm">/* local name -&gt; exported name */</span>
+  <span class="t-kw">const</span> <span class="t-type">RE_FN</span> <span class="t-op">=</span> <span class="t-op">/</span>(<span class="t-kw">export</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span>(<span class="t-kw">default</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span>(<span class="t-kw">async</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span><span class="t-kw">function</span>\<span class="t-id">s</span><span class="t-op">*</span>\<span class="t-op">*?</span>\<span class="t-id">s</span><span class="t-op">*</span>([\<span class="t-id">w</span>$]<span class="t-op">+</span>)<span class="t-op">/</span><span class="t-id">y</span>;
+  <span class="t-kw">const</span> <span class="t-type">RE_CLS</span> <span class="t-op">=</span> <span class="t-op">/</span>(<span class="t-kw">export</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span>(<span class="t-kw">default</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span><span class="t-kw">class</span>\<span class="t-id">s</span><span class="t-op">+</span>([\<span class="t-id">w</span>$]<span class="t-op">+</span>)<span class="t-op">/</span><span class="t-id">y</span>;
+  <span class="t-kw">const</span> <span class="t-type">RE_VAR</span> <span class="t-op">=</span> <span class="t-op">/</span>(<span class="t-kw">export</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span>(<span class="t-op">?:</span><span class="t-kw">const</span><span class="t-op">|</span><span class="t-kw">let</span><span class="t-op">|</span><span class="t-kw">var</span>)\<span class="t-id">s</span><span class="t-op">+</span>([\<span class="t-id">w</span>$]<span class="t-op">+</span>)\<span class="t-id">s</span><span class="t-op">*=</span>\<span class="t-id">s</span><span class="t-op">*/</span><span class="t-id">y</span>;
+  <span class="t-kw">const</span> <span class="t-type">RE_LIST</span> <span class="t-op">=</span> <span class="t-op">/</span><span class="t-kw">export</span>\<span class="t-id">s</span><span class="t-op">*</span>\{([<span class="t-op">^</span>}]<span class="t-op">*</span>)\}(\<span class="t-id">s</span><span class="t-op">*</span><span class="t-kw">from</span>\<span class="t-id">b</span>)<span class="t-op">?/</span><span class="t-id">y</span>;
+  <span class="t-kw">let</span> <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-num">0</span>;
+
+  <span class="t-kw">while</span>(<span class="t-id">i</span> <span class="t-op">&lt;</span> <span class="t-id">src</span>.<span class="t-prop">length</span>) {
+    <span class="t-kw">const</span> <span class="t-id">j</span> <span class="t-op">=</span> <span class="t-fn">skipSpecial</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+
+    <span class="t-kw">if</span>(<span class="t-id">j</span> <span class="t-op">!==</span> <span class="t-id">i</span>) {
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">j</span>;
+      <span class="t-kw">continue</span>;
+    }
+
+    <span class="t-kw">const</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">src</span>[<span class="t-id">i</span>];
+
+    <span class="t-kw">if</span>(<span class="t-str">"([{"</span>.<span class="t-fn">includes</span>(<span class="t-id">c</span>)) {
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">i</span>);
+      <span class="t-kw">continue</span>;
+    }
+    <span class="t-kw">if</span>(<span class="t-op">!</span>(<span class="t-id">i</span> <span class="t-op">===</span> <span class="t-num">0</span> <span class="t-op">||</span> <span class="t-id">src</span>[<span class="t-id">i</span> <span class="t-op">-</span> <span class="t-num">1</span>] <span class="t-op">===</span> <span class="t-str">"\n"</span>) <span class="t-op">||</span> <span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">/</span>.<span class="t-fn">test</span>(<span class="t-id">c</span>)) {
+      <span class="t-id">i</span><span class="t-op">++</span>;
+      <span class="t-kw">continue</span>;
+    }
+
+    <span class="t-kw">let</span> <span class="t-id">m</span>,
+      <span class="t-id">d</span> <span class="t-op">=</span> <span class="t-atom">null</span>;
+
+    <span class="t-type">RE_FN</span>.<span class="t-prop">lastIndex</span> <span class="t-op">=</span> <span class="t-id">i</span>;
+    <span class="t-type">RE_CLS</span>.<span class="t-prop">lastIndex</span> <span class="t-op">=</span> <span class="t-id">i</span>;
+    <span class="t-type">RE_VAR</span>.<span class="t-prop">lastIndex</span> <span class="t-op">=</span> <span class="t-id">i</span>;
+    <span class="t-type">RE_LIST</span>.<span class="t-prop">lastIndex</span> <span class="t-op">=</span> <span class="t-id">i</span>;
+
+    <span class="t-kw">if</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-type">RE_FN</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>))) {
+      <span class="t-kw">const</span> <span class="t-id">params</span> <span class="t-op">=</span> <span class="t-fn">findTop</span>(<span class="t-id">src</span>, <span class="t-id">m</span>.<span class="t-prop">index</span> <span class="t-op">+</span> <span class="t-id">m</span>[<span class="t-num">0</span>].<span class="t-prop">length</span>, <span class="t-str">"("</span>);
+
+      <span class="t-id">d</span> <span class="t-op">=</span> { <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">m</span>[<span class="t-num">4</span>], <span class="t-id">exported</span><span class="t-op">:</span> <span class="t-op">!!</span><span class="t-id">m</span>[<span class="t-num">1</span>], <span class="t-id">start</span><span class="t-op">:</span> <span class="t-id">i</span>, <span class="t-id">end</span><span class="t-op">:</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-fn">findTop</span>(<span class="t-id">src</span>, <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">params</span>), <span class="t-str">"{"</span>)) };
+    } <span class="t-kw">else</span> <span class="t-kw">if</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-type">RE_CLS</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>))) {
+      <span class="t-id">d</span> <span class="t-op">=</span> { <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">m</span>[<span class="t-num">3</span>], <span class="t-id">exported</span><span class="t-op">:</span> <span class="t-op">!!</span><span class="t-id">m</span>[<span class="t-num">1</span>], <span class="t-id">start</span><span class="t-op">:</span> <span class="t-id">i</span>, <span class="t-id">end</span><span class="t-op">:</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-fn">findTop</span>(<span class="t-id">src</span>, <span class="t-id">m</span>.<span class="t-prop">index</span> <span class="t-op">+</span> <span class="t-id">m</span>[<span class="t-num">0</span>].<span class="t-prop">length</span>, <span class="t-str">"{"</span>)) };
+    } <span class="t-kw">else</span> <span class="t-kw">if</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-type">RE_VAR</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>))) {
+      <span class="t-kw">const</span> <span class="t-id">at</span> <span class="t-op">=</span> <span class="t-id">m</span>.<span class="t-prop">index</span> <span class="t-op">+</span> <span class="t-id">m</span>[<span class="t-num">0</span>].<span class="t-prop">length</span>;
+      <span class="t-kw">const</span> <span class="t-id">fm</span> <span class="t-op">=</span> <span class="t-op">/^</span>(<span class="t-kw">async</span>\<span class="t-id">s</span><span class="t-op">+</span>)<span class="t-op">?</span>(<span class="t-kw">function</span>\<span class="t-id">b</span><span class="t-op">|</span>[\<span class="t-id">w</span>$]<span class="t-op">+</span>\<span class="t-id">s</span><span class="t-op">*=&gt;|</span>\()<span class="t-op">/</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-id">at</span>, <span class="t-id">at</span> <span class="t-op">+</span> <span class="t-num">40</span>));
+      <span class="t-kw">let</span> <span class="t-id">ok</span> <span class="t-op">=</span> <span class="t-op">!!</span><span class="t-id">fm</span>;
+
+      <span class="t-kw">if</span>(<span class="t-id">fm</span> <span class="t-op">&amp;&amp;</span> <span class="t-id">fm</span>[<span class="t-num">2</span>] <span class="t-op">===</span> <span class="t-str">"("</span>) {
+        <span class="t-kw">const</span> <span class="t-id">close</span> <span class="t-op">=</span> <span class="t-fn">skipBalanced</span>(<span class="t-id">src</span>, <span class="t-id">at</span> <span class="t-op">+</span> (<span class="t-id">fm</span>[<span class="t-num">1</span>] <span class="t-op">?</span> <span class="t-id">fm</span>[<span class="t-num">1</span>].<span class="t-prop">length</span> <span class="t-op">:</span> <span class="t-num">0</span>));
+        <span class="t-id">ok</span> <span class="t-op">=</span> <span class="t-op">/^</span>\<span class="t-id">s</span><span class="t-op">*=&gt;/</span>.<span class="t-fn">test</span>(<span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-id">close</span>, <span class="t-id">close</span> <span class="t-op">+</span> <span class="t-num">20</span>));
+      }
+      <span class="t-kw">if</span>(<span class="t-id">ok</span>) <span class="t-id">d</span> <span class="t-op">=</span> { <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">m</span>[<span class="t-num">2</span>], <span class="t-id">exported</span><span class="t-op">:</span> <span class="t-op">!!</span><span class="t-id">m</span>[<span class="t-num">1</span>], <span class="t-id">start</span><span class="t-op">:</span> <span class="t-id">i</span>, <span class="t-id">end</span><span class="t-op">:</span> <span class="t-fn">statementEnd</span>(<span class="t-id">src</span>, <span class="t-id">at</span>) };
+    } <span class="t-kw">else</span> <span class="t-kw">if</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-type">RE_LIST</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>))) {
+      <span class="t-kw">if</span>(<span class="t-op">!</span><span class="t-id">m</span>[<span class="t-num">2</span>]) {
+        <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">part</span> <span class="t-kw">of</span> <span class="t-id">m</span>[<span class="t-num">1</span>].<span class="t-fn">split</span>(<span class="t-str">","</span>)) {
+          <span class="t-kw">const</span> <span class="t-id">p</span> <span class="t-op">=</span> <span class="t-id">part</span>.<span class="t-fn">trim</span>().<span class="t-fn">split</span>(<span class="t-op">/</span>\<span class="t-id">s</span><span class="t-op">+</span><span class="t-id">as</span>\<span class="t-id">s</span><span class="t-op">+/</span>);
+
+          <span class="t-kw">if</span>(<span class="t-id">p</span>[<span class="t-num">0</span>]) <span class="t-id">reexport</span>.<span class="t-kw">set</span>(<span class="t-id">p</span>[<span class="t-num">0</span>], <span class="t-id">p</span>[<span class="t-num">1</span>] <span class="t-op">||</span> <span class="t-id">p</span>[<span class="t-num">0</span>]);
+        }
+      }
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-id">m</span>.<span class="t-prop">index</span> <span class="t-op">+</span> <span class="t-id">m</span>[<span class="t-num">0</span>].<span class="t-prop">length</span>;
+      <span class="t-kw">continue</span>;
+    }
+
+    <span class="t-kw">if</span>(<span class="t-id">d</span>) {
+      <span class="t-id">d</span>.<span class="t-prop">comment</span> <span class="t-op">=</span> <span class="t-fn">leadingComment</span>(<span class="t-id">src</span>, <span class="t-id">d</span>.<span class="t-prop">start</span>);
+      <span class="t-id">d</span>.<span class="t-prop">code</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">slice</span>(<span class="t-id">d</span>.<span class="t-prop">start</span>, <span class="t-id">d</span>.<span class="t-prop">end</span>);
+      <span class="t-id">decls</span>.<span class="t-fn">push</span>(<span class="t-id">d</span>);
+      <span class="t-id">i</span> <span class="t-op">=</span> <span class="t-type">Math</span>.<span class="t-fn">max</span>(<span class="t-id">d</span>.<span class="t-prop">end</span>, <span class="t-id">i</span> <span class="t-op">+</span> <span class="t-num">1</span>);
+    } <span class="t-kw">else</span> {
+      <span class="t-id">i</span><span class="t-op">++</span>;
+    }
+  }
+
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">d</span> <span class="t-kw">of</span> <span class="t-id">decls</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">reexport</span>.<span class="t-fn">has</span>(<span class="t-id">d</span>.<span class="t-prop">name</span>)) {
+      <span class="t-id">d</span>.<span class="t-prop">exported</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+      <span class="t-id">d</span>.<span class="t-prop">name</span> <span class="t-op">=</span> <span class="t-id">reexport</span>.<span class="t-kw">get</span>(<span class="t-id">d</span>.<span class="t-prop">name</span>);
+    }
+    <span class="t-id">d</span>.<span class="t-prop">internal</span> <span class="t-op">=</span> <span class="t-op">!</span><span class="t-id">d</span>.<span class="t-prop">exported</span>;
+  }
+  <span class="t-kw">return</span> <span class="t-id">decls</span>;
+}
+
+<span class="t-cm">/* text embedded for one declaration: comment, signature and body */</span>
+<span class="t-kw">function</span> <span class="t-fn">declText</span>(<span class="t-id">d</span>) {
+  <span class="t-kw">return</span> ((<span class="t-id">d</span>.<span class="t-prop">comment</span> <span class="t-op">?</span> <span class="t-id">d</span>.<span class="t-prop">comment</span> <span class="t-op">+</span> <span class="t-str">"\n"</span> <span class="t-op">:</span> <span class="t-str">""</span>) <span class="t-op">+</span> <span class="t-id">d</span>.<span class="t-prop">code</span>).<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-type">EXPORT_CHARS</span>);
+}
+
+<span class="t-cm">/* file banner: the comment block at the top of the file as one line */</span>
+<span class="t-kw">function</span> <span class="t-fn">fileBanner</span>(<span class="t-id">src</span>) {
+  <span class="t-kw">const</span> <span class="t-id">s</span> <span class="t-op">=</span> <span class="t-id">src</span>.<span class="t-fn">replace</span>(<span class="t-op">/^</span>#<span class="t-op">!</span>[<span class="t-op">^</span>\<span class="t-id">n</span>]<span class="t-op">*</span>\<span class="t-id">n</span><span class="t-op">/</span>, <span class="t-str">""</span>).<span class="t-fn">replace</span>(<span class="t-op">/^</span>\<span class="t-id">s</span><span class="t-op">+/</span>, <span class="t-str">""</span>);
+  <span class="t-kw">let</span> <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-str">""</span>;
+  <span class="t-kw">let</span> <span class="t-id">m</span>;
+
+  <span class="t-kw">if</span>(<span class="t-id">s</span>.<span class="t-fn">startsWith</span>(<span class="t-str">"/*"</span>)) {
+    <span class="t-kw">const</span> <span class="t-id">e</span> <span class="t-op">=</span> <span class="t-id">s</span>.<span class="t-fn">indexOf</span>(<span class="t-str">"*/"</span>);
+
+    <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">e</span> <span class="t-op">&lt;</span> <span class="t-num">0</span> <span class="t-op">?</span> <span class="t-id">s</span> <span class="t-op">:</span> <span class="t-id">s</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-id">e</span> <span class="t-op">+</span> <span class="t-num">2</span>);
+  } <span class="t-kw">else</span> <span class="t-kw">if</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-op">/^</span>(<span class="t-op">?:</span>\<span class="t-op">/</span>\<span class="t-op">/</span>[<span class="t-op">^</span>\<span class="t-id">n</span>]<span class="t-op">*</span>(<span class="t-op">?:</span>\<span class="t-id">n</span><span class="t-op">|</span>$))<span class="t-op">+/</span>.<span class="t-fn">exec</span>(<span class="t-id">s</span>))) {
+    <span class="t-id">c</span> <span class="t-op">=</span> <span class="t-id">m</span>[<span class="t-num">0</span>];
+  }
+  <span class="t-kw">return</span> <span class="t-fn">cleanComment</span>(<span class="t-id">c</span>).<span class="t-fn">join</span>(<span class="t-str">" "</span>).<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-num">400</span>);
+}
+
+<span class="t-cm">/* module specifiers imported or re-exported by the source */</span>
+<span class="t-kw">function</span> <span class="t-fn">fileImports</span>(<span class="t-id">src</span>) {
+  <span class="t-kw">const</span> <span class="t-type">RE</span> <span class="t-op">=</span> <span class="t-op">/</span>\<span class="t-fn">b</span>(<span class="t-op">?:</span><span class="t-kw">import</span><span class="t-op">|</span><span class="t-kw">export</span>)\<span class="t-id">b</span>[<span class="t-op">^</span><span class="t-str">'";]*?\bfrom\s*['</span><span class="t-str">"]([^'"</span>]<span class="t-op">+</span>)[<span class="t-str">'"]|\bimport\s*['</span><span class="t-str">"]([^'"</span>]<span class="t-op">+</span>)[<span class="t-str">'"]|\brequire\(\s*['</span><span class="t-str">"]([^'"</span>]<span class="t-op">+</span>)['"]\<span class="t-id">s</span><span class="t-op">*</span>\)<span class="t-op">/</span><span class="t-id">g</span>;
+  <span class="t-kw">const</span> <span class="t-kw">set</span> <span class="t-op">=</span> <span class="t-kw">new</span> <span class="t-fn">Set</span>();
+  <span class="t-kw">let</span> <span class="t-id">m</span>;
+
+  <span class="t-kw">while</span>((<span class="t-id">m</span> <span class="t-op">=</span> <span class="t-type">RE</span>.<span class="t-fn">exec</span>(<span class="t-id">src</span>))) <span class="t-kw">set</span>.<span class="t-fn">add</span>(<span class="t-id">m</span>[<span class="t-num">1</span>] <span class="t-op">||</span> <span class="t-id">m</span>[<span class="t-num">2</span>] <span class="t-op">||</span> <span class="t-id">m</span>[<span class="t-num">3</span>]);
+  <span class="t-kw">return</span> [...<span class="t-kw">set</span>];
+}
+
+<span class="t-cm">/* the text a source file is indexed by: path and names first, truncation drops the tail */</span>
+<span class="t-kw">function</span> <span class="t-fn">fileCard</span>(<span class="t-id">relPath</span>, <span class="t-id">src</span>, <span class="t-id">decls</span>) {
+  <span class="t-kw">const</span> <span class="t-id">lines</span> <span class="t-op">=</span> [<span class="t-str">`path: ${relPath}`</span>];
+  <span class="t-kw">const</span> <span class="t-id">banner</span> <span class="t-op">=</span> <span class="t-fn">fileBanner</span>(<span class="t-id">src</span>);
+  <span class="t-kw">const</span> <span class="t-id">ex</span> <span class="t-op">=</span> <span class="t-id">decls</span>
+    .<span class="t-fn">filter</span>(<span class="t-id">d</span> <span class="t-op">=&gt;</span> <span class="t-op">!</span><span class="t-id">d</span>.<span class="t-prop">internal</span>)
+    .<span class="t-fn">map</span>(<span class="t-id">d</span> <span class="t-op">=&gt;</span> {
+      <span class="t-kw">const</span> <span class="t-id">first</span> <span class="t-op">=</span> <span class="t-fn">cleanComment</span>(<span class="t-id">d</span>.<span class="t-prop">comment</span>)[<span class="t-num">0</span>];
+
+      <span class="t-kw">return</span> <span class="t-id">first</span> <span class="t-op">?</span> <span class="t-str">`${d.name} - ${first.slice(0, 80)}`</span> <span class="t-op">:</span> <span class="t-id">d</span>.<span class="t-prop">name</span>;
+    });
+  <span class="t-kw">const</span> <span class="t-id">imps</span> <span class="t-op">=</span> <span class="t-fn">fileImports</span>(<span class="t-id">src</span>);
+
+  <span class="t-kw">if</span>(<span class="t-id">banner</span>) <span class="t-id">lines</span>.<span class="t-fn">push</span>(<span class="t-id">banner</span>);
+  <span class="t-kw">if</span>(<span class="t-id">ex</span>.<span class="t-prop">length</span>) <span class="t-id">lines</span>.<span class="t-fn">push</span>(<span class="t-str">`exports: ${ex.join("; ").slice(0, 700)}`</span>);
+  <span class="t-kw">if</span>(<span class="t-id">imps</span>.<span class="t-prop">length</span>) <span class="t-id">lines</span>.<span class="t-fn">push</span>(<span class="t-str">`imports: ${imps.join(", ")}`</span>);
+  <span class="t-kw">return</span> <span class="t-id">lines</span>.<span class="t-fn">join</span>(<span class="t-str">"\n"</span>);
+}
+
+<span class="t-cm">/* ---------------- index ---------------- */</span>
+<span class="t-fn">log</span>(<span class="t-str">`walking ${ROOT}`</span>);
+<span class="t-kw">const</span> <span class="t-id">dirs</span> <span class="t-op">=</span> [],
+  <span class="t-id">files</span> <span class="t-op">=</span> [];
+<span class="t-fn">walk</span>(<span class="t-type">ROOT</span>, <span class="t-str">""</span>, <span class="t-id">dirs</span>, <span class="t-id">files</span>);
+<span class="t-fn">log</span>(<span class="t-str">`walk complete: ${dirs.length} dirs, ${files.length} source files`</span>);
+
+<span class="t-kw">const</span> <span class="t-id">dirVecs</span> <span class="t-op">=</span> [];
+<span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">d</span> <span class="t-kw">of</span> <span class="t-id">dirs</span>) {
+  <span class="t-kw">const</span> <span class="t-id">text</span> <span class="t-op">=</span> [<span class="t-str">`Directory: ${d.path}`</span>, <span class="t-id">d</span>.<span class="t-prop">fileNames</span><span class="t-op">?</span>.<span class="t-prop">length</span> <span class="t-op">?</span> <span class="t-str">`Files: ${d.fileNames.join(", ")}`</span> <span class="t-op">:</span> <span class="t-str">""</span>, <span class="t-id">d</span>.<span class="t-prop">subNames</span><span class="t-op">?</span>.<span class="t-prop">length</span> <span class="t-op">?</span> <span class="t-str">`Subdirs: ${d.subNames.join(", ")}`</span> <span class="t-op">:</span> <span class="t-str">""</span>].<span class="t-fn">filter</span>(<span class="t-type">Boolean</span>).<span class="t-fn">join</span>(<span class="t-str">"\n"</span>);
+
+  <span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+  <span class="t-kw">const</span> <span class="t-id">vec</span> <span class="t-op">=</span> <span class="t-fn">encode</span>(<span class="t-id">text</span>, <span class="t-str">`dir:${d.path}`</span>);
+  <span class="t-id">dirVecs</span>.<span class="t-fn">push</span>({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">d</span>.<span class="t-prop">path</span>, <span class="t-id">vec</span> });
+  <span class="t-fn">log</span>(<span class="t-str">`[dir] ${d.path} ${Date.now() - t0}ms`</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-id">fileVecs</span> <span class="t-op">=</span> [],
+  <span class="t-id">exportVecs</span> <span class="t-op">=</span> [];
+<span class="t-kw">for</span>(<span class="t-kw">let</span> <span class="t-id">idx</span> <span class="t-op">=</span> <span class="t-num">0</span>; <span class="t-id">idx</span> <span class="t-op">&lt;</span> <span class="t-id">files</span>.<span class="t-prop">length</span>; <span class="t-id">idx</span><span class="t-op">++</span>) {
+  <span class="t-kw">const</span> <span class="t-id">f</span> <span class="t-op">=</span> <span class="t-id">files</span>[<span class="t-id">idx</span>];
+  <span class="t-kw">let</span> <span class="t-id">content</span> <span class="t-op">=</span> <span class="t-str">""</span>;
+  <span class="t-kw">try</span> {
+    <span class="t-id">content</span> <span class="t-op">=</span> <span class="t-id">fs</span>.<span class="t-fn">readFileSync</span>(<span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-id">f</span>.<span class="t-prop">dir</span>, <span class="t-id">f</span>.<span class="t-prop">name</span>), <span class="t-str">"utf8"</span>);
+  } <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+    <span class="t-fn">log</span>(<span class="t-str">`read failed ${f.path}: ${e.message}`</span>);
+  }
+  <span class="t-id">content</span> <span class="t-op">=</span> <span class="t-id">content</span>.<span class="t-fn">replace</span>(<span class="t-op">/</span>\<span class="t-id">r</span>\<span class="t-id">n</span><span class="t-op">?/</span><span class="t-id">g</span>, <span class="t-str">"\n"</span>);
+
+  <span class="t-kw">let</span> <span class="t-id">decls</span> <span class="t-op">=</span> [];
+  <span class="t-kw">let</span> <span class="t-id">text</span>;
+
+  <span class="t-kw">if</span>(<span class="t-type">JS_EXT</span>.<span class="t-fn">has</span>(<span class="t-id">path</span>.<span class="t-fn">extname</span>(<span class="t-id">f</span>.<span class="t-prop">name</span>).<span class="t-fn">toLowerCase</span>())) {
+    <span class="t-kw">try</span> {
+      <span class="t-id">decls</span> <span class="t-op">=</span> <span class="t-fn">scanDecls</span>(<span class="t-id">content</span>);
+    } <span class="t-kw">catch</span>(<span class="t-id">e</span>) {
+      <span class="t-fn">log</span>(<span class="t-str">`scan failed ${f.path}: ${e.message}`</span>);
+    }
+    <span class="t-id">text</span> <span class="t-op">=</span> <span class="t-fn">fileCard</span>(<span class="t-id">f</span>.<span class="t-prop">path</span>, <span class="t-id">content</span>, <span class="t-id">decls</span>);
+  } <span class="t-kw">else</span> {
+    <span class="t-id">text</span> <span class="t-op">=</span> <span class="t-str">`path: ${f.path}\n${content.slice(0, 1200)}`</span>;
+  }
+
+  <span class="t-kw">const</span> <span class="t-id">t0</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+  <span class="t-kw">const</span> <span class="t-id">vec</span> <span class="t-op">=</span> <span class="t-fn">encode</span>(<span class="t-id">text</span>, <span class="t-str">`file:${f.path}`</span>);
+  <span class="t-id">fileVecs</span>.<span class="t-fn">push</span>({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">f</span>.<span class="t-prop">path</span>, <span class="t-id">vec</span> });
+  <span class="t-fn">log</span>(<span class="t-str">`[file] ${idx + 1}/${files.length} ${f.path} ${Date.now() - t0}ms`</span>);
+
+  <span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">d</span> <span class="t-kw">of</span> <span class="t-id">decls</span>) {
+    <span class="t-kw">if</span>(<span class="t-id">d</span>.<span class="t-prop">internal</span> <span class="t-op">&amp;&amp;</span> <span class="t-op">!</span><span class="t-type">INTERNAL</span>) <span class="t-kw">continue</span>;
+
+    <span class="t-kw">const</span> <span class="t-id">t1</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+    <span class="t-kw">const</span> <span class="t-id">evec</span> <span class="t-op">=</span> <span class="t-fn">encode</span>(<span class="t-fn">declText</span>(<span class="t-id">d</span>), <span class="t-str">`export:${f.path}#${d.name}`</span>);
+    <span class="t-id">exportVecs</span>.<span class="t-fn">push</span>({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">f</span>.<span class="t-prop">path</span>, <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">d</span>.<span class="t-prop">name</span>, <span class="t-id">internal</span><span class="t-op">:</span> <span class="t-id">d</span>.<span class="t-prop">internal</span>, <span class="t-id">vec</span><span class="t-op">:</span> <span class="t-id">evec</span> });
+    <span class="t-fn">log</span>(<span class="t-str">`[export] ${f.path}#${d.name}${d.internal ? " (internal)" : ""} ${Date.now() - t1}ms`</span>);
+  }
+}
+
+<span class="t-kw">const</span> <span class="t-id">tQuery</span> <span class="t-op">=</span> <span class="t-type">Date</span>.<span class="t-fn">now</span>();
+<span class="t-kw">const</span> <span class="t-id">queryVec</span> <span class="t-op">=</span> <span class="t-fn">encode</span>(<span class="t-type">QUERY</span>, <span class="t-str">"query"</span>);
+<span class="t-fn">log</span>(<span class="t-str">`query encoded in ${Date.now() - tQuery}ms`</span>);
+
+<span class="t-kw">const</span> <span class="t-id">ranked</span> <span class="t-op">=</span> [
+  ...<span class="t-prop">dirVecs</span>.<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">kind</span><span class="t-op">:</span> <span class="t-str">"dir"</span>, <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">sim</span><span class="t-op">:</span> <span class="t-fn">cosine</span>(<span class="t-id">queryVec</span>, <span class="t-id">e</span>.<span class="t-prop">vec</span>), <span class="t-id">vec</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">vec</span> })),
+  ...<span class="t-prop">fileVecs</span>.<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">kind</span><span class="t-op">:</span> <span class="t-str">"file"</span>, <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">sim</span><span class="t-op">:</span> <span class="t-fn">cosine</span>(<span class="t-id">queryVec</span>, <span class="t-id">e</span>.<span class="t-prop">vec</span>), <span class="t-id">vec</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">vec</span> })),
+].<span class="t-fn">sort</span>((<span class="t-id">a</span>, <span class="t-id">b</span>) <span class="t-op">=&gt;</span> <span class="t-id">b</span>.<span class="t-prop">sim</span> <span class="t-op">-</span> <span class="t-id">a</span>.<span class="t-prop">sim</span>);
+
+<span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`Top 20 matches for query: ${QUERY}`</span>);
+<span class="t-kw">for</span>(<span class="t-kw">const</span> <span class="t-id">r</span> <span class="t-kw">of</span> <span class="t-id">ranked</span>.<span class="t-fn">slice</span>(<span class="t-num">0</span>, <span class="t-num">20</span>)) {
+  <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`  ${r.sim.toFixed(4)}  [${r.kind}]  ${r.path}`</span>);
+}
+
+<span class="t-kw">const</span> <span class="t-id">index</span> <span class="t-op">=</span> {
+  <span class="t-id">version</span><span class="t-op">:</span> <span class="t-num">2</span>,
+  <span class="t-id">root</span><span class="t-op">:</span> <span class="t-type">ROOT</span>,
+  <span class="t-id">query</span><span class="t-op">:</span> <span class="t-type">QUERY</span>,
+  <span class="t-id">dims</span><span class="t-op">:</span> <span class="t-id">queryVec</span>.<span class="t-prop">length</span>,
+  <span class="t-id">queryVec</span><span class="t-op">:</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">queryVec</span>),
+  <span class="t-id">dirs</span><span class="t-op">:</span> <span class="t-id">dirVecs</span>.<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">vec</span><span class="t-op">:</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>) })),
+  <span class="t-id">files</span><span class="t-op">:</span> <span class="t-id">fileVecs</span>.<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> ({ <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">vec</span><span class="t-op">:</span> <span class="t-type">Array</span>.<span class="t-kw">from</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>) })),
+  <span class="t-id">exports</span><span class="t-op">:</span> <span class="t-id">exportVecs</span>.<span class="t-fn">map</span>(<span class="t-id">e</span> <span class="t-op">=&gt;</span> {
+    <span class="t-kw">const</span> <span class="t-id">o</span> <span class="t-op">=</span> { <span class="t-id">path</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">path</span>, <span class="t-id">name</span><span class="t-op">:</span> <span class="t-id">e</span>.<span class="t-prop">name</span> };
+    <span class="t-kw">if</span>(<span class="t-id">e</span>.<span class="t-prop">internal</span>) <span class="t-id">o</span>.<span class="t-prop">internal</span> <span class="t-op">=</span> <span class="t-atom">true</span>;
+    <span class="t-id">o</span>.<span class="t-prop">vec</span> <span class="t-op">=</span> <span class="t-fn">pack</span>(<span class="t-id">e</span>.<span class="t-prop">vec</span>);
+    <span class="t-kw">return</span> <span class="t-id">o</span>;
+  }),
+};
+<span class="t-kw">const</span> <span class="t-id">outPath</span> <span class="t-op">=</span> <span class="t-id">path</span>.<span class="t-fn">join</span>(<span class="t-type">ROOT</span>, <span class="t-str">".coderank-index.json"</span>);
+<span class="t-fn">log</span>(<span class="t-str">`writing ${outPath}`</span>);
+<span class="t-id">fs</span>.<span class="t-fn">writeFileSync</span>(<span class="t-id">outPath</span>, <span class="t-type">JSON</span>.<span class="t-fn">stringify</span>(<span class="t-id">index</span>));
+<span class="t-fn">log</span>(<span class="t-str">`wrote ${outPath} (${(fs.statSync(outPath).size / 1048576).toFixed(2)} MB)`</span>);</code></pre></div>
 <h2 id="grugru-loopjs"><a class="anchor" href="#grugru-loopjs" aria-hidden="true">#</a>gru/gru-loop.js</h2>
 <p>gru-loop.js - runs a sequence model one time step at a time.</p>
 <p><a href="https://github.com/rsenn/qjs-ort/blob/main/examples/gru/gru-loop.js" target="_blank" rel="noopener">source on GitHub</a></p>
@@ -223,7 +1133,7 @@
 
 <span class="t-id">console</span>.<span class="t-fn">log</span>(<span class="t-str">`${img.cols}x${img.rows} picture, cutout written to ${output}`</span>);</code></pre></div></article>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#grugru-loopjs">gru/gru-loop.js</a></li><li class="lvl2"><a href="#midi-modeljs">midi-model.js</a></li><li class="lvl2"><a href="#u2netp-cutoutjs">u2netp-cutout.js</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#coderank-queryjs">coderank-query.js</a></li><li class="lvl2"><a href="#coderankjs">coderank.js</a></li><li class="lvl2"><a href="#grugru-loopjs">gru/gru-loop.js</a></li><li class="lvl2"><a href="#midi-modeljs">midi-model.js</a></li><li class="lvl2"><a href="#u2netp-cutoutjs">u2netp-cutout.js</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-ort — MIT. Built from the repo's own markdown by

@@ -23,6 +23,7 @@
       <li><a href="../../qjs-opencv/index.html"><span class="sibmark">⏿</span> <b>qjs-opencv</b><small>OpenCV bindings for QuickJS</small></a></li>
       <li><a href="../../qjs-ort/index.html" aria-current="true"><span class="sibmark">∿</span> <b>qjs-ort</b><small>ONNX Runtime for QuickJS</small></a></li>
       <li><a href="../../qjs-sound/index.html"><span class="sibmark">🎘</span> <b>qjs-sound</b><small>Web Audio and audio libraries for QuickJS</small></a></li>
+      <li><a href="../../js-engines/index.html"><span class="sibmark">{ }</span> <b>js-engines</b><small>Run unmodified QuickJS native modules on SpiderMonkey, V8, JavaScriptCore, Bun, Node and Deno.</small></a></li>
     </ul>
   </details>
   <nav class="topnav">
@@ -43,9 +44,8 @@
 <code>nn/export.py</code> to <code>.nnw</code>, and run by the pure-JS <code>nn/nn.js</code> (see <a href="nn.html"><code>nn.md</code></a>). qjs-ort (ONNX Runtime, see
 <a href="ort.html"><code>native/ort.md</code></a>) is the cross-check and the way to run models too big for pure JS: Cases 5 and 6
 need it.</p>
-<p><strong>Status (2026-11-26):</strong> <code>nn/nn.js</code> and its tests are done; Case 4 is built up to training (patch, features, dataset
-renderer, trainer, JS model; the JS inference matches PyTorch to 6e-8 on a smoke-test model) and the dataset is
-rendering; Cases 1 to 3 are plans only; Cases 5 and 6 are plans only. <code>TODO.md</code> has the order. Audio and MIDI plumbing comes from the qjs-sound modules already installed:
+<p><strong>Status (2026-11-26):</strong> <code>nn/nn.js</code> and its tests are done; Case 4 is built, trained and evaluated
+(<a href="https://github.com/rsenn/qjs-ort/blob/main/doc/models/inverse-synth.md" target="_blank" rel="noopener"><code>models/inverse-synth.md</code></a>); Cases 1 to 3 are plans only; Cases 5 and 6 are plans only. <code>TODO.md</code> has the order. Audio and MIDI plumbing comes from the qjs-sound modules already installed:
 <code>aubio.so</code> (onset, pitch, tempo, notes, MFCC, filterbank), <code>sndfile.so</code> (read/write audio), <code>portmidi.so</code>
 (MIDI in/out), <code>portaudio.so</code> (realtime), <code>stk.so</code>, <code>sndobj.so</code>, <code>labsound.so</code> (synths/effects that can be
 rendered offline for dataset generation), <code>rubberband.so</code>/<code>samplerate.so</code> (augmentation).</p>
@@ -246,102 +246,18 @@ synthetic faults too clean (add several random fault combinations and mild noise
 auto-apply, report only).</p>
 <hr>
 <h2 id="case-4-learn-which-syntheffect-parameters-give-a-target-sound"><a class="anchor" href="#case-4-learn-which-syntheffect-parameters-give-a-target-sound" aria-hidden="true">#</a>Case 4: learn which synth/effect parameters give a target sound</h2>
-<h3 id="goal-3"><a class="anchor" href="#goal-3" aria-hidden="true">#</a>Goal</h3>
-<p>Given a target audio clip (a sample, a recording), predict the parameters of a given synth or effect so that
-rendering with them sounds like the target. First target: one specific synth patch architecture (the one the
-author uses most; a <code>stk</code>/<code>labsound</code>/<code>sndobj</code> patch to begin with, since those render offline from qjsm).</p>
-<h3 id="status-2026-11-27"><a class="anchor" href="#status-2026-11-27" aria-hidden="true">#</a>Status (2026-11-27)</h3>
-<p>Built: the STK patch (<code>nn/synths/stkpatch.js</code>, 18 parameters in <code>stkpatch.json</code>), the JS mel front end
-(<code>nn/features.js</code>), the dataset renderer (<code>tools/render-dataset.js</code>), the trainer (<code>train/synth-params.py</code>) and the JS
-model (<code>nn/models/synth-params.js</code>, checked against PyTorch to 6e-8 on a smoke-test model). Rendering: 8 x 6000 training
-examples, 2000 validation and 300 test, about 1.3 examples per second per process with ten processes on eight cores
-(a render takes about 0.1 s, the features about 0.3 s). The 60-epoch training is done (<code>run-train.sh</code>, log
-<code>out/train.log</code>): validation loss 0.1256, parameter L1 0.1208, flat after epoch 50; worst parameters <code>osc2Detune</code>
-(0.244), <code>osc2Level</code> (0.228), <code>wave</code> (0.185), best <code>cutoff</code> (0.040), <code>reverbMix</code> (0.042), <code>release</code> (0.049).
-<code>tools/eval-synth.js</code> is built and run (below), and <code>tools/match-synth.js</code> (wav -&gt; parameters -&gt; rendering) works. Real
-recordings (LabSound's cello plucks): the model alone gives 3.9 to 11.0 dB, bad below MIDI 55; with the 4b search
-(<code>nn/synths/refine.js</code>, <code>--refine</code>) 2.4 to 4.7 dB on all five notes, so the patch reaches a cello and the model's guess
-is what fails out of distribution. Not yet: augmentation, a darker or wider training range, a listening check.
-What building it taught is in <a href="nn.html"><code>nn.md</code></a> "Quirks found" (the reverb bug that corrupted the first dataset).</p>
-<h3 id="why-this-comes-first"><a class="anchor" href="#why-this-comes-first" aria-hidden="true">#</a>Why this comes first</h3>
-<p>Data is free and exactly labelled: render the synth with random parameters, the parameters are the label.
-It exercises the whole pipeline (render, features, train, export, JS inference) with no external data.</p>
-<h3 id="approach"><a class="anchor" href="#approach" aria-hidden="true">#</a>Approach</h3>
-<ul>
-<li><strong>4a. Direct regression (inverse model).</strong> audio features -&gt; parameter vector. Fast, one-shot, one forward
-pass, perfect for pure-JS inference.</li>
-<li><strong>4b. Refinement by search</strong> (later). Use 4a's prediction as the start of a derivative-free search
-(CMA-ES/hill climbing) in JS: render, compare features with the target, adjust. Fixes 4a's errors where
-parameters are ambiguous. The feature distance is the loss, so no differentiable synth is needed.</li>
-<li>Differentiable synth (DDSP-style) is out of scope for the first version; revisit if 4b is too slow.</li>
-</ul>
-<h3 id="parameter-space"><a class="anchor" href="#parameter-space" aria-hidden="true">#</a>Parameter space</h3>
-<p>Write a <strong>spec</strong> per synth, <code>nn/synths/&lt;name&gt;.json</code> (as built: <code>stkpatch.json</code>): parameter name, range, scale (linear/log), type
-(continuous/choice/bool). Continuous ones are normalised to 0..1 (log where appropriate); choices become
-softmax heads. The spec travels in the <code>.nnw</code> meta, so the JS side denormalises and applies it.
-As built, 18 parameters: saw/square mix, a detuned second saw (level, cents), sub level, noise level, a filter type
-(choice: low-pass, band-pass, high-pass), cutoff and resonance, filter envelope amount and decay, amplitude A/D/S/R,
-echo time and mix, reverb time and mix. No LFO yet. Switch-like parameters are sampled as exactly zero a share of the
-time, so the model learns "absent".</p>
-<h3 id="data-generation"><a class="anchor" href="#data-generation" aria-hidden="true">#</a>Data generation</h3>
-<p><code>tools/render-dataset.js</code> (qjsm, offline): sample parameters from the spec (uniform in normalised space, zeros for
-the switch-like ones), render a fixed protocol - as built: one note, 1.2 s, gate 0.6 s, 22.05 kHz, MIDI 36 to 84 chosen
-at random - and write the features and the labels (not the audio). Example i has its own seed, so a shard can be
-regenerated alone. As built 50 000 examples; 100k-500k is the next step if the model is data-limited. The pitch is an
-extra input so patches transfer between pitches.
-Augment the target side with small noise, level changes, short reverb so real recordings are not out of
-distribution. Identical parameters rendering identical audio: a test checks determinism and seeds.</p>
-<h3 id="features-1"><a class="anchor" href="#features-1" aria-hidden="true">#</a>Features</h3>
-<p>As built: log-mel spectrogram, 48 mels, 1024-point FFT, hop 512, 22.05 kHz, 1.2 s -&gt; 50 frames x 48, absolute levels
-(not normalised per clip) and the MIDI pitch. A global feature vector (MFCC means, spectral centroid, flatness, attack
-time, RMS envelope) is not built; the time-flattened conv output already carries the envelope. The mel front end is <strong>JS code shared
-between training dump and inference</strong> (common groundwork item 2).</p>
-<h3 id="model-2"><a class="anchor" href="#model-2" aria-hidden="true">#</a>Model</h3>
-<p>As built: Conv1d stack over time (48 -&gt; 64 stride 1, 64 -&gt; 96 stride 2, 96 -&gt; 64 stride 2, kernel 5, ReLU),
-<strong>flattened in time order</strong> (not pooled, because pooling would lose the envelope) and joined with the pitch -&gt; two
-MLP layers of 256 -&gt; one head: sigmoid outputs for the float parameters (L1 loss) and a softmax block for the choice
-parameter (cross-entropy). 360 k parameters; about 2.3 M MAC per inference, which is seconds in pure JS (speed budget
-above) and milliseconds on <code>ort.so</code>.
-Better loss than raw parameter error: <strong>audio-feature loss</strong> - render the predicted parameters in the training
-loop is too slow, so use parameter loss for training and the feature distance only for evaluation and 4b.</p>
-<h3 id="evaluation-3"><a class="anchor" href="#evaluation-3" aria-hidden="true">#</a>Evaluation</h3>
-<ul>
-<li>Parameter error per parameter (some parameters are inaudible or redundant, so it is only a diagnostic).</li>
-<li><strong>Spectral distance</strong> between target and the rendering of the predicted parameters (multi-resolution STFT
-and mel-MFCC distance) - the real metric. Baselines: random parameters, nearest neighbour in the training
-set (should be beaten by a wide margin).</li>
-<li><strong>Result (2026-11-27, 300 test notes, <code>tools/eval-synth.js</code>)</strong>, log-mel L1 distance in dB, mean / median:
-truth 0.000 / 0.000 (the patch is deterministic), model 2.88 / 2.62, nearest neighbour 5.69 / 5.62, random
-21.65 / 21.30. The model is about half as far from the target as the baseline. The nearest neighbour searches one
-6000-example shard on every 4th frame, so it is a weak baseline; a search over all 48 000 examples is not done.
-The metric is the single-resolution log-mel distance, not yet the multi-resolution STFT/MFCC one.</li>
-<li>Human check: 20 held-out synthetic targets plus 10 real samples, listen A/B.</li>
-<li>Out-of-domain: render targets from a <em>different</em> patch family and see graceful failure (confidence).</li>
-</ul>
-<h3 id="milestones-3"><a class="anchor" href="#milestones-3" aria-hidden="true">#</a>Milestones</h3>
-<ol>
-<li>Done: <code>nn/synths/stkpatch.json</code> and the renderer; determinism checked by hand, a test file is still to write.</li>
-<li>Done: mel front end in JS (<code>tests/nn-features-test.js</code>), a Python loader (<code>nn/nnw.py</code>); 50 000 examples rendering.</li>
-<li>Done: <code>train/synth-params.py</code> trained on the full set (60 epochs, the conv model directly, no MLP-only baseline).</li>
-<li>Done: export and the JS model checked (<code>tests/synth-params-test.js</code>), `tools/match-synth.js target.wav -&gt; params.json
-<ul>
-<li>match.wav` written; tried on a synthetic target only (real recordings are the open test).</li>
-</ul></li>
-<li>Done: <code>tools/eval-synth.js</code>, spectral distance against the nearest-neighbour and random baselines; the median
-is below the baseline (2.62 against 5.62 dB).</li>
-<li>Done: the 4b refinement loop (<code>nn/synths/refine.js</code>, <code>match-synth.js --refine N</code>). Open: the second synth/effect, then effects chains.</li>
-</ol>
-<h3 id="risks-3"><a class="anchor" href="#risks-3" aria-hidden="true">#</a>Risks</h3>
-<p>Parameter ambiguity (several settings give the same sound): regression averages them into a wrong middle</p>
-<ul>
-<li>mitigate with 4b refinement, or a mixture-density output / predict a few candidates; synthetic-to-real gap</li>
-</ul>
-<p>(augment, evaluate on real samples early); synth non-determinism (seeds, no wall-clock in the patch).</p>
+<p>Given a target audio clip, predict the parameters of a given synth so that rendering them sounds like the target:
+regression from log-mel features (4a), then a CMA-ES search around the guess (4b). Data is free and exactly labelled
+(render the patch with random parameters), so it exercises the whole pipeline: render, features, train, export, JS
+inference. First target: one STK patch with 18 parameters.</p>
+<p><strong>Built, trained and evaluated</strong> (model 2.88 dB log-mel distance on 300 test notes against 5.69 for the nearest
+neighbour and 21.65 for random). Design, specification, implementation, results, risks and open work are in
+<a href="https://github.com/rsenn/qjs-ort/blob/main/doc/models/inverse-synth.md" target="_blank" rel="noopener"><code>models/inverse-synth.md</code></a>.</p>
 <hr>
 <h2 id="case-5-vector-graphics-icons-and-glyphs-as-svg-paths"><a class="anchor" href="#case-5-vector-graphics-icons-and-glyphs-as-svg-paths" aria-hidden="true">#</a>Case 5: vector graphics (icons and glyphs as SVG paths)</h2>
 <p>Not an audio case: a graphics one, added 2026-11-26. It is the case where <code>ort.so</code> earns its place, because the
 model is a transformer that pure-JS inference cannot run at a usable speed (see Model).</p>
-<h3 id="goal-4"><a class="anchor" href="#goal-4" aria-hidden="true">#</a>Goal</h3>
+<h3 id="goal-3"><a class="anchor" href="#goal-3" aria-hidden="true">#</a>Goal</h3>
 <p>Generate and clean up <strong>flat vector graphics in one style</strong>: icons and glyphs made of filled Bézier paths on a
 fixed grid. "Perfect artistic vector graphics" is not a measurable target, so the first target is: at least 80 %
 of the outputs parse, have closed paths, render to something recognisable, and have a sensible node count; the
@@ -376,7 +292,7 @@ coordinate tokens, alternating x and y, so a role embedding (x or y, control or 
 capped at 256 tokens (about 35 cubic segments). Colour is a palette index token (16 colours) only if 5c needs it.
 Quantisation makes curves slightly jagged: a later refinement head predicts a sub-bin offset per coordinate
 (<code>+-0.5 bin</code>, regression), so the output is not limited to the grid.</p>
-<h3 id="model-3"><a class="anchor" href="#model-3" aria-hidden="true">#</a>Model</h3>
+<h3 id="model-2"><a class="anchor" href="#model-2" aria-hidden="true">#</a>Model</h3>
 <ul>
 <li><strong>5a:</strong> decoder-only transformer, 6 layers, width 256, 4 heads, learned positions, about 5 M parameters, a
 conditioning prefix of one class or text-embedding token. Trained with next-token cross-entropy, Adam with
@@ -407,7 +323,7 @@ anti-aliased with 4x4 supersampling), used for the 5b dataset dump, for previews
 or <code>qjs-opencv</code> can show and save the result. The soft rasteriser of stage 2 must agree with it: a fixture test
 renders 50 shapes with both and requires IoU above 0.98 (the same "one definition, checked" rule as the features
 of Case 4).</p>
-<h3 id="evaluation-4"><a class="anchor" href="#evaluation-4" aria-hidden="true">#</a>Evaluation</h3>
+<h3 id="evaluation-3"><a class="anchor" href="#evaluation-3" aria-hidden="true">#</a>Evaluation</h3>
 <ul>
 <li><strong>Validity rate</strong>: parses, closed, within the grid, no NaN.</li>
 <li><strong>5b</strong>: re-render IoU against the input, chamfer distance of the outlines, node count against potrace on the
@@ -418,7 +334,7 @@ to catch memorisation), and diversity at a fixed temperature.</li>
 <li><strong>Artistic quality</strong>: a small HTML page (<code>tools/rate-icons.html</code>) showing a grid of 100 outputs with a rating
 per cell, saved as JSON. The ratings become the evaluation set, and later a preference reward for stage 2.</li>
 </ul>
-<h3 id="milestones-4"><a class="anchor" href="#milestones-4" aria-hidden="true">#</a>Milestones</h3>
+<h3 id="milestones-3"><a class="anchor" href="#milestones-3" aria-hidden="true">#</a>Milestones</h3>
 <ol>
 <li>Dataset builder: fonts and icon sets to normalised paths, token files, manifest with licences; a roundtrip
 test (tokens -&gt; SVG -&gt; tokens is lossless on the grid).</li>
@@ -430,7 +346,7 @@ test (tokens -&gt; SVG -&gt; tokens is lossless on the grid).</li>
 <li>Stage 2 for 5a: best-of-n or policy-gradient with the rating-trained reward.</li>
 <li>5c style prefix, only if the first rating rounds are good.</li>
 </ol>
-<h3 id="risks-4"><a class="anchor" href="#risks-4" aria-hidden="true">#</a>Risks</h3>
+<h3 id="risks-3"><a class="anchor" href="#risks-3" aria-hidden="true">#</a>Risks</h3>
 <p>Sequence length (detailed shapes blow the 256-token cap: split into subpath-level generation, or raise the cap
 and the cost); quantisation jaggedness (the offset head); self-intersections and winding errors (the regularisers
 and a post-process that fixes winding); mode collapse into blobs at low temperature; scraped SVGs with thousands of
@@ -445,7 +361,7 @@ images (not synthetic ones) decide the result, a capture and rectification stage
 own book figures become the labelled test set. The model is not one network but a <strong>pipeline of small models and
 exact algorithms</strong>: the networks see (figure, symbols, text, wires) and plain JS code builds the netlist, because
 connectivity is a graph problem with a right answer, not something to learn end to end.</p>
-<h3 id="goal-5"><a class="anchor" href="#goal-5" aria-hidden="true">#</a>Goal</h3>
+<h3 id="goal-4"><a class="anchor" href="#goal-4" aria-hidden="true">#</a>Goal</h3>
 <p>Take a picture of a book page or figure and produce a <strong>netlist</strong>: the components with their type, reference
 designator and value, and the nets with the (component, pin) pairs on each. From the netlist emit what the author
 needs: SPICE, a KiCad or EAGLE netlist, and an EAGLE <code>.scr</code> through the <code>eagle-circuit</code> skill, so a figure from a
@@ -541,7 +457,7 @@ mixed with synthetic in each batch to avoid forgetting).</li>
 <li><strong>Consistency fine-tune</strong> on the end metric: cases where a wrong crossing or pin decision changes the netlist are
 over-sampled (hard negatives: crossings without dots, T-junctions at pins, parallel close wires).</li>
 </ul>
-<h3 id="evaluation-5"><a class="anchor" href="#evaluation-5" aria-hidden="true">#</a>Evaluation</h3>
+<h3 id="evaluation-4"><a class="anchor" href="#evaluation-4" aria-hidden="true">#</a>Evaluation</h3>
 <ul>
 <li>The <strong>test set is real book figures</strong> held out by book, with scans and photos reported separately. Synthetic
 validation is only a sanity check, never the headline number.</li>
@@ -563,7 +479,7 @@ click to change a class, rotate a symbol, join or cut a wire, correct a value, m
 Save writes the corrected netlist and the positions, which are the labels for the real set, and the
 emit step exports SPICE/KiCad/EAGLE from it. This page is where the labelled real data comes from, so it is built
 before the networks (milestone 2).</p>
-<h3 id="milestones-5"><a class="anchor" href="#milestones-5" aria-hidden="true">#</a>Milestones</h3>
+<h3 id="milestones-4"><a class="anchor" href="#milestones-4" aria-hidden="true">#</a>Milestones</h3>
 <ol>
 <li><strong>Corpus survey</strong>: list the books, count figures, scans against photos, eras and languages; pick 20 figures and
 label them by hand with the review page prototype to calibrate how hard the domain is.</li>
@@ -583,7 +499,7 @@ metrics, the error report, latency per figure.</li>
 <li>The labelling loop to 300 real figures, fine-tuning rounds, the photo set.</li>
 <li>Emitters: SPICE, KiCad netlist, EAGLE <code>.scr</code> (round trip: figure, netlist, <code>.scr</code>, loaded in EAGLE).</li>
 </ol>
-<h3 id="risks-5"><a class="anchor" href="#risks-5" aria-hidden="true">#</a>Risks</h3>
+<h3 id="risks-4"><a class="anchor" href="#risks-4" aria-hidden="true">#</a>Risks</h3>
 <p><strong>Domain gap</strong>: synthetic never fully matches a book (the contact sheet and the classifier check it, and real
 fine-tuning is the real fix, so the plan counts on labelling work). Print and capture: halftone and moire,
 show-through, thin lines lost in a bad scan, shadows and curvature in photos (curved pages near the spine are out of
@@ -689,7 +605,7 @@ fitness are the probe. That seeds the population far better than random graphs. 
 verdicts that are measured, a task bench with checks, and a specialist with a narrow context. Local models can be a
 cheaper operator (the <code>ollama-repl</code> route in the tool-registry skill); not tried. The javascriptmusic instruments
 are Faust (a different engine), so nothing there runs in qjs; the idea is the architecture, not the code.</p>
-<h3 id="milestones-6"><a class="anchor" href="#milestones-6" aria-hidden="true">#</a>Milestones</h3>
+<h3 id="milestones-5"><a class="anchor" href="#milestones-5" aria-hidden="true">#</a>Milestones</h3>
 <ol>
 <li>Doc page for the labsound binding, then the neutral patch-graph JSON, its schema and the catalogue per backend
 (sndobj first: the pull graph maps to a schedule most directly), with a render function and the sanity gate.</li>
@@ -706,6 +622,96 @@ the DNN only exists for a frozen topology, so the GA and the DNN are two stages,
 perceptually dead or non-monotonic, so check each axis by ear; parameter ambiguity (Case 4 risks) is worse in
 composites. Open: which backend first (sndobj or stk), the catalogue size, whether to use the Faust route of
 javascriptmusic for a richer node set, and how many human ratings the author will give per generation.</p>
+<h2 id="case-8-sound-to-building-blocks-a-model-that-proposes-the-patch-grammar-and-interpreters-built-2026-12-04"><a class="anchor" href="#case-8-sound-to-building-blocks-a-model-that-proposes-the-patch-grammar-and-interpreters-built-2026-12-04" aria-hidden="true">#</a>Case 8: sound to building blocks, a model that proposes the patch (grammar and interpreters built 2026-12-04)</h2>
+<p><strong>Status 2026-12-04:</strong> step 1 is built (block grammar, Web Audio and Faust emitters, seeded generator, token format), see
+<a href="https://github.com/rsenn/qjs-ort/blob/main/doc/models/graph-blocks.md" target="_blank" rel="noopener"><code>models/graph-blocks.md</code></a>. Stages 1 to 3 below are not built yet.</p>
+<p>Case 4 predicts the parameters of a patch that is fixed in advance; this case predicts the
+patch itself: given a waveform, which blocks are needed, how they are wired and how they are set. It reuses Case 4's renderer,
+features and distance, and the neutral patch-graph JSON of Case 7 (the model produces the same graph the GA of Case 7 breeds).</p>
+<h3 id="one-representation-several-targets"><a class="anchor" href="#one-representation-several-targets" aria-hidden="true">#</a>One representation, several targets</h3>
+<ul>
+<li>A declarative graph: typed blocks (oscillator, noise, FM operator, envelope, filter, waveshaper, delay, reverb, gain, mixer)
+with quantised parameters and edges, a modulator input being an edge like any other (Case 7).</li>
+<li>One interpreter per target walks the graph: <strong>WebAudio</strong> (build the node graph, rendered in Chrome, which is the reference, or
+in labsound, which agrees with Chrome to 0.16 dB on the organ since the qjs-sound fixes of 2026-12-04), <strong>Faust</strong> (emit source
+from a primitive per block: <code>os.osc</code>, <code>fi.lowpass</code>, <code>en.adsr</code>, <code>ef.cubicnl</code>, <code>de.delay</code>), <strong>STK</strong> and <strong>SndObj</strong> (map a block
+to the class where one exists, see Case 7 for the catalogue). Generic formulas and Faust are the same representation, so no
+model is needed per target; only an emitter.</li>
+<li>Executing the graph is deterministic and cheap, so the data is unlimited and exactly labelled, as in Case 4.</li>
+</ul>
+<h3 id="stages"><a class="anchor" href="#stages" aria-hidden="true">#</a>Stages</h3>
+<ol>
+<li><strong>Pick the synth, then its parameters.</strong> A classifier over the synths that exist (glassloom organ, STK <code>BeeThree</code>, the STK
+patch) followed by the Case 4 regressor of the chosen one. Small, and it shows how separable the families are.</li>
+<li><strong>Predict a graph.</strong> A small transformer decoder over the log-mel emits a token sequence in the block grammar (block type,
+parameter bins, input edges). Start with 8 to 10 block types and at most 6 nodes; widen the grammar only when that works.
+Training data: random programs from the grammar, rendered by the interpreter (qjsm with labsound is the fast engine).</li>
+<li><strong>Refine by search.</strong> The guess seeds the Case 4b search (CMA-ES on the log-mel distance) or a GA of Case 7 over the structure;
+a wrong topology is rescued here, since one guess rarely has it exactly.</li>
+</ol>
+<h3 id="risks-and-decisions"><a class="anchor" href="#risks-and-decisions" aria-hidden="true">#</a>Risks and decisions</h3>
+<ul>
+<li><strong>Many programs sound alike</strong> (filters in series commute, a click shape is ambiguous): train on cross-entropy first, then on
+the audio distance (a differentiable renderer, or reinforcement on the search score). Token accuracy is not the metric; the
+log-mel distance of the render is.</li>
+<li>A recorded instrument has no true program: the result is a close, editable approximation (the STK patch was 5.9 to 26.5 dB
+from the Roland clips), not the original instrument.</li>
+<li>The grammar size is the main lever, and a bigger grammar needs far more data (50 000 organ renders took 25 minutes in Chrome).</li>
+<li>Open for the author: which block set first, whether Faust is compiled in the loop (Faust's compiler needs a runtime) or only
+emitted for the user, and whether stage 1 alone is already useful.</li>
+</ul>
+<h2 id="case-9-one-model-for-accompaniment-answers-and-inpainting-on-multi-channel-midi-idea-recorded-2026-12-04"><a class="anchor" href="#case-9-one-model-for-accompaniment-answers-and-inpainting-on-multi-channel-midi-idea-recorded-2026-12-04" aria-hidden="true">#</a>Case 9: one model for accompaniment, answers and inpainting on multi-channel MIDI (idea, recorded 2026-12-04)</h2>
+<p>Idea only, nothing is built. It generalises Case 1 (continuation and accompaniment): the training data is MIDI files that play
+to several channels, and one model learns every "given this part, write that part" task by being trained to fill in hidden
+parts. What exists today: the pretrained <code>skytnt/midi-model-tv2o-medium</code> (<code>lab/midi-model.js</code>, <code>doc/midi-model.md</code>) runs through
+<code>ort.so</code> and continues a file, multi-channel, at about 10 events per second. It was not trained to fill a gap or to write one
+channel for another. Training our own model is possible; the training stack (PyTorch, export to ONNX, run through <code>ort.so</code>)
+exists from Case 4, the tokeniser tooling, the training script and the task masks do not.</p>
+<h3 id="tasks-all-the-same-model"><a class="anchor" href="#tasks-all-the-same-model" aria-hidden="true">#</a>Tasks, all the same model</h3>
+<div class="tablewrap"><table><thead><tr><th>task</th><th>context</th><th>target</th></tr></thead><tbody><tr><td>accompaniment</td><td>melody channel(s)</td><td>bass, chords, drums</td></tr><tr><td>melody for a backing</td><td>the other channels</td><td>the melody channel</td></tr><tr><td>answer (call and response)</td><td>the phrase so far</td><td>the next phrase</td></tr><tr><td>inpainting</td><td>all channels outside a span of bars</td><td>the span, all channels or some</td></tr><tr><td>continuation</td><td>everything up to a bar</td><td>the rest (what skytnt does)</td></tr></tbody></table></div>
+<h3 id="representation-and-training"><a class="anchor" href="#representation-and-training" aria-hidden="true">#</a>Representation and training</h3>
+<ul>
+<li>Events with a channel and an instrument (patch) token on every note, like the skytnt tokens (MIDITokenizerV2, rows of 8
+tokens) or the Case 1 event tokens plus a channel token. A file is one stream sorted by time.</li>
+<li>Each example is <code>[context] [SEP] [target]</code>: a random task of the table hides channels, a span of bars or the end, the context
+is what is left, the loss is on the target only. At inference the task is which parts the caller supplies and which it asks for.
+A decoder-only model does this, a GRU too; long-range structure is weaker with a GRU than with attention.</li>
+<li>Related work this follows, from memory and unchecked: the Multi-Track Music Machine (infilling by track and bar tokens) and the
+Anticipatory Music Transformer (infilling by interleaving). Read both before choosing the format.</li>
+<li>Model: a small GRU or transformer trained on the workstation in PyTorch, exported to ONNX, run through <code>ort.so</code> (a GRU in pure
+JS costs about 60 ms per 400k MACs here, too slow for live use). Fine-tuning the skytnt model is the alternative; its size
+makes it a GPU job.</li>
+</ul>
+<h3 id="data-4"><a class="anchor" href="#data-4" aria-hidden="true">#</a>Data</h3>
+<ul>
+<li>The author's multi-channel MIDI files. Public sets for pre-training (Lakh MIDI cleaned, Nottingham, JSB chorales; check licences).</li>
+<li>Per file: a role per channel (melody, bass, chords, drums: channel 10 is drums, otherwise program and note statistics such as
+range, polyphony and density), tempo and time-signature handling, a quantised grid with swing as separate tokens, transposition
+by up to 6 semitones. Split by song, never by window.</li>
+<li>Size: a few thousand bars is the minimum for a GRU, tens of thousands for a style; small data memorises phrases (check n-gram
+overlap with the training set).</li>
+</ul>
+<h3 id="evaluation-5"><a class="anchor" href="#evaluation-5" aria-hidden="true">#</a>Evaluation</h3>
+<p>Perplexity of the target on held-out songs against a bigram and a copy-the-context baseline, then objective checks on 200 generated
+clips (notes in key, range, repetition, density against the training set), then listening A/B by the author. For inpainting also
+the seam: pitch and rhythm continuity across the edges of the gap.</p>
+<h3 id="milestones-6"><a class="anchor" href="#milestones-6" aria-hidden="true">#</a>Milestones</h3>
+<ol>
+<li>Reading and writing standard MIDI files comes from <code>qjs-sound/lib/smf.js</code> (shared, <code>qjs-sound/TODO.md</code> item 23; a copy is
+<code>lab/smf.js</code>, never edited here): the analysis of milestone 1 sits on its <code>channelView</code> and <code>songInfo</code>; this repo does not
+write its own SMF code.</li>
+<li>An inventory script over the author's MIDI: files, bars, channels per file, programs, roles, polyphony, tempo; how many files have
+a usable melody plus accompaniment split. It says how much data there is and which tasks it supports.</li>
+<li>Tokeniser with a lossless round trip on a quantised file (Case 1 milestone 1, with channels).</li>
+<li>The task sampler (which parts to hide) and a small model trained on one task, accompaniment first; perplexity below the baselines.</li>
+<li>All tasks in one model, ONNX export, a script that fills a gap or adds a channel to a <code>.mid</code> and writes a <code>.wav</code> (offline).</li>
+<li>Live: notes from <code>portmidi</code> in, the answer out (Case 1 milestone 4).</li>
+</ol>
+<h3 id="risks-and-open-questions-1"><a class="anchor" href="#risks-and-open-questions-1" aria-hidden="true">#</a>Risks and open questions</h3>
+<p>Small data memorises; roles are guesses from the program numbers; a decoder-only model sees only the left context unless the
+target is placed after the context (done by the format above); drum and pitched channels need separate vocabularies or a flag.
+Open: how many files and which genre, a GPU or not, skytnt tokens or our own, a GRU or a transformer, and which of the tasks the
+author wants first.</p>
 <hr>
 <h2 id="priority-and-dependencies"><a class="anchor" href="#priority-and-dependencies" aria-hidden="true">#</a>Priority and dependencies</h2>
 <ol>
@@ -724,6 +730,10 @@ networks only need the existing <code>u2netp</code>-style ORT plus <code>qjs-ope
 Case 5).</li>
 <li><strong>Case 7</strong> (composite instruments, GA + DNN control room; idea only): needs Case 4's renderer and metric, a
 labsound doc page, and the neutral patch-graph JSON first.</li>
+<li><strong>Case 8</strong> (sound to building blocks; step 1 built): needs Case 4's renderer and metric and Case 7's patch-graph JSON; stage 1
+(choose the synth) can start from the three synths that exist.</li>
+<li><strong>Case 9</strong> (multi-channel MIDI: accompaniment, answers, inpainting; idea only): shares Case 1's tokeniser and training stack; starts
+with the inventory of the author's MIDI files.</li>
 </ol>
 <p>Open questions for the author: which synth to target first in Case 4; what MIDI/DAW material exists for Case 1;
 which instruments the transcription of Case 2 should cover first; which DAW/plugin chain the Case 3 advice
@@ -733,7 +743,7 @@ the author wants to label real figures with the review page (the real labels dec
 <code>.sch</code> files may all be used as training data, and the symbol standard of the books (zig-zag or box resistors).</p></article>
 <p class="editlink"><a href="https://github.com/rsenn/qjs-ort/blob/main/doc/AM-DNN-CASES.md">Edit this page on GitHub →</a></p>
 </main>
-<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#common-groundwork-all-cases">Common groundwork (all cases)</a></li><li class="lvl2"><a href="#case-1-compose--jam--improvise-melody-or-accompaniment">Case 1: compose / jam / improvise (melody or accompaniment)</a></li><li class="lvl3"><a href="#goal">Goal</a></li><li class="lvl3"><a href="#sub-modes">Sub-modes</a></li><li class="lvl3"><a href="#data">Data</a></li><li class="lvl3"><a href="#representation">Representation</a></li><li class="lvl3"><a href="#model">Model</a></li><li class="lvl3"><a href="#inference-in-js">Inference in JS</a></li><li class="lvl3"><a href="#evaluation">Evaluation</a></li><li class="lvl3"><a href="#milestones">Milestones</a></li><li class="lvl3"><a href="#risks">Risks</a></li><li class="lvl2"><a href="#case-2-notes-into-arrangements-from-aubio-data">Case 2: notes into arrangements from aubio data</a></li><li class="lvl3"><a href="#goal-1">Goal</a></li><li class="lvl3"><a href="#stages-each-a-separate-small-model-so-each-can-be-tested-alone">Stages (each a separate small model so each can be tested alone)</a></li><li class="lvl3"><a href="#data-1">Data</a></li><li class="lvl3"><a href="#features-per-frame-hop-256-or-512-at-441-khz-same-in-training-and-inference">Features (per frame, hop 256 or 512 at 44.1 kHz, same in training and inference)</a></li><li class="lvl3"><a href="#model-2a">Model (2a)</a></li><li class="lvl3"><a href="#decoding-in-js">Decoding in JS</a></li><li class="lvl3"><a href="#evaluation-1">Evaluation</a></li><li class="lvl3"><a href="#milestones-1">Milestones</a></li><li class="lvl3"><a href="#risks-1">Risks</a></li><li class="lvl2"><a href="#case-3-mix-analysis-mud-phase-errors-dynamics-with-advice">Case 3: mix analysis (mud, phase errors, dynamics) with advice</a></li><li class="lvl3"><a href="#goal-2">Goal</a></li><li class="lvl3"><a href="#approach-measurement-first-model-second">Approach: measurement first, model second</a></li><li class="lvl3"><a href="#data-the-hard-part">Data (the hard part)</a></li><li class="lvl3"><a href="#features">Features</a></li><li class="lvl3"><a href="#model-1">Model</a></li><li class="lvl3"><a href="#advice-generation-js-rules-on-top-of-the-model">Advice generation (JS, rules on top of the model)</a></li><li class="lvl3"><a href="#evaluation-2">Evaluation</a></li><li class="lvl3"><a href="#milestones-2">Milestones</a></li><li class="lvl3"><a href="#risks-2">Risks</a></li><li class="lvl2"><a href="#case-4-learn-which-syntheffect-parameters-give-a-target-sound">Case 4: learn which synth/effect parameters give a target sound</a></li><li class="lvl3"><a href="#goal-3">Goal</a></li><li class="lvl3"><a href="#status-2026-11-27">Status (2026-11-27)</a></li><li class="lvl3"><a href="#why-this-comes-first">Why this comes first</a></li><li class="lvl3"><a href="#approach">Approach</a></li><li class="lvl3"><a href="#parameter-space">Parameter space</a></li><li class="lvl3"><a href="#data-generation">Data generation</a></li><li class="lvl3"><a href="#features-1">Features</a></li><li class="lvl3"><a href="#model-2">Model</a></li><li class="lvl3"><a href="#evaluation-3">Evaluation</a></li><li class="lvl3"><a href="#milestones-3">Milestones</a></li><li class="lvl3"><a href="#risks-3">Risks</a></li><li class="lvl2"><a href="#case-5-vector-graphics-icons-and-glyphs-as-svg-paths">Case 5: vector graphics (icons and glyphs as SVG paths)</a></li><li class="lvl3"><a href="#goal-4">Goal</a></li><li class="lvl3"><a href="#sub-modes-1">Sub-modes</a></li><li class="lvl3"><a href="#data-2">Data</a></li><li class="lvl3"><a href="#representation-1">Representation</a></li><li class="lvl3"><a href="#model-3">Model</a></li><li class="lvl3"><a href="#losses-and-the-render-feedback">Losses and the render feedback</a></li><li class="lvl3"><a href="#rendering-and-checks-in-js">Rendering and checks in JS</a></li><li class="lvl3"><a href="#evaluation-4">Evaluation</a></li><li class="lvl3"><a href="#milestones-4">Milestones</a></li><li class="lvl3"><a href="#risks-4">Risks</a></li><li class="lvl2"><a href="#case-6-schematic-image-to-netlist-from-book-scans-and-photos">Case 6: schematic image to netlist (from book scans and photos)</a></li><li class="lvl3"><a href="#goal-5">Goal</a></li><li class="lvl3"><a href="#the-pipeline">The pipeline</a></li><li class="lvl3"><a href="#data-3">Data</a></li><li class="lvl3"><a href="#models">Models</a></li><li class="lvl3"><a href="#losses-and-training">Losses and training</a></li><li class="lvl3"><a href="#evaluation-5">Evaluation</a></li><li class="lvl3"><a href="#review-page">Review page</a></li><li class="lvl3"><a href="#milestones-5">Milestones</a></li><li class="lvl3"><a href="#risks-5">Risks</a></li><li class="lvl2"><a href="#case-7-composite-instruments-bred-by-a-ga-controlled-through-a-dnn-idea-recorded-2026-11-27">Case 7: composite instruments bred by a GA, controlled through a DNN (idea, recorded 2026-11-27)</a></li><li class="lvl3"><a href="#building-blocks-that-exist-read-from-sourcesquickjsqjs-sounddocnative">Building blocks that exist (read from ~/Sources/quickjs/qjs-sound/doc/native/)</a></li><li class="lvl3"><a href="#the-two-halves">The two halves</a></li><li class="lvl3"><a href="#fitness-what-the-ga-scores">Fitness (what the GA scores)</a></li><li class="lvl3"><a href="#what-javascriptmusic-does-with-an-llm-read-2026-11-27-in-sourcesjavascriptmusic">What javascriptmusic does with an LLM (read 2026-11-27 in ~/Sources/javascriptmusic)</a></li><li class="lvl3"><a href="#how-the-llm-idea-fits-here">How the LLM idea fits here</a></li><li class="lvl3"><a href="#milestones-6">Milestones</a></li><li class="lvl3"><a href="#risks-and-open-questions">Risks and open questions</a></li><li class="lvl2"><a href="#priority-and-dependencies">Priority and dependencies</a></li></ul></nav>
+<nav class="toc"><h3>On this page</h3><ul><li class="lvl2"><a href="#common-groundwork-all-cases">Common groundwork (all cases)</a></li><li class="lvl2"><a href="#case-1-compose--jam--improvise-melody-or-accompaniment">Case 1: compose / jam / improvise (melody or accompaniment)</a></li><li class="lvl3"><a href="#goal">Goal</a></li><li class="lvl3"><a href="#sub-modes">Sub-modes</a></li><li class="lvl3"><a href="#data">Data</a></li><li class="lvl3"><a href="#representation">Representation</a></li><li class="lvl3"><a href="#model">Model</a></li><li class="lvl3"><a href="#inference-in-js">Inference in JS</a></li><li class="lvl3"><a href="#evaluation">Evaluation</a></li><li class="lvl3"><a href="#milestones">Milestones</a></li><li class="lvl3"><a href="#risks">Risks</a></li><li class="lvl2"><a href="#case-2-notes-into-arrangements-from-aubio-data">Case 2: notes into arrangements from aubio data</a></li><li class="lvl3"><a href="#goal-1">Goal</a></li><li class="lvl3"><a href="#stages-each-a-separate-small-model-so-each-can-be-tested-alone">Stages (each a separate small model so each can be tested alone)</a></li><li class="lvl3"><a href="#data-1">Data</a></li><li class="lvl3"><a href="#features-per-frame-hop-256-or-512-at-441-khz-same-in-training-and-inference">Features (per frame, hop 256 or 512 at 44.1 kHz, same in training and inference)</a></li><li class="lvl3"><a href="#model-2a">Model (2a)</a></li><li class="lvl3"><a href="#decoding-in-js">Decoding in JS</a></li><li class="lvl3"><a href="#evaluation-1">Evaluation</a></li><li class="lvl3"><a href="#milestones-1">Milestones</a></li><li class="lvl3"><a href="#risks-1">Risks</a></li><li class="lvl2"><a href="#case-3-mix-analysis-mud-phase-errors-dynamics-with-advice">Case 3: mix analysis (mud, phase errors, dynamics) with advice</a></li><li class="lvl3"><a href="#goal-2">Goal</a></li><li class="lvl3"><a href="#approach-measurement-first-model-second">Approach: measurement first, model second</a></li><li class="lvl3"><a href="#data-the-hard-part">Data (the hard part)</a></li><li class="lvl3"><a href="#features">Features</a></li><li class="lvl3"><a href="#model-1">Model</a></li><li class="lvl3"><a href="#advice-generation-js-rules-on-top-of-the-model">Advice generation (JS, rules on top of the model)</a></li><li class="lvl3"><a href="#evaluation-2">Evaluation</a></li><li class="lvl3"><a href="#milestones-2">Milestones</a></li><li class="lvl3"><a href="#risks-2">Risks</a></li><li class="lvl2"><a href="#case-4-learn-which-syntheffect-parameters-give-a-target-sound">Case 4: learn which synth/effect parameters give a target sound</a></li><li class="lvl2"><a href="#case-5-vector-graphics-icons-and-glyphs-as-svg-paths">Case 5: vector graphics (icons and glyphs as SVG paths)</a></li><li class="lvl3"><a href="#goal-3">Goal</a></li><li class="lvl3"><a href="#sub-modes-1">Sub-modes</a></li><li class="lvl3"><a href="#data-2">Data</a></li><li class="lvl3"><a href="#representation-1">Representation</a></li><li class="lvl3"><a href="#model-2">Model</a></li><li class="lvl3"><a href="#losses-and-the-render-feedback">Losses and the render feedback</a></li><li class="lvl3"><a href="#rendering-and-checks-in-js">Rendering and checks in JS</a></li><li class="lvl3"><a href="#evaluation-3">Evaluation</a></li><li class="lvl3"><a href="#milestones-3">Milestones</a></li><li class="lvl3"><a href="#risks-3">Risks</a></li><li class="lvl2"><a href="#case-6-schematic-image-to-netlist-from-book-scans-and-photos">Case 6: schematic image to netlist (from book scans and photos)</a></li><li class="lvl3"><a href="#goal-4">Goal</a></li><li class="lvl3"><a href="#the-pipeline">The pipeline</a></li><li class="lvl3"><a href="#data-3">Data</a></li><li class="lvl3"><a href="#models">Models</a></li><li class="lvl3"><a href="#losses-and-training">Losses and training</a></li><li class="lvl3"><a href="#evaluation-4">Evaluation</a></li><li class="lvl3"><a href="#review-page">Review page</a></li><li class="lvl3"><a href="#milestones-4">Milestones</a></li><li class="lvl3"><a href="#risks-4">Risks</a></li><li class="lvl2"><a href="#case-7-composite-instruments-bred-by-a-ga-controlled-through-a-dnn-idea-recorded-2026-11-27">Case 7: composite instruments bred by a GA, controlled through a DNN (idea, recorded 2026-11-27)</a></li><li class="lvl3"><a href="#building-blocks-that-exist-read-from-sourcesquickjsqjs-sounddocnative">Building blocks that exist (read from ~/Sources/quickjs/qjs-sound/doc/native/)</a></li><li class="lvl3"><a href="#the-two-halves">The two halves</a></li><li class="lvl3"><a href="#fitness-what-the-ga-scores">Fitness (what the GA scores)</a></li><li class="lvl3"><a href="#what-javascriptmusic-does-with-an-llm-read-2026-11-27-in-sourcesjavascriptmusic">What javascriptmusic does with an LLM (read 2026-11-27 in ~/Sources/javascriptmusic)</a></li><li class="lvl3"><a href="#how-the-llm-idea-fits-here">How the LLM idea fits here</a></li><li class="lvl3"><a href="#milestones-5">Milestones</a></li><li class="lvl3"><a href="#risks-and-open-questions">Risks and open questions</a></li><li class="lvl2"><a href="#case-8-sound-to-building-blocks-a-model-that-proposes-the-patch-grammar-and-interpreters-built-2026-12-04">Case 8: sound to building blocks, a model that proposes the patch (grammar and interpreters built 2026-12-04)</a></li><li class="lvl3"><a href="#one-representation-several-targets">One representation, several targets</a></li><li class="lvl3"><a href="#stages">Stages</a></li><li class="lvl3"><a href="#risks-and-decisions">Risks and decisions</a></li><li class="lvl2"><a href="#case-9-one-model-for-accompaniment-answers-and-inpainting-on-multi-channel-midi-idea-recorded-2026-12-04">Case 9: one model for accompaniment, answers and inpainting on multi-channel MIDI (idea, recorded 2026-12-04)</a></li><li class="lvl3"><a href="#tasks-all-the-same-model">Tasks, all the same model</a></li><li class="lvl3"><a href="#representation-and-training">Representation and training</a></li><li class="lvl3"><a href="#data-4">Data</a></li><li class="lvl3"><a href="#evaluation-5">Evaluation</a></li><li class="lvl3"><a href="#milestones-6">Milestones</a></li><li class="lvl3"><a href="#risks-and-open-questions-1">Risks and open questions</a></li><li class="lvl2"><a href="#priority-and-dependencies">Priority and dependencies</a></li></ul></nav>
 </div>
 <footer class="sitefoot">
   <p>qjs-ort — MIT. Built from the repo's own markdown by
