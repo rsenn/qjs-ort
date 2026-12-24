@@ -93,11 +93,15 @@ js_ort_init_api(JSContext* ctx) {
 
   if((status = ort_api->CreateEnv(ORT_LOGGING_LEVEL_WARNING, "qjs-ort", &ort_env))) {
     js_ort_throw_status(ctx, status);
+    ort_api = 0; /* the next constructor tries again */
     return -1;
   }
 
   if((status = ort_api->CreateCpuMemoryInfo(OrtArenaAllocator, OrtMemTypeDefault, &ort_cpu))) {
     js_ort_throw_status(ctx, status);
+    ort_api->ReleaseEnv(ort_env);
+    ort_env = 0;
+    ort_api = 0;
     return -1;
   }
 
