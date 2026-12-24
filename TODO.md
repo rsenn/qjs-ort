@@ -16,10 +16,10 @@ Done so far, see the ChangeLog: CMake skeleton, `FindONNXRuntime.cmake`, `tools/
 `lab/` and `doc/lab.md` exist: hf, image, audio, model, tasks, REPL entry. Checked with a downloaded image
 classifier (`classify`) and `u2netp` (`segment`, overlay shown). Still open:
 
-- The REPLs (`qjsm -i lab/lab.js`, `qjsm lab/ort-shell.js`) were only run through scripts or a pipe, not typed into.
-- More presets: object detection boxes, depth maps, text embeddings, audio to audio (wav in, wav out).
-- `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
-- `show()` opens one viewer process per call; a single refreshed window would be nicer.
+- [ ] The REPLs (`qjsm -i lab/lab.js`, `qjsm lab/ort-shell.js`) were only run through scripts or a pipe, not typed into.
+- [ ] More presets: object detection boxes, depth maps, text embeddings, audio to audio (wav in, wav out).
+- [ ] `trace`: centre lines for edge maps (skeleton before tracing), merging touching paths, SVG `href` as file:// by default.
+- [ ] `show()` opens one viewer process per call; a single refreshed window would be nicer.
 
 ## Public playground (ONLINE 2026-11-29)
 
@@ -27,29 +27,29 @@ Live at https://ort.transistorisiert.ch/ (nginx, ZeroSSL cert from acme.sh, runi
 `ortplay`) and from https://rsenn.github.io/qjs-ort/play.html. Checked from outside: headless Chrome through both
 URLs, the Origin check, upload limits through nginx. `deploy/install.sh status` shows what is in place. Open:
 
-- The rsenn site config (Playground page and link) is still uncommitted in `rsenn/rsenn`.
-- `deploy/install.sh` (or a check in `status`) should make the OpenCV install directory readable for `ortplay`: a
+- [ ] The rsenn site config (Playground page and link) is still uncommitted in `rsenn/rsenn`.
+- [ ] `deploy/install.sh` (or a check in `status`) should make the OpenCV install directory readable for `ortplay`: a
   reinstall with mode `drwxrw----` took the site down on 2026-11-29 (502 until `chmod o+rx`).
-- Certificate renewal: acme.sh renews by itself; nginx must be reloaded to use the new file (see the sibling hosts).
-- A job runs synchronously in the server's event loop (0.1 to 1.3 s): one visitor delays another. A worker process
+- [ ] Certificate renewal: acme.sh renews by itself; nginx must be reloaded to use the new file (see the sibling hosts).
+- [ ] A job runs synchronously in the server's event loop (0.1 to 1.3 s): one visitor delays another. A worker process
   or `session.runAsync` would fix it if traffic grows.
-- The qjsm WebSocket client cannot send a message of 3 MB or more (BUGS).
+- [ ] The qjsm WebSocket client cannot send a message of 3 MB or more (BUGS).
 
 ## GitHub Pages: published 2026-11-29, loose ends
 
 https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the `family` switcher menu (the
 `rsenn/rsenn` changes are uncommitted there). Open:
 
-- Check `qjs-opencv` and `qjs-modules` for an old `pages.yml` publisher that force-pushes `gh-pages` and would overwrite
+- [ ] Check `qjs-opencv` and `qjs-modules` for an old `pages.yml` publisher that force-pushes `gh-pages` and would overwrite
   the sync (see the github-pages skill); retire it in the same change.
-- `qjs-modules` lost `docs/api-compatibility-plan.html` and `qjs-lws` `changelog.html` (sources no longer exist);
+- [ ] `qjs-modules` lost `docs/api-compatibility-plan.html` and `qjs-lws` `changelog.html` (sources no longer exist);
   `qjs-lws` has a plain-text `ChangeLog` that could become a page.
-- `search: true` for the qjs-ort site once it has more pages (6 now).
+- [ ] `search: true` for the qjs-ort site once it has more pages (6 now).
 
 ## In progress
 
-- **Case 4 (nn/)**: trained and evaluated; open items in `doc/models/inverse-synth.md` (section 8).
-- **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
+- [ ] **Case 4 (nn/)**: trained and evaluated; open items in `doc/models/inverse-synth.md` (section 8).
+- [ ] **Inverse synth for two organs** (glassloom `keys.js` B3 on offline WebAudio, STK `BeeThree`), on the command line
   and in the browser, IN PLANNING: plan and order in `doc/models/inverse-synth.md` section 10. Order: BeeThree first, then the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
   async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) works, the pending tasks are listed below; the two models follow once the user says to train.
@@ -60,23 +60,22 @@ Design and rules: `doc/dynamic-music.md`. Decided with the author: layers only, 
 Facts about the game came from the `paco-paco` session (no music renderer exists there yet, the game state is not in
 code yet, audio is mono 22.05 kHz mixed in JS). Order:
 
-1. **[done 2026-12-22] Layer engine**: `music/cueset.js`, `player.js`, `director.js` (rules), `tests/music-test.js`,
-   `tools/music-demo.js`. Checked on `paco_skeleton.mid` through FluidSynth offline; NOT heard by ear yet.
-2. **USER: listen to `out/music-demo.wav`** (`qjsm tools/music-demo.js race|workshop`), say what is off: layer order, fade
+1. Layer engine (`music/`) is done (2026-12-22).
+2. [ ] **USER: listen to `out/music-demo.wav`** (`qjsm tools/music-demo.js race|workshop`), say what is off: layer order, fade
    speed, tempo range (0.88 to 1.2 of the file tempo), one-bar reaction time.
-3. **IN PROGRESS: the cue sets**: the author composes the workshop and the race tune as layered Rosegarden files with
+3. [ ] **IN PROGRESS: the cue sets**: the author composes the workshop and the race tune as layered Rosegarden files with
    tags (`doc/dynamic-music.md`); until then the skeleton is the stand-in. Open: the race tune's tempo range and how many
    layers.
-4. Cue-set switching (workshop to race, scene changes): bar-quantised crossfade or a bridge clip, key and tempo of the
+4. [ ] Cue-set switching (workshop to race, scene changes): bar-quantised crossfade or a bridge clip, key and tempo of the
    two sets must agree or the fade goes through a drum-only layer.
-5. Fix the director state vector with the paco-paco session once game code exists; a logging tool (sliders for the state,
+5. [ ] Fix the director state vector with the paco-paco session once game code exists; a logging tool (sliders for the state,
    live play through the ALSA FluidSynth port `fluidr3`, the chosen layer mix is logged) is the training data source.
-6. The net: imitation of the logged rule choices plus perturbed states in PyTorch (`train/`), export `.nnw`
+6. [ ] The net: imitation of the logged rule choices plus perturbed states in PyTorch (`train/`), export `.nnw`
    (`nn/export.py`), inference with `nn/nn.js` (a 2x64 MLP, or a GRU for memory), same `{intensity, bpm}` or per-layer
    gains. Compare against the rule director; keep the rules as fallback.
-7. Hand the runtime (`music/*.js` and `lab/smf.js`) to `paco-paco/src/audio/` once the author agrees; the game provides
+7. [ ] Hand the runtime (`music/*.js` and `lab/smf.js`) to `paco-paco/src/audio/` once the author agrees; the game provides
    the renderer (its own JS SF2 renderer, TODO.md line 43 there). No design decisions on the paco-paco side from here.
-8. Open question to the author: should the same state sound different on each visit (random layer subsets)?
+8. [ ] Open question to the author: should the same state sound different on each visit (random layer subsets)?
 
 ## nn/: PyTorch-trained models, pure-JS inference (decided 2026-11-26)
 
@@ -86,14 +85,14 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
 (multi-layer, bidirectional, carried state), activations, softmax, sampling; numpy-reference test
 `tests/nn-test.js`. Next, in this order:
 
-1. **Use case 4 (synth parameters from audio), trained and evaluated**: design, results and the open items (listening check,
+1. [ ] **Use case 4 (synth parameters from audio), trained and evaluated**: design, results and the open items (listening check,
    augmentation and a wider training range, a second synth) are in
    `doc/models/inverse-synth.md`.
-2. Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
+2. [ ] Check the layers against real torch output once (`export.py` + `torch.nn.GRU` in the venv, torch is not
    installed in the system python), add the result to the fixtures.
-3. **Use case 2 (aubio frames to notes)**: BiGRU tagger, JS side feeds aubio output.
-4. **Use case 1 (compose/jam)**: GRU over MIDI event tokens, `sample()` for generation.
-5. **Use case 3 (mix advice)**: DSP metrics first, a model only where metrics fail.
+3. [ ] **Use case 2 (aubio frames to notes)**: BiGRU tagger, JS side feeds aubio output.
+4. [ ] **Use case 1 (compose/jam)**: GRU over MIDI event tokens, `sample()` for generation.
+5. [ ] **Use case 3 (mix advice)**: DSP metrics first, a model only where metrics fail.
    **Use case 5 (vector graphics, icons and glyphs as SVG paths)**: plan in `doc/AM-DNN-CASES.md`; starts with the
    dataset builder from fonts, `tools/svg-render.js`, then the 5b vectorizer; inference on `ort.so` (KV-cache export).
    **Use case 6 (schematic image to netlist)**: plan in `doc/AM-DNN-CASES.md`; starts with `tools/render-eagle.js`
@@ -141,7 +140,7 @@ for models that can be exported to ONNX. Done: format, Linear, Embedding, LayerN
       accompaniment. Read the Multi-Track Music Machine and Anticipatory Music Transformer papers before fixing the format.
    Needs from the author: how many files, which genre, a GPU or not. (`lab/midi-model.js` `readMidi`/`writeMidi` and `lab/demos/common.js`
    `writeMidi` use the shared module since 2026-12-05; `readMidi` still throws on SMPTE timing.)
-6. Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
+6. [ ] Perf: this qjsm runs about 7M simple loop iterations/s (2026-11-26), so a 400k-MAC layer costs ~60 ms; measure a 2-layer GRU(256) step; if too slow, an optional native `matvec` helper.
 
 ## How to work on C tasks here
 
@@ -190,20 +189,20 @@ Facts verified against this tree, so you do not have to rediscover them:
 
 ## Next, in this order
 
-- **Check on the real targets**: Windows wide path (`js_ort_session_from_file` compiles with mingw, never run),
+- [ ] **Check on the real targets**: Windows wide path (`js_ort_session_from_file` compiles with mingw, never run),
   the Android library and `nnapi` on a phone (use the `remote-targets` skill), CUDA with a CUDA build of ONNX
   Runtime on the workstation (the RTX 2070), XNNPACK on the Pi.
-- **Float16 tensors** (still postponed): no typed array in this QuickJS, so `Uint16Array` bits or a helper; decide first.
-- **opencv-imgproc.js**: an `ort` backend for `--dnn-model` next to `dnn` (qjs-opencv's file, ask first).
-- `runAsync()` through a worker thread and a promise (no JS calls from ORT threads).
-- `IoBinding` for reusing output buffers in a realtime loop (audio blocks).
-- Register in the stacks: js-engines `PROJ_ort` in menuconfig (`Config.qjs-projects.in`, `configs/*_defconfig`,
+- [ ] **Float16 tensors** (still postponed): no typed array in this QuickJS, so `Uint16Array` bits or a helper; decide first.
+- [ ] **opencv-imgproc.js**: an `ort` backend for `--dnn-model` next to `dnn` (qjs-opencv's file, ask first).
+- [ ] `runAsync()` through a worker thread and a promise (no JS calls from ORT threads).
+- [ ] `IoBinding` for reusing output buffers in a realtime loop (audio blocks).
+- [ ] Register in the stacks: js-engines `PROJ_ort` in menuconfig (`Config.qjs-projects.in`, `configs/*_defconfig`,
   `tools/kconfig/check-options.sh`, requested from that session), through the N-API adapter on Bun/Deno
   (`qjs-api-wrap/napi-qjs-wrap.cpp`; the other adapters are `sm-`, `v8-`, `jsc-qjs-wrap.cpp` there). The quickjs
   repository wiring (`ORT:OFF` in `add_quickjs_modules_subdirs()`, `.gitmodules`) is done but uncommitted there.
-- Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
+- [ ] Cross build for Termux (the Termux ORT package). The Raspberry Pi build works, see `tools/aarch64-clang.toolchain.cmake`.
 
-- **Inverse synth, pending tasks (recorded 2026-12-04; details in `doc/models/inverse-synth.md` 8, 10.9 to 10.11)**
+- [ ] **Inverse synth, pending tasks (recorded 2026-12-04; details in `doc/models/inverse-synth.md` 8, 10.9 to 10.11)**
 
   Organ engine (decided 2026-12-04: the dataset comes from Chrome, `tools/render-dataset-browser.mjs`, 10.10):
   1. Labsound now renders the organ like Chrome (0.16 dB mean log-mel on 30 patches, 44.5 dB before, `doc/models/inverse-synth.md`
@@ -246,22 +245,22 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 
 - Goal: one script runs on native qjsm (C binding) and in the browser (shim) against one API.
 - The shim is a plain ES module: typed arrays in and out, no QuickJS C API layer.
-- Done 2026-12-03: `web/ort-web.mjs`, see `doc/web.md`. Left to do:
+- [ ] Done 2026-12-03: `web/ort-web.mjs`, see `doc/web.md`. Left to do:
   - Use it in the playground: a page that runs a model in the browser (the models in `nn/` and the curated ones).
   - Not covered by the shim yet: `float16` and `bfloat16` (native has them since 2026-12-16), `IoBinding`, `runAsync`.
 
 ## midi-model (`lab/midi-model.js`, see `doc/midi-model.md`)
 
-- Live jam: notes from `portmidi` -> `notesToRows` -> `model.generate` -> play the answer (not tried; about 10
+- [ ] Live jam: notes from `portmidi` -> `notesToRows` -> `model.generate` -> play the answer (not tried; about 10
   events per second should do for call and response).
-- Layering: `.compose --from` on its own output, one part at a time (not tried).
+- [ ] Layering: `.compose --from` on its own output, one part at a time (not tried).
 
 ## Playground: music models (done 2026-11-29, see doc/playground.md)
 
 - The public instance offers compose and match (2026-11-29, `deploy/install.sh music`). Not yet watched: several
   visitors composing at once (one job is about 10 s and 900 MB resident, the 3 GB data limit is per process).
-- Find a Hub music tagger to curate for `tag` (`.search --music --task audio-classification --fp32 --max-mb 100`,
+- [ ] Find a Hub music tagger to curate for `tag` (`.search --music --task audio-classification --fp32 --max-mb 100`,
   check `kindsOf` accepts it); none is curated yet beyond the CED taggers.
-- Match has no search around the model's guess on the server (a `--refine` run blocks the loop for seconds); it
+- [ ] Match has no search around the model's guess on the server (a `--refine` run blocks the loop for seconds); it
   could run as a stepped generator like compose.
-- Own ONNX models: the config entry `"weights"` is supported but untested with a real own `.onnx`.
+- [ ] Own ONNX models: the config entry `"weights"` is supported but untested with a real own `.onnx`.
