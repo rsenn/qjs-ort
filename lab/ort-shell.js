@@ -336,6 +336,8 @@ const replHelp = {
   files: ".files ID|N\n    the .onnx files of a model: size, precision guess, +data for external weights, and resolve URL",
   describe: ".describe ID|N\n    first paragraph of the model card",
   download: ".download ID|N [FILE] [--out DIR]\n    fetch the smallest fp32 .onnx (or FILE) with its _data, config and tokenizer files into models/<owner>--<name>/",
+  weights:
+    ".weights [separation|piano] [--dir D]\n    the models of examples/unmask-narration.js and piano-transcribe.js: download the original checkpoint and convert it to ONNX (python with torch, $ORT_PYTHON). No set lists what is there. Default directory $ORT_WEIGHTS_DIR or models",
   sound: ".sound FILE\n    header of a sound file read with sndfile: container, sample format, channels, rate, length",
   convert:
     ".convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]\n    read IN and write OUT with sndfile; the format follows the extension of OUT (wav, flac, ogg, opus, aiff, w64, caf)",
@@ -556,6 +558,20 @@ async function repl(o = {}) {
         console.log(`${mb(size).padStart(8)} MB  ${f}`);
       }
       console.log(`\nin the lab:  m = openModel('${r.path}')`);
+    },
+    async weights(args) {
+      const w = await import("./weights.js");
+      const i = args.indexOf("--dir");
+      const dir = i < 0 ? w.weightsDir() : args.splice(i, 2)[1];
+
+      if(!args.length) {
+        for(const name in w.SETS)
+          for(const f of Object.values(w.modelFiles(name, dir)))
+            console.log(`${(fs.existsSync(f) ? `${mb(fs.statSync(f).size)} MB` : "missing").padStart(11)}  ${name.padEnd(10)}  ${f}`);
+        return;
+      }
+
+      for(const f of w.fetchWeights(args[0], { dir })) console.log(`ready ${f}`);
     },
     async demo([n, ...rest]) {
       const { demo } = await import("./mine.js");

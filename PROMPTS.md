@@ -147,3 +147,21 @@
 ## 2026-12-22 21:35 - roman
 
 > commit and push it
+
+## 2026-12-22 21:40 - roman
+
+> listen to the demo and tell me how it sounds
+
+## 2026-12-25 16:23 - Roman Senn
+
+> (relayed by the qjs-sound session) add two example scripts to qjs-ort, usable on the command line, for (1) unmasking
+> narration from music and (2) piano transcription, using the same two models we just ran with PyTorch (htdemucs_ft from
+> demucs 4.1.0; ByteDance high-resolution piano transcription, piano_transcription_inference 0.0.6). Check the model
+> licences before anything is committed or redistributed, and don't commit the weights.
+
+## 2026-12-25 17:10 - Roman Senn
+
+> (relayed by the qjs-sound session) the model weights could be downloaded by the ort-shell, rather than committed. For
+> the transcriber, the source is Zenodo record 4034264 (verify the md5 given before). That is the PyTorch checkpoint; an
+> ONNX version would still need converting or hosting. htdemucs_ft weights are what demucs fetches through
+> get_model('htdemucs_ft').

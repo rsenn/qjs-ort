@@ -60,6 +60,11 @@ Python, Rust, Go), which agree on this shape.
 |---|---|
 | [`examples/gru/`](examples/gru) | A GRU cell run one step at a time with the hidden state fed back, the shape of a realtime loop. The 5 KB model is in the repository and `make-model.py` exports it; the script checks every step against ONNX Runtime for Python. |
 | [`examples/u2netp-cutout.js`](examples/u2netp-cutout.js) | Cuts the salient object out of a picture with `u2netp.onnx` (not in the repository) and writes a PNG with the matte as its alpha channel. Needs [qjs-opencv](https://github.com/rsenn/qjs-opencv). |
+| [`examples/unmask-narration.js`](examples/unmask-narration.js) | Splits narration from music with `htdemucs_ft`: `.narration.wav`, `.no-narration.wav`, `.other.wav`. |
+| [`examples/piano-transcribe.js`](examples/piano-transcribe.js) | Piano recording to MIDI with velocities and sustain pedal (ByteDance high-resolution transcription). |
+
+The last two need ffmpeg (with soxr) and ffprobe and models that are not in the repository, see
+[doc/lab.md](doc/lab.md#narration-and-piano).
 
 ## Requirements
 

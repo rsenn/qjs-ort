@@ -264,3 +264,8 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 - [ ] Match has no search around the model's guess on the server (a `--refine` run blocks the loop for seconds); it
   could run as a stepped generator like compose.
 - [ ] Own ONNX models: the config entry `"weights"` is supported but untested with a real own `.onnx`.
+
+## Narration separation and piano transcription (examples, lab/separate.js, lab/transcribe.js)
+
+- [ ] CMake installs `lab/` and the exporters but not the two examples.
+- [ ] Each of the four htdemucs graphs carries its own copy of the STFT basis; 293 MB per source.

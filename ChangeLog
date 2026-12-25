@@ -1727,3 +1727,30 @@
 
 	* doc/dynamic-music.md, TODO.md: design, rules, tag convention, order
 	of the next steps.
+
+2026-12-25  Roman Senn  <roman.l.senn@gmail.com>
+
+	Examples to separate narration from music and to transcribe piano.
+
+	* examples/unmask-narration.js, lab/separate.js: htdemucs_ft in
+	ONNX Runtime, port of demucs apply_model, writes narration,
+	no-narration and other.
+
+	* examples/piano-transcribe.js, lab/transcribe.js: ByteDance
+	high-resolution piano transcription with pedal, port of the
+	post-processing, writes MIDI (and JSON). The piano stem of the test
+	clip gives the same 478 notes and MIDI as PyTorch.
+
+	* lab/pcm.js: decoding through ffmpeg, resampled with soxr and mixed
+	to mono as the channel mean like librosa; ffmpeg's own downmix is 3 dB
+	louder and changed the transcription.
+
+	* lab/weights.js, lab/ort-shell.js (.weights): download the original
+	checkpoints (md5 checked) and convert them; nothing is committed.
+
+	* tools/export-htdemucs.py, tools/export-piano.py, CMakeLists.txt:
+	ONNX export with the STFT inside the graph; the exporters are
+	installed with the lab.
+
+	* README.md, doc/lab.md: usage and the licences of the weights and of the
+	ported code (MIT notices at the end of the ported files).

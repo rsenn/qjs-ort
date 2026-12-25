@@ -44,7 +44,7 @@ Tests: `tests/lab-test.js` (offline).
 
 `qjsm lab/ort-shell.js` starts (installed: `ort-shell`) a line shell: `.search [words] [--task T] [--audio] [--music] [--fp32] [--max-mb N]`
 (text without a dot is a search too), `.list`, `.files ID|N`, `.describe ID|N`, `.download ID|N [FILE]`,
-`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.demo [1-4]`, `.compose [options]`, `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
+`.sound FILE`, `.convert IN OUT [--rate N] [--mono] [--from S] [--seconds S] [--float]`, `.classify FILE [MODEL] [--offset S] [--seconds S]` (sound files through sndfile, loaded on first use; the model defaults to the last download), `.weights [separation|piano] [--dir D]`, `.demo [1-4]`, `.compose [options]`, `.source FILE`, `.set NAME VALUE` (defaults such as fp32, limit, out), `.help [DIRECTIVE]`, `.quit`. Hits are numbered and a number
 stands for the id in later directives. Piped input works. Tab completes directive names, after `.source` the example
 scripts (the installed ones too) and paths relative to the current directory, after `.sound`, `.convert` and
 `.classify` paths; a second Tab lists the candidates. The up and down arrows walk through the history of earlier lines, kept across sessions in `~/.local/state/ort-shell/history` (`$XDG_STATE_HOME`, or `$ORT_SHELL_HISTORY` for another file; the last 1000 lines, scripts and pipes are not recorded).
@@ -54,6 +54,40 @@ scripts (the installed ones too) and paths relative to the current directory, af
 `tasks.classifyAudio(m, file, { offset, seconds, top })` was checked with `mispeech/ced-tiny` (AudioSet tagger, 527
 labels, 6 MB, waveform input at 16 kHz): two WAV tracks came out as Music (0.75, 0.91) and a login chime as
 Music / Electric piano. The scores are the model's sigmoid outputs (multi-label), not a distribution.
+
+## Narration and piano
+
+```sh
+qjsm lab/ort-shell.js                  # ort> .weights piano
+                                       # ort> .weights separation
+qjsm examples/unmask-narration.js talk.m4a      # talk.{narration,no-narration,other}.wav
+qjsm examples/piano-transcribe.js piano.wav     # piano.mid
+```
+
+`--help` lists the options. `.weights` downloads the original PyTorch checkpoints and converts them to ONNX into
+`models/` (or `--dir`, `$ORT_WEIGHTS_DIR`); `.weights` alone lists what is there. The conversion runs
+`tools/export-htdemucs.py` / `export-piano.py` and needs a python (`$ORT_PYTHON`) with `torch`, `onnx`, `onnxscript`
+and `demucs` or `piano_transcription_inference`. The four separation graphs are 293 MB each, the piano graph 154 MB.
+
+| File | Content |
+|---|---|
+| `pcm.js` | `decode(file, rate, channels)` through ffprobe and ffmpeg, soxr resampling, mono as the mean of the channels; `writeWav`. |
+| `weights.js` | where the models live, checkpoint download with md5 check, export. |
+| `separate.js` | `separate(mix, models, { sources, shifts, overlap })`, a port of demucs `apply_model`. |
+| `transcribe.js` | `transcribe(session, audio)` and `midiFile(events)`, a port of `piano_transcription_inference`. |
+
+`examples/unmask-narration.js --shifts 4 --overlap 0.5` are the usual demucs settings. On a 55 s clip they took 80 s
+on a GPU; `--shifts 0` took 2 min 40 s and 5.3 GB of memory on the CPU. A GPU is used when `ort.so` is built against
+the CUDA package of ONNX Runtime.
+
+Licences of the weights (read 2026-12-25), none are part of this repository:
+
+- ported code: `separate.js` and `export-htdemucs.py` from demucs, `transcribe.js` from
+  `piano_transcription_inference`, both MIT; the notices are at the end of those files.
+- piano: [Zenodo 4034264](https://zenodo.org/records/4034264), CC BY 4.0 (attribution needed when passed on).
+- htdemucs_ft: the code is MIT, but the author writes in the [demucs README](https://github.com/adefossez/demucs)
+  that the licence of the weights "is not clear" (training data partly for research only). Do not redistribute the
+  checkpoints or the converted `.onnx` files.
 
 ## Contours and vector output
 

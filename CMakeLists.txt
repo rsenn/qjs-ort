@@ -98,7 +98,7 @@ if(INSTALL_LAB)
     install(FILES out/synth-params.nnw DESTINATION "${LAB_SHARE_DIR}/out")
   endif(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/out/synth-params.nnw")
 
-  install(FILES tools/hf-search.js tools/ort-imgproc.js DESTINATION "${LAB_SHARE_DIR}/tools")
+  install(FILES tools/hf-search.js tools/ort-imgproc.js tools/export-htdemucs.py tools/export-piano.py DESTINATION "${LAB_SHARE_DIR}/tools")
 
   # dump-nnw.js is a command of its own: in bin/, its imports pointing at the installed nn/
   install_script_rewrite(tools/dump-nnw.js "${CMAKE_INSTALL_BINDIR}" REPLACE "'../nn/" "'../${LAB_SHARE_DIR}/nn/")

@@ -1,1 +1,12 @@
 
+
+- shell-test-music-dir: `tests/shell-test.js` fails ".source m: a script and a directory" when run from the
+  repository root, since the root got a `music/` directory: the completion offers `music` and `music/`.
+
+      qjsm tests/shell-test.js
+
+- session-test-missing-model: `tests/session-test.js` loads `~/Sources/quickjs/qjs-opencv/models/u2netp.onnx`,
+  which is not there, and throws instead of skipping.
+
+      qjsm tests/session-test.js
+
