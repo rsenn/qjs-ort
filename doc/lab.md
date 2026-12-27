@@ -65,7 +65,7 @@ qjsm examples/piano-transcribe.js piano.wav     # piano.mid
 ```
 
 `--help` lists the options. `.weights` downloads the original PyTorch checkpoints and converts them to ONNX into
-`models/` (or `--dir`, `$ORT_WEIGHTS_DIR`); `.weights` alone lists what is there. The conversion runs
+`models/` under the current directory (or `--dir`, `$ORT_WEIGHTS_DIR`); `.weights` alone lists what is there. The conversion runs
 `tools/export-htdemucs.py` / `export-piano.py` and needs a python (`$ORT_PYTHON`) with `torch`, `onnx`, `onnxscript`
 and `demucs` or `piano_transcription_inference`. The four separation graphs are 293 MB each, the piano graph 154 MB.
 

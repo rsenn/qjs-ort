@@ -316,10 +316,18 @@ The same in code: `tasks.classifyAudio(m, 'clip.flac', { offset: 40, seconds: 10
 | Idea | Status |
 |---|---|
 | Tag audio (genre, instruments, events) | works (`ced-tiny`; try `.source audio-taggers` for others) |
-| Transcribe audio to notes (MIDI) | models exist (`TuesdayCrowd/transkun-onnx`, Basic Pitch); **not tried**, and the note decoding is not built |
+| Transcribe audio to notes (MIDI) | works for piano (`examples/piano-transcribe.js`); other instruments: **not tried** |
 | Find the pitch and onsets of a monophonic sound | `aubio` module works already (used in `tools/match-synth.js`) |
-| Separate stems (vocals, drums) | models exist (`demucs` exports); **not tried** |
+| Separate stems (vocals, drums) | works (`examples/unmask-narration.js`, `htdemucs_ft`) |
 | Generate audio from text (Stable Audio) | found, large and split into several `.onnx` files; **not tried**, expect work |
+
+The two that work need their models converted once (`.weights piano`, `.weights separation`, python with torch), see
+[lab.md](lab.md#narration-and-piano) for that and for the licences of the weights:
+
+```sh
+qjsm examples/unmask-narration.js talk.m4a                 # talk.{narration,no-narration,other}.wav
+qjsm examples/piano-transcribe.js talk.other.wav           # talk.other.mid
+```
 
 ## 8. Composing music and getting MIDI
 
@@ -542,7 +550,7 @@ Reading, in the order that helps:
 | [`models/inverse-synth.md`](models/inverse-synth.md) | the Case 4 model: design, spec, workflow, results |
 | [`models/graph-blocks.md`](models/graph-blocks.md) | Case 8 step 1: the patch graph grammar, Web Audio and Faust emitters, labsound against Chrome |
 | [`AM-DNN-CASES.md`](AM-DNN-CASES.md) | the music and audio use cases in depth, with milestones and risks |
-| `../examples/` | the GRU loop and the u2netp cut-out |
+| `../examples/` | the GRU loop, the u2netp cut-out, narration separation and piano transcription |
 | `../tests/` | small runnable checks, each a good first read of one feature |
 | `../TODO.md` | what is planned next (`lab/` and `nn/` sections) |
 
@@ -551,7 +559,7 @@ Ideas from this guide that are not built yet, as a list you can pick from:
 - `lab/midi.js`: write and read MIDI, then a detokenizer for a token model (section 8)
 - skeleton thinning for edge maps, so tracing gives centre lines (section 6)
 - more task presets: object-detection boxes, depth maps, text embeddings, audio in to audio out
-- a stem-separation or transcription model tried end to end (section 7)
+- transcription of instruments other than the piano (section 7)
 - one refreshed window for `image.show` instead of a viewer per call
 
 A good first week: run `.source try-ced-tiny`, then segment one of your own pictures and trace it to SVG

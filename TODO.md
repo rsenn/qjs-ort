@@ -269,3 +269,4 @@ JS-facing API (`InferenceSession`/`Session`, `Tensor`, ...). It does NOT compile
 
 - [ ] CMake installs `lab/` and the exporters but not the two examples.
 - [ ] Each of the four htdemucs graphs carries its own copy of the STFT basis; 293 MB per source.
+- [ ] Not tried on the Pi or the phone; separating 55 s on the CPU peaked at 5.3 GB (`--shifts 0`).

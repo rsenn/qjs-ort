@@ -1754,3 +1754,15 @@
 
 	* README.md, doc/lab.md: usage and the licences of the weights and of the
 	ported code (MIT notices at the end of the ported files).
+
+2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
+
+	Documentation of the separation and transcription examples.
+
+	* doc/GUIDE.md: section 7 listed stem separation and transcription
+	as not tried; both work now, with the commands to run them.
+
+	* doc/lab.md: the default weights directory is relative to the
+	current directory.
+
+	* TODO.md: the examples are not tried on the Pi or the phone.
