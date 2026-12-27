@@ -165,3 +165,7 @@
 > the transcriber, the source is Zenodo record 4034264 (verify the md5 given before). That is the PyTorch checkpoint; an
 > ONNX version would still need converting or hosting. htdemucs_ft weights are what demucs fetches through
 > get_model('htdemucs_ft').
+
+## 2026-12-27 16:09 - Roman Senn
+
+> update documentation, TODO and ChangeLog, then commit and push
