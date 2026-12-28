@@ -31,7 +31,11 @@ const lowPrecision = /(fp16|float16|f16|int8|uint8|q4|q8|bnb4|quantized|_q\b)/i;
  * @param {string} [token]  access token, default $HF_TOKEN
  * @returns {Promise<Response>}  rejects with the status on an error */
 export async function get(url, token = process.env.HF_TOKEN) {
-  const res = await fetch(url, { headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  // qjsm only: a reused connection gives a response without headers, so a
+  // gzip body stays compressed. a fresh connection per request keeps them
+  const request = () => fetch(url, { keepAlive: false, headers: token ? { Authorization: `Bearer ${token}` } : {} });
+  // one retry, a connection is now and then closed before the answer
+  const res = await request().catch(request);
 
   if(!res.ok) throw new Error(`${url}: ${res.status} ${res.statusText}`);
 
@@ -308,12 +312,9 @@ export async function download(id, o = {}) {
 const usage = `usage: qjsm lab/ort-shell.js [command [args]]
 
   (none), repl   interactive shell, type .help inside
-  mine, train, use, jobs ...   your own models, see .help mine
-  source FILE    run a script of shell directives and exit (see .help source)
-  sound FILE     header of a sound file (sndfile)
-  convert IN OUT read and write sound files, see .help convert in the shell
-  files ID       list the .onnx files of owner/name with size, precision, +data
-  describe ID    print the first paragraph of the model card
+  DIRECTIVE ...  run one directive and exit, with or without the dot:  search audio --limit 3
+  source FILE    run a script of directives and exit
+  help [NAME]    details of one directive (also NAME --help)
   -h, --help     this text
 
 Sound directives need qjs-sound (sndfile, samplerate), .classify also ort.
@@ -324,7 +325,7 @@ This file is a library: import { search, files, describe, download } from './ort
   describe(id)       first paragraph of the model card
   download(id, o)    o: file, out; also fetches _data, config.json, preprocessor_config.json, tokenizer files and every other small file next to the model (companions())
   get(url, token)    authenticated fetch, token defaults to $HF_TOKEN
-Searching and downloading from the command line: tools/hf-search.js --help.
+From the command line: search and download here, or tools/hf-search.js --help.
 `;
 
 const replHelp = {
@@ -362,6 +363,20 @@ const replHelp = {
   help: ".help [DIRECTIVE]\n    this list, or the details of one directive",
   quit: ".quit\n    leave (also .exit and ^D)",
 };
+
+/* directives that change only the running shell */
+const shellOnly = new Set(["set", "quit", "exit"]);
+
+const shellQuote = a => (/^[\w.\/=:,+@%-]+$/.test(a) ? a : `'${a.replace(/'/g, "'\\''")}'`);
+
+/* the usage text with one line per directive that runs from the command line */
+function commandUsage() {
+  const lines = Object.entries(replHelp)
+    .filter(([name]) => !shellOnly.has(name))
+    .map(([, help]) => `  ${help.split("\n")[0].slice(1)}`);
+
+  return usage.replace("Sound directives", `directives:\n${lines.join("\n")}\n\n$&`);
+}
 
 const shellDir = import.meta.url.replace(/^file:\/\//, "").replace(/[^/]*$/, "");
 const scriptsDir = `${shellDir}hf-scripts/`;
@@ -446,6 +461,25 @@ export function complete(line) {
 const historyFile = process.env.ORT_SHELL_HISTORY || path.join(process.env.XDG_STATE_HOME || path.join(process.env.HOME || ".", ".local/state"), "ort-shell/history");
 const historySize = 1000;
 
+/* the last search and model, kept so that a hit number and .classify work in
+ * a later run */
+const stateFile = path.join(path.dirname(historyFile), "state.json");
+
+function loadState() {
+  try {
+    return JSON.parse(fs.readFileSync(stateFile, "utf8"));
+  } catch(e) {
+    return {};
+  }
+}
+
+function saveState(fields) {
+  try {
+    fs.mkdirSync(path.dirname(stateFile), { recursive: true });
+    fs.writeFileSync(stateFile, JSON.stringify({ ...loadState(), ...fields }));
+  } catch(e) {}
+}
+
 /* lines of the history file, newest first (the order readline keeps them in) */
 function loadHistory() {
   try {
@@ -470,9 +504,10 @@ function saveHistory(line) {
 async function repl(o = {}) {
   const { default: readline } = await import("readline");
   const settings = { limit: 10, fp32: false, desc: true, out: "models" };
-  let last = [];
+  const state = loadState();
+  let last = state.hits || [];
   let midi = null;
-  let lastModel = null;
+  let lastModel = state.model || null;
   let runLine = null;
   let depth = 0;
 
@@ -523,6 +558,7 @@ async function repl(o = {}) {
   const directives = {
     async search(args) {
       last = await search(parse(args).o);
+      saveState({ hits: last });
       show(last);
       console.log(`${last.length} models`);
     },
@@ -551,7 +587,7 @@ async function repl(o = {}) {
 
       const r = await download(id, o);
 
-      lastModel = r.path;
+      saveState({ model: (lastModel = path.resolve(r.path)) });
       for(const f of r.files) {
         const size = fs.existsSync(f) ? fs.statSync(f).size : 0;
 
@@ -671,7 +707,7 @@ async function repl(o = {}) {
 
       console.log(await inspect(name));
 
-      if(weights(name).kind == "onnx") lastModel = weights(name).path;
+      if(weights(name).kind == "onnx") saveState({ model: (lastModel = weights(name).path) });
     },
     async register([name, ...pairs]) {
       if(!name || !pairs.length) throw new Error(".register NAME weights=PATH [description=TEXT] [STEP=CMD | STEP+=CMD]...");
@@ -679,8 +715,11 @@ async function repl(o = {}) {
       const { register } = await import("./mine.js");
       const fields = {};
 
-      for(const pair of pairs.join(" ").match(/[\w+-]+=(?:"[^"]*"|\S+)/g) || []) {
-        const [, k, v] = pair.match(/^([\w+-]+)=(.*)$/);
+      for(const pair of o.command?.[0] == "register" ? pairs : pairs.join(" ").match(/[\w+-]+=(?:"[^"]*"|\S+)/g) || []) {
+        const [, k, v] = pair.match(/^([\w+-]+)=([\s\S]*)$/) || [];
+
+        if(!k) throw new Error(`not NAME=VALUE: ${pair}`);
+
         const val = v.replace(/^"|"$/g, "");
 
         if(k == "weights" || k == "description") fields[k] = val;
@@ -791,15 +830,15 @@ async function repl(o = {}) {
   directives.exit = directives.quit;
 
   /* a script run from the command line reads no input, so it needs no line editor */
-  const rl = o.script
+  const rl = o.script || o.command
     ? { closed: true, on() {}, close() {}, prompt() {} }
     : readline.createInterface({ input: process.stdin, output: process.stdout, prompt: "ort> ", completer: complete, history: loadHistory(), historySize, removeHistoryDuplicates: true });
   let chain = Promise.resolve();
 
-  /* one input line: a directive or JavaScript; returns false after an error */
-  const run = async line => {
-    const words = line.trim().split(/\s+/).filter(Boolean);
-
+  /* one input line, a directive or JavaScript. false after an error
+   *
+   * words  the line already split, as it comes from the command line */
+  const run = async (line, words = line.trim().split(/\s+/).filter(Boolean)) => {
     try {
       if(words.length) {
         const first = words[0].startsWith(".") ? words[0].slice(1) : null;
@@ -839,6 +878,28 @@ async function repl(o = {}) {
       if(!rl.closed) rl.prompt();
     });
   });
+  if(o.command) {
+    let [name, ...args] = o.command;
+
+    if(!Object.hasOwn(directives, name)) {
+      process.stderr.write(commandUsage());
+      process.exit(1);
+    }
+
+    if(shellOnly.has(name)) {
+      process.stderr.write(`.${name} only works inside the shell\n`);
+      process.exit(1);
+    }
+
+    if(args.includes("--help")) [name, args] = ["help", [name]];
+    // these paste their arguments into an sh command line
+    else if(["run", "train", "use", "demo"].includes(name)) args = args.map(shellQuote);
+
+    chain = chain.then(async () => process.exit((await run("", [`.${name}`, ...args])) ? 0 : 1));
+
+    return;
+  }
+
   rl.on("close", () => chain.then(() => process.exit(0)));
 
   if(o.script) {
@@ -857,9 +918,11 @@ async function repl(o = {}) {
 }
 
 if(import.meta.main) {
-  const [cmd, id] = process.argv.slice(2);
+  const [first, ...args] = process.argv.slice(2);
+  const cmd = first?.replace(/^\./, "");
+  const id = args[0];
 
-  if(cmd == "-h" || cmd == "--help") process.stdout.write(usage);
+  if(cmd == "-h" || cmd == "--help") process.stdout.write(commandUsage());
   else if(cmd == "source" && id) {
     await repl({ script: id });
     await new Promise(() => {});
@@ -870,11 +933,9 @@ if(import.meta.main) {
     const { info } = await import("./audio.js");
 
     console.log(JSON.stringify(info(id)));
-  } else if(cmd == "files" && id) for(const f of await files(id)) console.log(`${mb(f.size).padStart(8)} MB  ${f.file}${f.fp32 ? "" : "  (not fp32)"}${f.data ? "  +data" : ""}`);
-  else if(cmd == "describe" && id) console.log(await describe(id));
-  else {
-    process.stderr.write(usage);
-    process.exit(1);
+  } else {
+    await repl({ command: [cmd, ...args] });
+    await new Promise(() => {});
   }
 
   process.exit(0);

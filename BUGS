@@ -10,3 +10,6 @@
 
       qjsm tests/session-test.js
 
+- shell-test-source-m (tests/shell-test.js): the check ".source m: a script and a directory" fails, also without any local change to lab/ort-shell.js; cause not looked into.
+
+    // qjsm tests/shell-test.js

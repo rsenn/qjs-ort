@@ -1766,3 +1766,47 @@
 	current directory.
 
 	* TODO.md: the examples are not tried on the Pi or the phone.
+
+2026-12-27  Roman Senn  <roman.l.senn@gmail.com>
+
+	Note a detour into phalanx TUI performance; no code change.
+
+	* TODO.md: where the findings and open items are kept.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Fix ".search" failing with "unexpected token: ''", and run shell
+	directives from the command line.
+
+	* lab/ort-shell.js (get): no keepAlive. qjs-lws returns no headers for
+	the second response on a reused connection, so content-encoding was
+	lost and the gzip body reached JSON.parse compressed.
+
+	* lab/ort-shell.js (main, repl): "ort-shell search audio" and
+	"ort-shell .search audio" printed the usage text. Any directive now
+	runs once and exits, with or without the dot; exit status 1 when it
+	fails or does not exist.
+
+	* doc/lab.md: the one-shot form.
+
+	* BUGS: the shell-test check ".source m", which fails without this
+	change too.
+
+2026-12-28  Roman Senn  <roman.l.senn@gmail.com>
+
+	Run the directives from the command line as they run in the shell.
+
+	* lab/ort-shell.js (loadState, saveState, repl): keep the last
+	search and model in state.json next to the history, so hit numbers,
+	.list and .classify work across runs.
+
+	* lab/ort-shell.js (repl): quote the arguments of run, train, use and
+	demo for sh, take register pairs as they are. set, quit and exit are
+	refused, NAME --help prints the help of a directive.
+
+	* lab/ort-shell.js (commandUsage, main): --help lists the
+	directives. files and describe go through them, so a hit number works.
+
+	* lab/ort-shell.js (get): retry a failed connection once.
+
+	* doc/lab.md: the command line form.

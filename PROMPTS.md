@@ -169,3 +169,39 @@
 ## 2026-12-27 16:09 - Roman Senn
 
 > update documentation, TODO and ChangeLog, then commit and push
+
+## 2026-12-27 22:00 - roman
+
+> i want to profile/trace all lib/terminal* code (using phalanx TUI as test candidate) and see where the code path would profit from native C backing
+
+## 2026-12-27 21:58 - roman
+
+> Do rank 1 improvements
+
+## 2026-12-27 23:30 - roman
+
+> let's concentrate on identifying performance bottle-necks from phalanx through lib/terminal* to 'misc' and 'textcode' modules and other (quickjs-*.c)
+
+## 2026-12-27 23:55 - roman
+
+> what are you currently doing? record your progress, update documentation, ChangeLog, BUGS and TODO.md
+
+## 2026-12-27 23:59 - roman
+
+> finish the interrupted array test in the app
+
+## 2026-12-28 01:28 - roman
+
+> [Image #2] fix that error on the .search command
+
+## 2026-12-28 01:31 - roman
+
+> also the last 2 commands here [Image #3] must work
+
+## 2026-12-28 01:35 - roman
+
+> ort-shell should support all the .directives ([Image #4]) that make sense on the command line
+
+## 2026-12-28 01:45 - roman
+
+> commit and push all

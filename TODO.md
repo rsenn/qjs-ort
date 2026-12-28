@@ -54,6 +54,11 @@ https://rsenn.github.io/qjs-ort/ and the six other qjs-* sites are live with the
   organ; stab protocol; command line before browser; no training until the user says so. Step 1 (spec `off`/`renderer`,
   async render and search) and step 2 (BeeThree spec, renderer, test, dataset smoke run) are done; step 3 (glassloom organ spec, labsound renderer, test) is done; step 4 (ONNX export, ort runner, node test through the shim) is done; step 5 (the browser page) works, the pending tasks are listed below; the two models follow once the user says to train.
 
+## Detour: phalanx TUI performance (2026-12-27, paused)
+
+Not qjs-ort work. Identified and recorded in `~/Sources/phalanx/doc/21_TUI-PERF.md` and its `TODO.md` (P6);
+terminal library items in `~/Sources/qjs-modules/TODO.md`. Nothing fixed; the user picks which.
+
 ## Dynamic music for paco-paco (use case 10, started 2026-12-22)
 
 Design and rules: `doc/dynamic-music.md`. Decided with the author: layers only, tempo varies, workshop and race first.

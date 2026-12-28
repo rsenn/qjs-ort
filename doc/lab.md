@@ -49,6 +49,8 @@ stands for the id in later directives. Piped input works. Tab completes directiv
 scripts (the installed ones too) and paths relative to the current directory, after `.sound`, `.convert` and
 `.classify` paths; a second Tab lists the candidates. The up and down arrows walk through the history of earlier lines, kept across sessions in `~/.local/state/ort-shell/history` (`$XDG_STATE_HOME`, or `$ORT_SHELL_HISTORY` for another file; the last 1000 lines, scripts and pipes are not recorded).
 
+Every directive but `set` and `quit` also runs from the command line, with or without the dot: `ort-shell search audio --limit 3`, then `ort-shell files 1`. The last search and model are kept in `~/.local/state/ort-shell/state.json`, so a hit number and `.classify` work in a later run.
+
 ## Audio
 
 `tasks.classifyAudio(m, file, { offset, seconds, top })` was checked with `mispeech/ced-tiny` (AudioSet tagger, 527
